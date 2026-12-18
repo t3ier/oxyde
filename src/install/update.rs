@@ -93,16 +93,21 @@ pub(crate) fn set_enabled(on: bool) -> std::io::Result<()> {
     fs::write(f, oxyde_common::modcfg::kv_set(&old, "check", if on { "1" } else { "0" }))
 }
 
-/// La dernière release publiée sur GitHub, si elle est plus récente que cette version. `Ok(None)` : à jour.
-pub(crate) fn latest_newer() -> Result<Option<Release>, String> {
+/// La dernière release publiée sur GitHub.
+fn latest() -> Result<Release, String> {
     let api = format!("https://api.github.com/repos/{REPO}/releases/latest");
     let json = out("curl", &["-sSfL", "--max-time", "15", "-H", "Accept: application/vnd.github+json", "-H", "User-Agent: Oxyde", &api])?;
-    let rel = parse_release(&json).ok_or("la dernière version publiée ne contient pas d'oxyde.exe contrôlable")?;
+    parse_release(&json).ok_or_else(|| "la dernière version publiée ne contient pas d'oxyde.exe contrôlable".to_string())
+}
+
+/// La dernière release, si elle est plus récente que cette version. `Ok(None)` : à jour.
+pub(crate) fn latest_newer() -> Result<Option<Release>, String> {
+    let rel = latest()?;
     Ok((relation(Some(env!("CARGO_PKG_VERSION")), &rel.tag) == Relation::Newer).then_some(rel))
 }
 
-/// Télécharge `oxyde.exe`, contrôle son empreinte, puis le lance en mode `setup` : il remplace la copie installée et la relance.
-pub(crate) fn download_and_run(rel: &Release) -> Result<String, String> {
+/// Télécharge `oxyde.exe` et vérifie son empreinte ; le fichier est supprimé s'il ne correspond pas.
+fn download_verified(rel: &Release) -> Result<PathBuf, String> {
     let d = dir();
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).map_err(|e| e.to_string())?;
@@ -116,6 +121,12 @@ pub(crate) fn download_and_run(rel: &Release) -> Result<String, String> {
         let _ = fs::remove_file(&exe);
         return Err("le fichier téléchargé ne correspond pas à l'empreinte publiée : mise à jour annulée".into());
     }
+    Ok(exe)
+}
+
+/// Télécharge et contrôle `oxyde.exe`, puis le lance en mode `setup` : il remplace la copie installée et la relance.
+pub(crate) fn download_and_run(rel: &Release) -> Result<String, String> {
+    let exe = download_verified(rel)?;
     log(&format!("mise à jour d'Oxyde : {} téléchargée et contrôlée", rel.tag));
     let quiet = std::process::Stdio::null;
     oxyde_common::exec::gui_command(&exe).arg("setup").stdin(quiet()).stdout(quiet()).stderr(quiet()).spawn().map_err(|e| format!("lancement impossible : {e}"))?;
@@ -188,5 +199,16 @@ mod tests {
         // sweep_download supprime dir() en entier : les réglages (update.txt, theme.txt) doivent rester à côté, pas dedans
         assert!(!settings_file().starts_with(dir()));
         assert_eq!(settings_file().parent(), dir().parent());
+    }
+
+    #[test]
+    #[ignore = "réseau : à lancer depuis une version plus ancienne que la dernière release publiée"]
+    fn a_published_newer_release_is_found_downloaded_and_verified() {
+        let rel = latest_newer().expect("API GitHub").expect("une release plus récente que cette version");
+        let exe = download_verified(&rel).expect("téléchargement contrôlé");
+        let head = fs::read(&exe).expect("fichier téléchargé");
+        assert!(head.starts_with(b"MZ"), "un exécutable Windows");
+        sweep_download();
+        assert!(!exe.exists());
     }
 }

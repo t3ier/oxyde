@@ -17,6 +17,9 @@ jobs:
           workspaces: |
             .
             plugins/rust-search
+      - name: Modules embarqués dans oxyde.exe (payload\)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-plugins.ps1 -Fast
       - name: Vérification (charte, clippy, tests)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\verifier-charte.ps1
