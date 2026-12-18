@@ -1,0 +1,26 @@
+# Publie une version : `git tag v0.9.43 && git push origin v0.9.43`. Oxyde (installé) la propose au démarrage suivant :
+# il lit la dernière release, télécharge oxyde.exe et contrôle son SHA-256 (champ `digest` que GitHub calcule à l'envoi).
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: L'étiquette suit la version de Cargo.toml
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "étiquette $env:GITHUB_REF_NAME ≠ version $v de Cargo.toml" }
+      - name: Compilation (modules, puis oxyde.exe qui les embarque)
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-all.ps1
+      - name: Publication
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME target\release\oxyde.exe --title "Oxyde $env:GITHUB_REF_NAME" --generate-notes

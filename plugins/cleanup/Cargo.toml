@@ -1,0 +1,12 @@
+[package]
+name = "cleanup"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+oxyde-common = { path = "../../common" }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Shell"] }
+
+[build-dependencies]
+embed-resource = "3"

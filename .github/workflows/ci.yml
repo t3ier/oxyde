@@ -1,0 +1,22 @@
+# Intégration continue : la même vérification que celle à lancer en local avant chaque commit
+# (tools\verifier-charte.ps1 : tests de charte, compilation sans avertissement, clippy, tous les tests du workspace et de rust-search).
+name: verifier
+on:
+  push:
+  pull_request:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            plugins/rust-search
+      - name: Vérification (charte, clippy, tests)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\verifier-charte.ps1

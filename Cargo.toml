@@ -1,0 +1,81 @@
+[package]
+name = "oxyde"
+version = "0.9.44"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "oxyde"
+path = "src/main.rs"
+test = false # the embedded manifest demands admin: a test exe could not start from a normal shell
+
+[[test]]
+name = "ui-keys"
+path = "src/ui/keys.rs"
+
+[[test]]
+name = "install-selection"
+path = "src/selection.rs"
+
+[[test]]
+name = "install-photos-keys"
+path = "src/install/photos_keys.rs"
+
+[[test]]
+name = "install-swap"
+path = "src/install/swap.rs"
+
+[[test]]
+name = "explorer-folder-backups"
+path = "src/install/explorer/folder_backup.rs"
+
+[dependencies]
+oxyde-common = { path = "common" }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_Security", "Win32_System_Com", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_System_Services", "Win32_System_Threading", "Win32_UI_Controls", "Win32_UI_Controls_Dialogs", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+embed-resource = "3"
+
+# One workspace: one Cargo.lock, one target\ (every exe lands in target\release), shared dependencies are built once.
+[workspace]
+members = [
+    "common",
+    "plugins/rtaskmgr-win32",
+    "plugins/rust-explorer",
+    "plugins/rust-photos",
+    "plugins/debloat",
+    "plugins/cleanup",
+    "plugins/rust-capture",
+]
+# Stays a separate project with its own target\ and Cargo.lock, because it needs panic = "unwind" (the profile below is
+# shared by every member): rust-search's service threads must not take the process down.
+exclude = ["plugins/rust-search"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "unwind" # threads catch their own panics (catch_unwind) so one bad thread no longer takes a whole program down
+strip = true
+
+# Dev iterations (scripts\build-all.ps1 -Fast): same behaviour as release (unwind, strip) but no LTO, parallel codegen and
+# incremental, so a one-line change relinks in seconds instead of re-optimising everything. Ship with the real release.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
+[[test]]
+name = "explorer-service-settings"
+path = "src/install/explorer/dword_snapshot.rs"
+
+[[test]]
+name = "explorer-service-state"
+path = "src/install/explorer/service_state.rs"
+
+# Outils en ligne de commande lancés par Oxyde : la taille compte plus que la vitesse de calcul.
+[profile.release.package.debloat]
+opt-level = "z"
+[profile.release.package.cleanup]
+opt-level = "z"

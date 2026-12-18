@@ -1,0 +1,9 @@
+# The exes embedded into oxyde.exe: <name in payload\> = <where the build puts it>.
+# The one list for build.rs (what gets embedded) and scripts\build-plugins.ps1 (what gets copied into payload\).
+rs.exe = plugins/rust-search/target/release/rs.exe
+Task manager.exe = target/release/rtaskmgr-win32.exe
+rust-explorer.exe = target/release/rust-explorer.exe
+debloat.exe = target/release/debloat.exe
+rust-photos.exe = target/release/rust-photos.exe
+cleanup.exe = target/release/cleanup.exe
+capture.exe = target/release/capture.exe

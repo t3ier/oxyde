@@ -1,0 +1,250 @@
+//! Install logic, shared by the window and the command line so both do exactly the same thing:
+//! process/registry helpers, the embedded payload, and one file per plugin with its install/uninstall pair.
+use oxyde_common::guard::LockExt;
+use crate::*;
+mod explorer;
+mod home;
+mod photos;
+mod photos_keys;
+mod running;
+pub(crate) mod progress;
+pub(crate) mod restore;
+mod search;
+mod session;
+mod swap;
+mod taskmgr;
+mod tools;
+pub(crate) mod update;
+pub(crate) use {running::*, explorer::*, home::*, photos::*, search::*, session::*, taskmgr::*, tools::*};
+
+pub(crate) fn out(prog: &str, args: &[&str]) -> Result<String, String> {
+    // reg.exe: HKCU means the signed-in user's, not the elevated account's (see session.rs)
+    let owned: Vec<String> = if prog == "reg" { i18n::reg::user_args(args) } else { args.iter().map(|a| a.to_string()).collect() };
+    let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let o = oxyde_common::exec::run_hidden_timeout(prog, &refs, std::time::Duration::from_secs(180)).map_err(|e| format!("{prog}: {e}"))?;
+    if o.status.success() {
+        Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+    } else {
+        Err(format!("{prog} {}: {}{}", owned.join(" "), String::from_utf8_lossy(&o.stdout).trim(), String::from_utf8_lossy(&o.stderr).trim()))
+    }
+}
+
+/// Un programme de ce nom tourne-t-il ? (pour le relancer après sa mise à jour)
+pub(crate) fn is_running(exe: &str) -> bool {
+    out("tasklist", &["/fi", &format!("imagename eq {exe}"), "/nh"]).is_ok_and(|o| o.to_lowercase().contains(&exe.to_lowercase()))
+}
+
+pub(crate) fn run(prog: &str, args: &[&str]) -> Result<(), String> {
+    out(prog, args).map(|_| ())
+}
+
+// Non-fatal failures of one install: shown as a count in the status line, spelled out in install.log.
+pub(crate) static WARN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+pub(crate) fn soft(what: &str, r: Result<(), String>) {
+    if let Err(e) = r {
+        WARN.lock_safe().push(format!("{what}: {e}"));
+    }
+}
+
+pub(crate) fn program_data() -> PathBuf {
+    PathBuf::from(env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into()))
+}
+
+/// Start Menu shortcut: search and the bar's Start panel list Start Menu shortcuts only.
+pub(crate) fn start_lnk(name: &str) -> PathBuf {
+    program_data().join(format!(r"Microsoft\Windows\Start Menu\Programs\{name}.lnk"))
+}
+
+/// Le script PowerShell du raccourci. Une apostrophe dans un chemin (« Capture d'écran ») se double, sinon la chaîne se ferme trop tôt.
+fn shortcut_script(lnk: &Path, target: &Path, args: &str) -> String {
+    let q = |s: &str| s.replace('\'', "''");
+    format!("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath='{}'; $s.Arguments='{}'; $s.Save()", q(&lnk.display().to_string()), q(&target.display().to_string()), q(args))
+}
+
+pub(crate) fn shortcut(lnk: &Path, target: &Path, args: &str) -> Result<(), String> {
+    run("powershell", &["-NoProfile", "-Command", &shortcut_script(lnk, target, args)])
+}
+
+pub(crate) fn log(s: &str) {
+    let d = program_data().join("oxyde");
+    let _ = fs::create_dir_all(&d);
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(d.join("install.log")) {
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let _ = writeln!(f, "[{t}] {s}"); // shortcut: unix seconds, no date formatting; upgrade if the log gets read by humans a lot
+    }
+}
+
+/// Copies over an exe that was just killed: taskkill returns before Windows (or an antivirus scan) releases the file, so retry ~6 s.
+pub(crate) fn put(src: &Path, dst: &Path) -> Result<(), String> {
+    let mut r = fs::copy(src, dst).map(|_| ());
+    for _ in 0..30 {
+        if !matches!(&r, Err(e) if e.raw_os_error() == Some(32) || e.raw_os_error() == Some(5)) {
+            break;
+        }
+        thread::sleep(std::time::Duration::from_millis(200));
+        r = fs::copy(src, dst).map(|_| ());
+    }
+    r.map_err(|e| format!("{}: {e}", dst.display()))
+}
+
+/// A REG_SZ (or any string-like) value as text.
+pub(crate) fn reg_str(key: &str, name: &str) -> Option<String> {
+    i18n::reg::get_text(&i18n::reg::user_path(key), name)
+}
+
+include!(concat!(env!("OUT_DIR"), "/payload.rs")); // PAYLOAD: the exes listed in payload.txt, embedded by build.rs
+
+/// Update without rebuilding the launcher: an exe in `payload\` next to this one wins over the embedded copy, but only where
+/// the folder is trusted (see `payload_dirs`).
+pub(crate) fn disk_payload() -> Option<PathBuf> {
+    let exe = env::current_exe().ok()?;
+    payload_dirs(exe.parent()?, &program_files()).into_iter().find(|p| p.is_dir())
+}
+
+/// Unpacks the `need`ed bundled plugins, runs `f` on them, deletes them. The folder is under Program Files (admin-only writable),
+/// not %TEMP%: a user-level process must not be able to swap an exe that is about to be installed as a SYSTEM task.
+pub(crate) fn with_payload<T>(need: &[&str], f: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
+    progress::step("Extraction des fichiers");
+    let d = program_files().join(format!("oxyde-tmp-{}", std::process::id()));
+    fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
+    let disk = disk_payload();
+    let unpack = |n: &&str| -> Result<(), String> {
+        let bytes = PAYLOAD.iter().find(|(m, _)| m == n).ok_or(format!("{n} est absent de la compilation"))?.1;
+        match disk.as_ref().map(|p| p.join(n)).filter(|p| p.is_file()) {
+            Some(src) => {
+                log(&format!("{n} : depuis {}", src.display()));
+                fs::copy(src, d.join(n)).map(|_| ())
+            }
+            None => fs::write(d.join(n), bytes),
+        }
+        .map_err(|e| format!("décompression de {n} : {e}"))
+    };
+    let r = need.iter().try_for_each(unpack).and_then(|_| f(&d));
+    let _ = fs::remove_dir_all(&d);
+    r
+}
+
+pub(crate) fn program_files() -> PathBuf {
+    PathBuf::from(env::var("ProgramFiles").unwrap_or(r"C:\Program Files".into()))
+}
+
+// shortcut: Windows makes at most one restore point per 24 h and it needs System Protection on; failures are ignored.
+pub(crate) fn checkpoint() -> Result<(), String> {
+    // une synchronisation de modules enchaîne plusieurs installations : un seul point par série (Windows en refuse un 2e de toute façon),
+    // sans relancer PowerShell à chaque module
+    static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    if LAST.lock_safe().is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(1800)) {
+        return Ok(());
+    }
+    *LAST.lock_safe() = Some(std::time::Instant::now());
+    // a stuck System Restore must not hold the whole install (#331); powershell is left to finish on its own
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = oxyde_common::guard::spawn("oxyde", "mod#1", move || tx.send(run("powershell", &["-NoProfile", "-Command", "Checkpoint-Computer -Description 'Plugin Launcher' -RestorePointType MODIFY_SETTINGS"])));
+    rx.recv_timeout(std::time::Duration::from_secs(120)).unwrap_or_else(|_| Err("Checkpoint-Computer : plus de 120 s".into()))
+}
+
+// Shared by the window and the command line, so both do exactly the same thing.
+pub(crate) fn install_plugin(i: usize) -> Result<String, String> {
+    let p = &PLUGINS[i];
+    let (inst, uninst) = p.actions.ok_or("l'installation n'est pas disponible")?;
+    let was = (p.installed)(); // already installed = an update: a failure must not remove the working copy
+    progress::begin(i, true);
+    progress::plan(&["Identification du compte de l'utilisateur", "Création d'un point de restauration"]);
+    progress::step("Identification du compte de l'utilisateur");
+    if let Err(e) = init() {
+        log(&format!("{} : ERREUR {e}", p.name)); // before anything is written: no user, no install
+        progress::end(Err(&e));
+        return Err(e);
+    }
+    WARN.lock_safe().clear();
+    progress::step("Création d'un point de restauration");
+    soft("le point de restauration n'a pas été créé", checkpoint());
+    let r = inst();
+    if let Err(e) = r {
+        log(&format!("{} : ERREUR {e}", p.name));
+        if was {
+            progress::end(Err(&e));
+            return Err(e);
+        }
+        progress::step("Retour arrière automatique");
+        let rollback = match uninst() {
+            Ok(()) => "retour arrière automatique terminé".to_string(),
+            Err(u) => format!("échec du retour arrière automatique : {u}"),
+        };
+        log(&format!("{}: {rollback}", p.name));
+        let e = format!("{e} ({rollback})");
+        progress::end(Err(&e));
+        return Err(e);
+    }
+    progress::end(Ok(()));
+    let w = WARN.lock_safe().clone();
+    log(&format!("{}: {} {}", p.name, if was { "mis à jour" } else { "installé" }, w.join(" | ")));
+    let note = if w.is_empty() { String::new() } else { format!(" Avertissements : {} (voir %ProgramData%\\oxyde\\install.log).", w.len()) };
+    Ok(format!("{} {}.{note}", p.name, if was { "mis à jour" } else { "installé" }))
+}
+
+pub(crate) fn uninstall_plugin(i: usize) -> Result<String, String> {
+    let p = &PLUGINS[i];
+    let (_, uninst) = p.actions.ok_or("la désinstallation n'est pas disponible")?;
+    WARN.lock_safe().clear();
+    progress::begin(i, false);
+    progress::plan(&["Identification du compte de l'utilisateur"]);
+    progress::step("Identification du compte de l'utilisateur");
+    init_soft();
+    if let Err(e) = uninst() {
+        log(&format!("{} : ERREUR de désinstallation {e}", p.name));
+        progress::end(Err(&e));
+        return Err(e);
+    }
+    progress::end(Ok(()));
+    let w = WARN.lock_safe().clone(); // Oxyde itself stays installed even with every module off
+    log(&format!("{}: {} {}", p.name, "supprimé", w.join(" | ")));
+    let note = if w.is_empty() { String::new() } else { format!(" Avertissements : {} (voir %ProgramData%\\oxyde\\install.log).", w.len()) };
+    Ok(format!("{} supprimé.{note}", p.name))
+}
+
+pub(crate) fn rollback() -> Result<String, String> {
+    WARN.lock_safe().clear();
+    init_soft();
+    // reverse install order
+    let todo: Vec<usize> = (0..PLUGINS.len()).rev().filter(|&i| (PLUGINS[i].installed)() && PLUGINS[i].actions.is_some()).collect();
+    let mut rows: Vec<(usize, bool)> = todo.iter().map(|&i| (i, false)).collect();
+    rows.push((SELF_ROW, false));
+    progress::queue(&rows);
+    let mut errs = Vec::new();
+    for i in todo {
+        progress::begin(i, false);
+        progress::plan(&["Identification du compte de l'utilisateur"]);
+        progress::step("Identification du compte de l'utilisateur");
+        let r = PLUGINS[i].actions.map_or(Ok(()), |a| a.1());
+        progress::end(r.as_ref().map(|_| ()).map_err(|e| e.as_str()));
+        if let Err(e) = r {
+            errs.push(format!("{}: {e}", PLUGINS[i].name));
+        }
+    }
+    if remove_self_allowed(&errs) {
+        remove_self(); // nothing left: the uninstall entry, the Start Menu shortcut and the installed copy go too
+    }
+    let warnings = WARN.lock_safe().join(" | ");
+    let note = if warnings.is_empty() { "" } else {
+        log(&format!("rollback: {warnings}"));
+        " Voir les avertissements dans %ProgramData%\\oxyde\\install.log."
+    };
+    if errs.is_empty() {
+        Ok(format!("Tous les plugins ont été supprimés.{note}"))
+    } else {
+        Err(format!("{} Oxyde et ses journaux sont conservés : corrigez, puis relancez.{note}", errs.join("; ")))
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::*;
+
+    #[test]
+    fn an_apostrophe_in_the_name_does_not_close_the_string() {
+        let s = shortcut_script(Path::new(r"C:\Menu\Capture d'écran.lnk"), Path::new(r"C:\Program Files\capture\capture.exe"), "");
+        assert!(s.contains("Capture d''écran.lnk'"), "{s}");
+    }
+}
