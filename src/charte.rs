@@ -291,6 +291,23 @@ fn no_source_file_is_longer_than_800_lines() {
     assert!(long.is_empty(), "fichiers trop longs, à découper en modules : {long:?}");
 }
 
+/// Deux messages de la fenêtre ne partagent jamais le même numéro : le second serait pris pour le premier (la proposition de mise à
+/// jour, en `WM_APP + 4` comme l'icône de notification, n'apparaissait jamais).
+#[test]
+fn window_messages_are_unique() {
+    let mut seen: Vec<(String, String)> = vec![];
+    for (f, text) in all() {
+        if !Path::new(&f).starts_with(Path::new(env!("CARGO_MANIFEST_DIR")).join("src")) { continue; } // les modules ont leurs propres fenêtres
+        for l in text.lines().filter(|l| l.contains("u32 = WM_APP + ")) {
+            let n = l.split("WM_APP + ").nth(1).and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()).unwrap_or("").to_string();
+            let name = l.split("const ").nth(1).and_then(|r| r.split(':').next()).unwrap_or("").to_string();
+            if let Some((other, _)) = seen.iter().find(|(_, m)| *m == n) { panic!("{name} et {other} ont le même numéro WM_APP + {n}"); }
+            seen.push((name, n));
+        }
+    }
+    assert!(seen.len() >= 3, "le test ne lit plus les messages");
+}
+
 /// Maintenance : les pratiques remplacées par des helpers de `common` ne reviennent pas (voir « Code propre » dans CLAUDE.md).
 #[test]
 fn shared_helpers_are_used() {

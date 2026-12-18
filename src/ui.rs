@@ -34,7 +34,7 @@ const PAD: f32 = 20.0; // marge de page (ESP-20)
 const BTN_H: f32 = H_BUTTON as f32;
 
 pub(crate) const WM_DB: u32 = WM_APP + 2; // un travail du débloat est fini : redessiner
-const WM_UPDATE: u32 = WM_APP + 4; // une version plus récente est publiée : la proposer
+const WM_UPDATE: u32 = WM_APP + 5; // une version plus récente est publiée : la proposer
 const WM_SETUP: u32 = WM_APP + 3; // l'installation de l'écran d'accueil est finie (wparam 1 = réussie)
 pub(crate) const STARTING: usize = usize::MAX - 1; // JOB avant que apply() prenne sa première étape
 const TIMER_MS: u32 = 16; // redessin des barres de progression (60 images/s : une barre à 12 images/s saccade)
