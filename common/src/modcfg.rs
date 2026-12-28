@@ -1,7 +1,7 @@
 //! Réglages des modules, lus et écrits dans les MÊMES fichiers que ceux que lisent les programmes (gestionnaire des
-//! tâches, explorateur). L'application Oxyde les présente dans la page de chaque module (docs/CHARTE.md, NAV-2) ; un
-//! programme qui tourne relit ses fichiers (au plus une fois par seconde) ou à son prochain lancement : chaque réglage dit
-//! lequel (`Quand`).
+//! tâches). L'application Oxyde les présente dans la page de chaque module (docs/CHARTE.md, NAV-2) ; un
+//! programme qui tourne relit ses fichiers (au plus une fois par seconde) ou à son prochain lancement : chaque programme relit
+//! le sien.
 //!
 //! Les formats vivent ici, en fonctions pures (`parse`, `apply`) testées sur des dossiers temporaires : aucun test ne
 //! touche aux vrais fichiers de l'utilisateur. Le thème clair/sombre reste dans `style.rs`, qui le lit déjà : l'application appelle `set_theme_mode`.
@@ -9,15 +9,6 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
 };
-
-/// Quand un réglage agit sur le programme qui le lit.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Quand {
-    /// Le programme relit le fichier lui-même (au plus une fois par seconde) ou sur le message `changed_msg()`.
-    Direct,
-    /// Le fichier n'est lu qu'au démarrage du programme.
-    ProchainLancement,
-}
 
 // ---- Lecture clé=valeur, sans rien perdre du reste du fichier -----------------------------------------------------------
 
@@ -60,11 +51,6 @@ fn write(p: &Path, text: &str) -> io::Result<()> {
     crate::atomic::write(p, text)
 }
 
-/// Un marqueur : le fichier existe = activé (il se pose avec « 1 », s'enlève).
-fn marker_set(p: &Path, on: bool) -> io::Result<()> {
-    if on { write(p, "1") } else { fs::remove_file(p).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) }
-}
-
 // ---- Où sont les fichiers -----------------------------------------------------------------------------------------------
 
 /// Les dossiers de réglages : injectés, pour que les tests (et l'aperçu hors écran) n'atteignent jamais ceux de l'utilisateur.
@@ -72,7 +58,7 @@ fn marker_set(p: &Path, on: bool) -> io::Result<()> {
 pub struct Paths {
     /// `%ProgramData%\Oxyde` : thème (voir `style.rs`).
     pub data: PathBuf,
-    /// `%APPDATA%` : réglages par utilisateur du gestionnaire des tâches et de l'explorateur.
+    /// `%APPDATA%` : réglages par utilisateur du gestionnaire des tâches.
     pub appdata: PathBuf,
 }
 
@@ -222,50 +208,6 @@ pub fn set_taskmgr_autostart(on: bool, exe: &Path) -> bool {
     if on { crate::reg::set_text(&key, AUTOSTART_NAME, 1, &format!("\"{}\" --tray", exe.display())) } else { crate::reg::delete_value(&key, AUTOSTART_NAME) }
 }
 
-// ---- Explorateur (rust-explorer) ----------------------------------------------------------------------------------------
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Explorer {
-    /// Dossiers avant les fichiers : l'absence de `%APPDATA%\rust-explorer\folders-mixed`.
-    pub folders_first: bool,
-    /// `%APPDATA%\rust-explorer\group-by-date`.
-    pub group_by_date: bool,
-    /// `show-hidden` : les éléments masqués sont listés (atténués).
-    pub show_hidden: bool,
-    /// `show-system` : les fichiers protégés du système sont listés.
-    pub show_system: bool,
-    /// `hide-extensions` : les noms de fichiers s'affichent sans leur extension.
-    pub hide_ext: bool,
-    /// `thumb-cache-mb` : la limite du cache disque des vignettes, en Mo.
-    pub thumb_cache_mb: u32,
-}
-
-impl Default for Explorer {
-    fn default() -> Self {
-        Explorer { folders_first: true, group_by_date: false, show_hidden: false, show_system: false, hide_ext: false, thumb_cache_mb: crate::thumbstore::DEFAULT_MB }
-    }
-}
-
-/// La limite du cache des vignettes, seule : l'explorateur la relit à chaque vignette gardée.
-pub fn thumb_cache_mb(p: &Paths) -> u32 {
-    read(&p.appdata.join("rust-explorer").join("thumb-cache-mb")).map_or(crate::thumbstore::DEFAULT_MB, |t| crate::thumbstore::limit_from(&t))
-}
-
-pub fn explorer(p: &Paths) -> Explorer {
-    let rx = p.appdata.join("rust-explorer");
-    Explorer { folders_first: !rx.join("folders-mixed").exists(), group_by_date: rx.join("group-by-date").exists(), show_hidden: rx.join("show-hidden").exists(), show_system: rx.join("show-system").exists(), hide_ext: rx.join("hide-extensions").exists(), thumb_cache_mb: thumb_cache_mb(p) }
-}
-
-pub fn set_explorer(p: &Paths, e: &Explorer) -> io::Result<()> {
-    let rx = p.appdata.join("rust-explorer");
-    marker_set(&rx.join("folders-mixed"), !e.folders_first)?;
-    marker_set(&rx.join("show-hidden"), e.show_hidden)?;
-    marker_set(&rx.join("show-system"), e.show_system)?;
-    marker_set(&rx.join("hide-extensions"), e.hide_ext)?;
-    write(&rx.join("thumb-cache-mb"), &e.thumb_cache_mb.to_string())?;
-    marker_set(&rx.join("group-by-date"), e.group_by_date)
-}
-
 // ---- Prévenir les programmes --------------------------------------------------------------------------------------------
 
 /// Le message que l'application diffuse après un changement de réglage d'un module : les programmes relisent
@@ -376,22 +318,5 @@ mod tests {
         assert!(["quit_on_close=1", "cores=1", "gputemp=1", "alert_ram=1|95"].iter().all(|k| after.contains(k)));
     }
 
-    #[test]
-    fn explorer_defaults_and_roundtrip() {
-        let p = temp("rx");
-        assert_eq!(explorer(&p), Explorer::default());
-        let e = Explorer { folders_first: false, group_by_date: true, show_hidden: true, show_system: true, hide_ext: true, thumb_cache_mb: 2048 };
-        set_explorer(&p, &e).unwrap();
-        assert_eq!(explorer(&p), e);
-        assert!(p.appdata.join("rust-explorer").join("folders-mixed").exists(), "dossiers mêlés = marqueur posé");
-        set_explorer(&p, &Explorer::default()).unwrap();
-        assert!(!p.appdata.join("rust-explorer").join("folders-mixed").exists());
-        assert_eq!(explorer(&p), Explorer::default());
-    }
 
-    #[test]
-    fn the_message_name_is_registered_once() {
-        assert_ne!(changed_msg(), 0);
-        assert_eq!(changed_msg(), changed_msg());
-    }
 }

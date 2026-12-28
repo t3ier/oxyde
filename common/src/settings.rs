@@ -1,5 +1,5 @@
 //! Opens a Settings page (`ms-settings:...`). Settings is a Store app: it opens only while Explorer is the shell (activation
-//! fails with 0x80040900 otherwise, also with a shell window of our own registered). So with rust-explorer in place of Explorer:
+//! fails with 0x80040900 otherwise, also with a shell window of our own registered). So when Explorer is not the shell:
 //! start Explorer for as long as Settings is open, then end it again, which keeps the RAM saving. Done on a background thread:
 //! it waits for processes, a hook or UI thread must not. Shared by the Oxyde programs that open a Settings page.
 use crate::proc;

@@ -79,10 +79,6 @@ pub(super) unsafe fn page_module(f: &mut Frame, i: usize, x0: f32, x1: f32, mut 
     y += 28.0 + 16.0;
     y = state_card(f, x0, x1, y, i);
     let on = INSTALLED[i].load(Relaxed);
-    if let Some(pb) = PROBLEMS.lock_safe().get(i).cloned().flatten().filter(|_| on) {
-        let rows = vec![Row::button(pb, "Réparer", Btn::Primary, move || repair_module(i)).hint("Remet le module en état de marche : ses fichiers et ses associations sont redéployés.").enabled(!BUSY.load(Relaxed))];
-        y = card(f, x0, x1, y, "À réparer", rows);
-    }
     if p.name == "debloat" && !on && !PREVIEW.load(Relaxed) {
         let rows = vec![Row::new("Activez le module pour lire ses groupes", Ctl::None, |_| {}).hint("Chaque groupe s'applique et s'annule séparément, ici.")];
         return card(f, x0, x1, y, "Groupes", rows);
@@ -101,9 +97,6 @@ pub(super) unsafe fn page_module(f: &mut Frame, i: usize, x0: f32, x1: f32, mut 
         y = nettoyage_ui::page(f, x0, x1, y);
     }
     let s = cfg_snap();
-    if let Some(note) = crate::pages::module_note(p.name) {
-        y = banner(f, x0, x1, y, note, Tone::Neutral);
-    }
     for (title, rows) in module_cards(&s, p.name) {
         y = card(f, x0, x1, y, &title, rows);
     }
@@ -243,7 +236,7 @@ pub(crate) fn dialog_remove() {
                 sub: String::new(),
                 groups: vec![
                     Group::card(Sec::Replaces, &["Tous les modules activés", "Les groupes de débloat appliqués"]),
-                    Group::card(Sec::Back, &["Le Gestionnaire des tâches d'origine", "La barre des tâches et l'Explorateur habituel"]),
+                    Group::card(Sec::Back, &["Le Gestionnaire des tâches d'origine", "La barre des tâches habituelle"]),
                     Group::card(Sec::Alert, &["Oxyde lui-même est ensuite supprimé : dossier Program Files et raccourci du menu Démarrer", "Les journaux de chaque module sont rejoués avant"]),
                 ],
                 ok: "Supprimer Oxyde".into(),
@@ -262,7 +255,7 @@ pub(crate) fn dialog_erase_data() {
                 title: "Effacer les anciennes données ?".into(),
                 sub: String::new(),
                 groups: vec![
-                    Group::card(Sec::Replaces, &["Les épingles, l'ordre des boutons et les icônes de la zone de notification", "Les réglages de l'Explorateur, du Gestionnaire des tâches et de la barre", "Le style, le thème et le compte des lancements"]),
+                    Group::card(Sec::Replaces, &["Les épingles, l'ordre des boutons et les icônes de la zone de notification", "Les réglages du Gestionnaire des tâches et de la barre", "Le style, le thème et le compte des lancements"]),
                     Group::card(Sec::Back, &["Les modules activés et leurs journaux ne sont pas touchés"]),
                 ],
                 ok: "Effacer".into(),

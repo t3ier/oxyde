@@ -8,9 +8,8 @@ pub(super) fn demo_journal(running: bool, fail: bool) {
     let ago = |m: u64| now.checked_sub(D::from_millis(m)).unwrap_or(now);
     let step = |l: &str, st: St, t0: u64, dur: u64| StepRec { label: l.to_string(), st, t0: Some(ago(t0)), dur: (dur > 0).then(|| D::from_millis(dur)) };
     let done = |l: &str, dur: u64| step(l, St::Done, 0, dur);
-    let todo = |l: &str| StepRec { label: l.to_string(), st: St::Todo, t0: None, dur: None };
-    let mut explorer = ModRec {
-        idx: 2,
+    let mut debloat = ModRec {
+        idx: 1,
         enable: true,
         st: if running { St::Run } else { St::Done },
         t0: Some(ago(9_000)),
@@ -20,20 +19,10 @@ pub(super) fn demo_journal(running: bool, fail: bool) {
             done("Identification du compte de l'utilisateur", 200),
             done("Création d'un point de restauration", 1_700),
             done("Extraction des fichiers", 900),
-            done("Copie de l'Explorateur", 1_100),
-            done("Sauvegarde des associations de dossiers", 600),
         ],
     };
-    if running {
-        explorer.steps.push(step("Association des dossiers et des lecteurs", St::Run, 2_300, 0));
-        for l in ["Réglage des services (InventorySvc, DoSvc, svchost)", "Création du raccourci du menu Démarrer"] {
-            explorer.steps.push(todo(l));
-        }
-    } else {
-        for l in ["Association des dossiers et des lecteurs", "Réglage des services (InventorySvc, DoSvc, svchost)", "Création du raccourci du menu Démarrer"] {
-            explorer.steps.push(done(l, 1_400));
-        }
-    }
+    let apply = "Application des réglages (services, stratégies)";
+    debloat.steps.push(if running { step(apply, St::Run, 2_300, 0) } else { done(apply, 1_400) });
     let mut taskmgr = ModRec { idx: 0, enable: true, st: St::Todo, steps: vec![], t0: None, dur: None, error: None };
     if !running {
         taskmgr.st = St::Done;
@@ -47,10 +36,10 @@ pub(super) fn demo_journal(running: bool, fail: bool) {
             l.st = St::Fail;
         }
     }
-    *progress::PROGRESS.lock_safe() = vec![explorer, taskmgr];
+    *progress::PROGRESS.lock_safe() = vec![debloat, taskmgr];
 }
 
-/// Met la fenêtre sur la page de OXYDE_PREVIEW_PAGE (accueil, restauration, debloat, nettoyage, confirm-nettoyage, explorateur, fichiers, taches, reglages,
+/// Met la fenêtre sur la page de OXYDE_PREVIEW_PAGE (accueil, restauration, debloat, nettoyage, confirm-nettoyage, taches, reglages,
 /// confirm, confirm-one, confirm-multi, confirm-off, confirm-rollback, progress, done, done-error, remove-progress,
 /// remove-done, setup, setup-update, drop) avec des modules simulés. OXYDE_PREVIEW_ON (liste de pages) choisit les modules
 /// activés ; OXYDE_PREVIEW_SCROLL, _HOVER et _FOCUS posent un défilement, un survol et un focus clavier. Ne lit que l'état du système, n'écrit rien.
@@ -120,7 +109,7 @@ pub(crate) unsafe fn preview_setup(hwnd: HWND) {
         }
         "confirm" => {
             sync_selection();
-            SELECTED[pos("rust-explorer")].store(true, Relaxed);
+            SELECTED[pos("debloat")].store(true, Relaxed);
             ask_plan(hwnd);
         }
         "confirm-one" => {
@@ -166,11 +155,11 @@ pub(crate) unsafe fn preview_setup(hwnd: HWND) {
             demo_journal(false, fail);
             REMOVING_ALL.set(page == "remove-done");
             *MSG.lock_safe() = if fail {
-                ("Erreur : Gestionnaire des tâches: schtasks /create : Accès refusé. Activé : Explorateur.".to_string(), false)
+                ("Erreur : Gestionnaire des tâches: schtasks /create : Accès refusé. Activé : Débloat.".to_string(), false)
             } else if page == "remove-done" {
                 ("Oxyde a été supprimé.".to_string(), true)
             } else {
-                ("Activé : Explorateur, Gestionnaire des tâches.".to_string(), true)
+                ("Activé : Débloat, Gestionnaire des tâches.".to_string(), true)
             };
             JFAIL.set(fail);
             PAGE.set(Page::Done);

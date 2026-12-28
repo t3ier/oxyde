@@ -1,4 +1,4 @@
-//! Moteur d'images partagé par la visionneuse (`rust-photos`) et l'aperçu par la barre d'espace de l'explorateur.
+//! Moteur d'images de la visionneuse (`rust-photos`).
 //!
 //! Trois couches : des fonctions pures (extensions, ordre naturel, orientation, rotation, texte, tailles et dates : testées sans
 //! fenêtre), le dessin par GDI+ (`windows-sys`, déjà là), et le décodage par WIC (`wic`, derrière la fonctionnalité `imgview` :
@@ -24,21 +24,9 @@ pub use wic::{decode, explain_error};
 /// Les formats que la visionneuse ouvre (WIC ; HEIC / AVIF / WebP seulement si l'extension de codec de Windows est là).
 pub const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "jpe", "jfif", "png", "gif", "bmp", "dib", "ico", "tif", "tiff", "webp", "heic", "heif", "avif", "jxr", "wdp"];
 
-/// Ce que l'aperçu de l'explorateur montre en texte brut.
-pub const TEXT_EXTS: &[&str] = &[
-    "txt", "md", "markdown", "log", "json", "xml", "ini", "cfg", "conf", "toml", "yaml", "yml", "csv", "tsv", "rs", "py", "js", "ts", "html", "htm", "css", "c", "h", "cpp", "hpp", "cs", "java", "go",
-    "sh", "bat", "cmd", "ps1", "sql", "reg", "inf", "gitignore", "svg", "tex", "rst",
-];
-
 /// Le nom d'Oxyde Photos dans `HKCU\Software\RegisteredApplications` : l'installeur l'inscrit, la visionneuse ouvre la page
 /// « Applications par défaut » de Windows sur cette fiche (`ms-settings:defaultapps?registeredAppUser=<nom>`).
 pub const REGISTERED_NAME: &str = "OxydePhotos";
-
-/// Où l'installeur met la visionneuse : `%ProgramFiles%\oxyde-photos\oxyde-photos.exe` (le nom du fichier est aussi celui de la
-/// clé `Applications\<nom>` du registre). `None` quand le module n'est pas activé.
-pub fn viewer_exe() -> Option<PathBuf> {
-    std::env::var_os("ProgramFiles").map(|pf| PathBuf::from(pf).join(r"oxyde-photos\oxyde-photos.exe")).filter(|p| p.is_file())
-}
 
 /// L'extension en minuscules, sans le point ("" si le fichier n'en a pas).
 pub fn ext_of(p: &Path) -> String {
@@ -47,11 +35,6 @@ pub fn ext_of(p: &Path) -> String {
 
 pub fn is_image(p: &Path) -> bool {
     IMAGE_EXTS.contains(&ext_of(p).as_str())
-}
-
-pub fn is_text(p: &Path) -> bool {
-    let e = ext_of(p);
-    TEXT_EXTS.contains(&e.as_str()) || (e.is_empty() && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')))
 }
 
 /// L'ordre de l'Explorateur : « img2 » avant « img10 » (StrCmpLogicalW, celui du shell lui-même).
@@ -139,37 +122,6 @@ pub fn apply_orientation(px: Vec<u8>, w: usize, h: usize, o: u16) -> (Vec<u8>, u
 }
 
 // ---- Texte ---------------------------------------------------------------------------------------------------------------
-
-/// Décode un fichier texte : BOM UTF-8 / UTF-16, sinon UTF-8, sinon Windows-1252. `cut` : la lecture a été coupée, on retire
-/// un caractère UTF-8 resté en suspens au bout.
-pub fn decode_text(b: &[u8], cut: bool) -> String {
-    if let Some(r) = b.strip_prefix(&[0xFF, 0xFE]).or_else(|| b.strip_prefix(&[0xFE, 0xFF])) {
-        let be = b[0] == 0xFE;
-        let u: Vec<u16> = r.as_chunks::<2>().0.iter().map(|&c| if be { u16::from_be_bytes(c) } else { u16::from_le_bytes(c) }).collect();
-        return String::from_utf16_lossy(&u);
-    }
-    let b = b.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(b);
-    match std::str::from_utf8(b) {
-        Ok(s) => s.to_string(),
-        Err(e) if cut && e.error_len().is_none() => String::from_utf8_lossy(&b[..e.valid_up_to()]).into_owned(),
-        Err(_) => b.iter().map(|&c| if (0x80..0xA0).contains(&c) { '\u{FFFD}' } else { c as char }).collect(),
-    }
-}
-
-/// Le début d'un fichier texte (au plus `max` octets) et « il y en a plus » ; Err si ce n'est visiblement pas du texte.
-pub fn read_text(p: &Path, max: usize) -> Result<(String, bool), String> {
-    use std::io::Read;
-    let f = std::fs::File::open(p).map_err(|e| e.to_string())?;
-    let mut b = Vec::new();
-    f.take(max as u64 + 1).read_to_end(&mut b).map_err(|e| e.to_string())?;
-    let cut = b.len() > max;
-    b.truncate(max);
-    let utf16 = b.starts_with(&[0xFF, 0xFE]) || b.starts_with(&[0xFE, 0xFF]);
-    if !utf16 && b.contains(&0) {
-        return Err("Ce fichier n'est pas du texte.".into());
-    }
-    Ok((decode_text(&b, cut), cut))
-}
 
 // ---- Tailles et dates en français -----------------------------------------------------------------------------------------
 
@@ -338,17 +290,6 @@ mod tests {
     #[test]
     fn extensions() {
         assert!(is_image(Path::new(r"C:\a\Photo.JPG")) && is_image(Path::new("x.webp")) && !is_image(Path::new("x.txt")));
-        assert!(is_text(Path::new("a.RS")) && is_text(Path::new(".gitignore")) && !is_text(Path::new("a.png")) && !is_text(Path::new("Makefile")));
-    }
-
-    #[test]
-    fn text_decoding() {
-        assert_eq!(decode_text("été".as_bytes(), false), "été");
-        assert_eq!(decode_text(&[0xEF, 0xBB, 0xBF, b'a'], false), "a");
-        assert_eq!(decode_text(&[0xFF, 0xFE, b'h', 0, 0xE9, 0], false), "hé");
-        assert_eq!(decode_text(&[b'a', 0xE9], false), "aé"); // Windows-1252
-        let cut = &"é".as_bytes()[..1];
-        assert_eq!(decode_text([b"ab", cut].concat().as_slice(), true), "ab");
     }
 
     #[test]

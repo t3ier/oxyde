@@ -92,7 +92,7 @@ mod tests {
             let p = system_exe(n);
             assert!(p.is_absolute() && p.is_file(), "{n} -> {p:?}");
         }
-        assert_eq!(system_exe("rust-explorer.exe"), PathBuf::from("rust-explorer.exe"));
+        assert_eq!(system_exe("capture.exe"), PathBuf::from("capture.exe"));
         assert_eq!(system_exe(r"C:\x\reg.exe"), PathBuf::from(r"C:\x\reg.exe"));
     }
 

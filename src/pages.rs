@@ -14,10 +14,7 @@ pub(crate) fn paths() -> Paths {
 /// Ce que les pages lisent sur le disque, une fois par changement (jamais à chaque dessin).
 pub(crate) struct Snap {
     pub tm: modcfg::TaskMgr,
-    pub ex: modcfg::Explorer,
     pub autostart: bool,
-    /// L'explorateur est installé (la mise en cache des vignettes passe par lui).
-    pub rx_exe: bool,
 }
 
 impl Snap {
@@ -25,18 +22,8 @@ impl Snap {
         let p = paths();
         Snap {
             tm: modcfg::taskmgr(&p),
-            ex: modcfg::explorer(&p),
             autostart: modcfg::taskmgr_autostart(),
-            rx_exe: explorer_exe().is_some(),
         }
-    }
-}
-
-/// Ce que le programme fait de ces réglages, en une phrase au-dessus des cartes (il relit ses fichiers, ou pas).
-pub(crate) fn module_note(name: &str) -> Option<&'static str> {
-    match name {
-        "rust-explorer" | "rust-explorer-app" => Some("Ces réglages s'appliquent tout de suite aux fenêtres ouvertes."),
-        _ => None,
     }
 }
 
@@ -46,7 +33,6 @@ type Cards = Vec<(String, Vec<Row>)>;
 pub(crate) fn module_cards(s: &Snap, name: &str) -> Cards {
     match name {
         "rtaskmgr-win32" => taskmgr(s),
-        "rust-explorer" | "rust-explorer-app" => explorer(s),
         "debloat" => debloat(),
         "rust-photos" => photos(),
         "rust-capture" => capture(),
@@ -110,47 +96,6 @@ fn taskmgr(s: &Snap) -> Cards {
     let out: Cards = vec![("Fenêtre".into(), window), ("Alertes de saturation".into(), alerts), ("Capteurs".into(), sensors)];
     out
 }
-
-fn explorer(s: &Snap) -> Cards {
-    let e = s.ex.clone();
-    let set = move |f: fn(&mut modcfg::Explorer)| {
-        move |_: f32| {
-            let p = paths();
-            let mut x = modcfg::explorer(&p);
-            f(&mut x);
-            modcfg::set_explorer(&p, &x).log_err("oxyde", "écriture des réglages de l'Explorateur");
-            changed();
-        }
-    };
-    let out: Cards = vec![
-    (
-        "Dossiers".into(),
-        vec![
-            Row::new("Dossiers avant les fichiers", Ctl::Switch(e.folders_first), set(|x| x.folders_first = !x.folders_first)),
-            Row::new("Grouper par date", Ctl::Switch(e.group_by_date), set(|x| x.group_by_date = !x.group_by_date)),
-        ],
-    ),
-    (
-        "Affichage".into(),
-        vec![
-            Row::new("Afficher les éléments masqués", Ctl::Switch(e.show_hidden), set(|x| x.show_hidden = !x.show_hidden)),
-            Row::new("Afficher les fichiers protégés du système", Ctl::Switch(e.show_system), set(|x| x.show_system = !x.show_system)),
-            Row::new("Masquer les extensions des fichiers", Ctl::Switch(e.hide_ext), set(|x| x.hide_ext = !x.hide_ext)),
-        ],
-    ),
-    (
-        "Vignettes".into(),
-        crate::ui::vignettes_ui::rows(e.thumb_cache_mb, s.rx_exe),
-    ),
-    ];
-    out
-}
-
-/// L'explorateur installé, par l'un ou l'autre des deux modules qui le portent.
-pub(crate) fn explorer_exe() -> Option<PathBuf> {
-    [crate::install::rx_dir().join(oxyde_common::contract::EXPLORER_EXE), crate::install::files_dir().join(crate::install::FILES_EXE)].into_iter().find(|p| p.is_file())
-}
-
 
 /// Dit au programme de capture (le démarre au besoin) ce qu'il doit faire : 0 zone, 1 écran, 2 fenêtre, 3 dossier des captures.
 fn capture_send(mode: usize) {
@@ -260,7 +205,7 @@ fn capture() -> Cards {
                         }
                     }
                 })
-                .hint("Copiez d'abord le chemin d'un dossier (Ctrl+Maj+C dans l'Explorateur). Il est créé s'il n'existe pas."),
+                .hint("Copiez d'abord le chemin d'un dossier (Ctrl+Maj+C dans l'Explorateur de Windows). Il est créé s'il n'existe pas."),
                 Row::button("Ouvrir le dossier", "Ouvrir", Btn::Secondary, || capture_send(3)).hint("Rien n'est envoyé en ligne.").enabled(on),
             ],
         ),

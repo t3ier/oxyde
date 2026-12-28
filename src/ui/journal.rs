@@ -188,7 +188,7 @@ pub(super) unsafe fn page_done(f: &mut Frame, x0: f32, x1: f32, w: f32, h: f32) 
     let sub = if !ok {
         "L'erreur est dans le journal ci-dessous ; le reste est appliqué."
     } else if all {
-        "Windows Search, le Gestionnaire des tâches d'origine, la barre des tâches et l'Explorateur sont rétablis."
+        "Windows Search, le Gestionnaire des tâches d'origine et la barre des tâches sont rétablis."
     } else {
         "Les modules sont déjà en cours d'exécution. Aucun redémarrage n'est nécessaire."
     };

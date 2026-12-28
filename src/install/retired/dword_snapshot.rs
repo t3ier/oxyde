@@ -2,6 +2,7 @@
 
 pub(crate) type Dword<'a> = (&'a str, &'a str);
 
+#[cfg(test)]
 pub(crate) fn backup_and_set<'a>(
     setting: Dword<'a>,
     backup: Dword<'a>,

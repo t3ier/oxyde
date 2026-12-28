@@ -3,7 +3,7 @@ barre de titre), 9 tailles (16..256), chaque taille dessinée nativement (genere
 BMP 32 bits + masque pour 16..128 (compatible partout), PNG pour 256.
 Usage : python generer-ico.py [chemin.ico ...]   sans argument : écrit assets/brand/app.ico seul.
 Distribuer ensuite : copier app.ico vers la racine et plugins/*/ (une copie par crate, référencée par app.rc), SAUF plugins/rust-capture/
-(icône propre : generer-ico-capture.py) ; plugins/rtaskmgr-win32, rust-explorer et rust-photos ont aussi la leur."""
+(icône propre : generer-ico-capture.py) ; plugins/rtaskmgr-win32 et rust-photos ont aussi la leur."""
 import struct, io, sys, os
 sys.dont_write_bytecode = True
 import importlib.util  # le fichier a un tiret : chargement par chemin

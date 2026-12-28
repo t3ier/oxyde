@@ -2,10 +2,7 @@
 // HWND/HDC/HMENU are opaque handles that Windows validates itself, never dereferenced here: making every window helper `unsafe` would add
 // hundreds of call-site blocks without any safety gain.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
-use std::path::PathBuf;
-
 pub mod atomic;
-pub mod cloudpath;
 pub mod cmenu;
 pub mod contract;
 pub mod design;
@@ -24,12 +21,10 @@ pub mod paths;
 pub mod popup;
 pub mod proc;
 pub mod reg;
-pub mod search;
 pub mod settings;
 pub mod style;
 pub mod ui_post;
 pub mod svc;
-pub mod thumbstore;
 pub mod win;
 pub mod wstr;
 
@@ -47,16 +42,8 @@ pub fn utf8_console() {
     }
 }
 
-/// The installed rust-explorer.
-pub fn file_manager() -> Option<PathBuf> {
-    std::env::var_os("ProgramFiles").map(|pf| PathBuf::from(pf).join(r"rust-explorer\rust-explorer.exe")).filter(|p| p.is_file())
-}
-
-/// "Show in folder": opens `path`'s folder with the file selected in the installed rust-explorer, else in Windows Explorer.
+/// "Show in folder": opens `path`'s folder in Windows Explorer with the file selected.
 pub fn reveal(path: &str) {
     use std::os::windows::process::CommandExt;
-    let _ = match file_manager() {
-        Some(rx) => exec::gui_command(rx).raw_arg(format!("/select,\"{path}\"")).spawn(),
-        None => exec::gui_command("explorer.exe").raw_arg(format!("/select,\"{path}\"")).spawn(),
-    };
+    let _ = exec::gui_command("explorer.exe").raw_arg(format!("/select,\"{path}\"")).spawn();
 }

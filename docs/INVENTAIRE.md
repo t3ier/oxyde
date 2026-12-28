@@ -15,12 +15,9 @@ Aucun module n'est activé avant le choix de l'utilisateur. Les modules d'une m�
 | A4 | « Supprimer Oxyde » / `rollback --yes` : désinstalle tous les modules dans l'ordre inverse puis Oxyde (entrée, raccourci, dossier) ; retire aussi l'ancienne tâche `Oxyde-update` si elle existe | OUI (bloque si un journal est corrompu) | faible |
 | A5 | Ligne de commande : `list`, `install`, `update`, `uninstall`, `rollback`, `setup` | — | — |
 
-## B. Index de recherche (`rs.exe`, installé avec les modules Explorateur et Fichiers)
+## B. Modules retirés (gestionnaire de fichiers, index de recherche)
 
-| Id | Ce que ça fait | Retour arrière | Risque |
-|---|---|---|---|
-| B1 | Index instantané des fichiers (MFT/USN) : un processus SYSTEM `rs.exe` par disque NTFS (tâche `rs-search-<lecteur>`), index en RAM ; interrogé par la recherche de l'explorateur | OUI | moyen (le coût au repos le plus élevé de la suite ; crée le journal USN s'il manque et ne le supprime jamais) |
-| B2 | La recherche de Windows n'est plus touchée ; une version antérieure qui l'avait désactivée (`WSearch`, `SearchHost.exe`, zone de recherche) est annulée par son journal à la mise a jour | - | aucun |
+Les modules « Explorateur » et « Fichiers » et l'index `rs.exe` n'existent plus. Sur un PC où ils étaient activés, la mise à jour (et « Supprimer Oxyde ») les retire (`src/install/retired.rs`) : tâches `oxyde-explorer-guard` et `rs-search-*`, verbes de dossiers et `App Paths`, services et `SvcHostSplitThresholdInKB` rétablis depuis leurs sauvegardes, puis les programmes. Un verbe de dossier repris depuis par un autre programme n'est pas touché. En cas d'échec, les sauvegardes restent et le retrait est retenté au démarrage suivant.
 
 ## C. rtaskmgr-win32 (gestionnaire des tâches)
 
@@ -42,17 +39,6 @@ Principe : chaque changement est consigné avant d'être appliqué ; `--undo` re
 | D4 | `defender` : exclusions d'analyse (caches de build, jeux) | PARTIEL (Tamper Protection) | **élevé** (sécurité) |
 | D5 | `vbs` : désactive VBS et l'intégrité de la mémoire | PARTIEL (verrou UEFI possible) | **élevé** (sécurité) |
 
-## F. rust-explorer (gestionnaire de fichiers, dossiers)
-
-Organisation du code : `docs/ARCHITECTURE-EXPLORATEUR.md`.
-
-| Id | Ce que ça fait | Retour arrière | Risque |
-|---|---|---|---|
-| F1 | Gestionnaire de fichiers : onglets, liste virtuelle, menu shell réel, glisser-déposer, recherche `? terme` (via rs), vignettes, volets OneDrive / Nextcloud / réseau, téléphones (MTP), Corbeille, lecture des gros dossiers sur un thread (la fenêtre reste utilisable), actualisation automatique du dossier ouvert (notification système, une fois par seconde au plus), éjection des clés USB (verbe « eject » du shell, menu du volet gauche) | OUI | moyen |
-| F4 | Dossiers et lecteurs redirigés vers rust-explorer (3 verbes de registre, sauvegarde `.reg`) | OUI (`reg import`) | moyen |
-| F5 | Services : `InventorySvc` désactivé, `DoSvc` en manuel, `svchost` fusionnés (`SvcHostSplitThresholdInKB`) | OUI (état d'origine sauvegardé) | moyen : isolation des services perdue |
-| F7 | Variante « rust-explorer-app » (sur demande) : seulement le gestionnaire de fichiers (`rs-files.exe`) et un raccourci « Oxyde Explorer » | OUI | faible |
-
 ## G2. rust-photos (Oxyde Photos, sur demande)
 
 | Id | Ce que ça fait | Retour arrière | Risque |
@@ -60,9 +46,6 @@ Organisation du code : `docs/ARCHITECTURE-EXPLORATEUR.md`.
 | G2-1 | Copie `oxyde-photos.exe` dans `Program Files\oxyde-photos` et un raccourci « Oxyde Photos » (menu Démarrer) | OUI (suppression) | faible |
 | G2-2 | Inscription par utilisateur (HKCU) comme programme d'ouverture des images : `Applications\oxyde-photos.exe`, ProgID `OxydePhotos.Image`, `Software\Oxyde\Photos\Capabilities`, valeur `OxydePhotos` sous `RegisteredApplications`, valeur `OxydePhotos.Image` sous `.ext\OpenWithProgids` | OUI (clés à nous supprimées en entier ; dans les clés partagées, seule notre valeur) | faible |
 | G2-3 | **Aucun changement de l'application par défaut** : Windows 11 protège ce choix (UserChoice signé par un hachage). La page du module ouvre `ms-settings:defaultapps?registeredAppUser=OxydePhotos` | — | — |
-| G2-4 | L'Explorateur Rust ouvre les images dans la visionneuse quand elle est installée | OUI | faible |
-
-L'aperçu par la barre d'espace (`rust-explorer`, `quicklook.rs`) ne change rien au système : il fait partie de l'explorateur, installé ou non avec ce module.
 
 ## G3. rust-cleanup (Nettoyage, sur demande)
 
@@ -90,6 +73,6 @@ Un programme `capture.exe` copié dans `Program Files\capture`, lancé à l'ouve
 
 ## H. Constats connus (stabilité / sécurité)
 
-- Quatre mécanismes de sauvegarde (journal, clé d'état HKLM, fichiers `.reg`, fichiers undo) : pas de vue unique de « ce qui a été changé ».
+- Trois mécanismes de sauvegarde (journal, clé d’état HKLM, fichiers undo) : pas de vue unique de « ce qui a été changé ».
 - Les fichiers d'annulation de débloat de l'ancienne version sont dans `ProgramData` (moins protégé que `Program Files`).
 - Plusieurs couches Win32 cumulées dans les binaires (`winapi`, `windows-sys`, `windows`) : poids de compilation.

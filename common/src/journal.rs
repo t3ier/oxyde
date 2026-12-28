@@ -103,17 +103,6 @@ fn complete_part(text: &str) -> &str {
     text.rfind('\n').map_or("", |i| &text[..=i])
 }
 
-/// `sc config` start mode from a service's Start and DelayedAutostart values. None = boot/system driver or unknown: never touched.
-pub fn svc_mode(start: Option<u32>, delayed: Option<u32>) -> Option<&'static str> {
-    match (start?, delayed.unwrap_or(0)) {
-        (2, 0) => Some("auto"),
-        (2, _) => Some("delayed-auto"),
-        (3, _) => Some("demand"),
-        (4, _) => Some("disabled"),
-        _ => None,
-    }
-}
-
 /// `%ProgramFiles%\Oxyde\journal`.
 pub fn dir() -> PathBuf {
     PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_else(|| r"C:\Program Files".into())).join(r"Oxyde\journal")
@@ -145,16 +134,6 @@ impl Journal {
         }
         let path = root.join(format!("{name}.txt"));
         Ok(Journal { root, path })
-    }
-
-    /// A journal given as a path: refused unless it sits directly in the journal folder.
-    pub fn from_path(path: &Path) -> Result<Journal, String> {
-        let name = path.file_stem().and_then(|s| s.to_str()).ok_or("invalid journal path")?;
-        let j = Journal::open(name)?;
-        if path.parent().is_none_or(|p| !same_dir(p, &j.root)) || path.extension().is_none_or(|e| e != "txt") {
-            return Err(format!("{} : pas dans {} : refusé", path.display(), j.root.display()));
-        }
-        Ok(j)
     }
 
     pub fn path(&self) -> &Path {
@@ -323,15 +302,6 @@ mod tests {
     }
 
     #[test]
-    fn service_modes() {
-        assert_eq!(svc_mode(Some(2), None), Some("auto"));
-        assert_eq!(svc_mode(Some(2), Some(1)), Some("delayed-auto"));
-        assert_eq!(svc_mode(Some(4), Some(1)), Some("disabled"));
-        assert_eq!(svc_mode(Some(1), None), None);
-        assert_eq!(svc_mode(None, None), None);
-    }
-
-    #[test]
     fn new_entry_kinds_are_strict() {
         assert_eq!(Entry::parse("task|NoSlash"), None);
         assert_eq!(Entry::parse("newtask|"), None);
@@ -400,7 +370,7 @@ mod tests {
         let root = temp("out");
         let f = root.join("t.txt");
         fs::write(&f, "svc|S|auto\n").unwrap();
-        assert!(Journal::from_path(&f).is_err(), "not under Program Files\\Oxyde\\journal");
+        assert!(Journal { root: dir(), path: f }.entries().is_err(), "not under Program Files\\Oxyde\\journal");
         assert!(Journal::open("../x").is_err() && Journal::open("").is_err() && Journal::open("a b").is_err());
         let j = Journal::in_dir(dir(), "debloat-x").unwrap();
         assert!(j.path().starts_with(dir()));

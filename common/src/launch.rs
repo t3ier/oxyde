@@ -2,7 +2,7 @@
 //!
 //! `explorer.exe <target>` is how Oxyde hands most targets over: it starts paths, shortcuts, shell addresses and protocol
 //! URIs (`ms-settings:`) with the desktop user's normal, unelevated token. A program is the exception — Explorer treats it
-//! as a path to show, and when Explorer is not the shell (Oxyde replaces it: see `rust-explorer`) the command only opens
+//! as a path to show, and when Explorer is not the shell the command only opens
 //! a folder window and the program never starts.
 //!
 //! [`program`] starts those the way Explorer would. From an elevated caller (the installer runs as admin)

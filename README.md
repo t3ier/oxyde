@@ -1,6 +1,6 @@
 # Oxyde
 
-Optimisation de Windows en Rust : recherche de fichiers instantanée, gestionnaire des tâches, gestionnaire de fichiers, visionneuse d'images, débloat (Widgets compris) et nettoyage du PC. L'application Paramètres de Windows, la barre des tâches, le menu Démarrer et le bureau ne sont jamais remplacés. Chaque module s'active ou se désactive séparément depuis une seule application (`Oxyde.exe`). Interface 100 % française, style Fluent (Windows 11). Chaque modification du système est inscrite dans un journal avant d'être faite : tout peut être annulé (page Options : « Supprimer Oxyde »).
+Optimisation de Windows en Rust : gestionnaire des tâches, visionneuse d'images, capture d'écran, débloat (Widgets compris) et nettoyage du PC. L'Explorateur de fichiers, l'application Paramètres de Windows, la barre des tâches, le menu Démarrer et le bureau ne sont jamais remplacés. Chaque module s'active ou se désactive séparément depuis une seule application (`Oxyde.exe`). Interface 100 % française, style Fluent (Windows 11). Chaque modification du système est inscrite dans un journal avant d'être faite : tout peut être annulé (page Options : « Supprimer Oxyde »).
 
 Aucun module n'est activé avant votre choix. Oxyde ne contacte le réseau que pour chercher sa propre mise à jour (désactivable dans Réglages).
 
@@ -36,12 +36,11 @@ Windows, Rust stable (édition 2024).
 powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1
 ```
 
-Le script compile les modules (`scripts\build-plugins.ps1` : espace de travail Cargo, puis `plugins\rust-search`, qui est un projet à part), copie leurs exécutables dans `payload\` selon `payload.txt`, puis compile `oxyde.exe`, qui les embarque : `target\release\oxyde.exe`. Pour vérifier sans produire de version : `cargo check --workspace --all-targets` et `cargo test --workspace`.
+Le script compile les modules (`scripts\build-plugins.ps1` : espace de travail Cargo), copie leurs exécutables dans `payload\` selon `payload.txt`, puis compile `oxyde.exe`, qui les embarque : `target\release\oxyde.exe`. Pour vérifier sans produire de version : `cargo check --workspace --all-targets` et `cargo test --workspace`.
 
 ## Pour aller plus loin
 
 - `docs/INVENTAIRE.md` : ce que fait chaque module, ce qu'il change dans le système, comment l'annuler.
-- `docs/ARCHITECTURE-EXPLORATEUR.md` : organisation du code de l'explorateur (fichiers par rôle, chargement des dossiers, règle des 800 lignes).
 - `docs/CHARTE.md` : charte graphique = typographie et métriques de Windows 11 (Segoe UI Variable ; anthracite, couleurs d'état sémantiques, orange réservé au focus et à la progression ; jetons dans `common/src/design.rs`, liste de contrôle des nouveaux modules) ; `docs/EXPLOITATION.md` : mises à jour et retour arrière.
 
 

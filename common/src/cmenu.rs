@@ -112,7 +112,6 @@ struct Item {
     disabled: bool,
     checked: bool,
     default: bool,
-    quick: bool, // one of the icon row at the top (cut, copy, rename, share, delete): icon only, side by side
     bmp: HBITMAP,
     glyph: &'static str, // the charter's icon when the item brings no image of its own
     owner_data: Option<usize>, // MFT_OWNERDRAW: its dwItemData
@@ -128,7 +127,6 @@ struct Level {
 }
 
 thread_local! {
-    static ORGANIZE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static LEVELS: RefCell<Vec<Level>> = const { RefCell::new(Vec::new()) };
     static DONE: RefCell<Option<i32>> = const { RefCell::new(None) };
     static OWNER: RefCell<Option<OwnerSlot>> = const { RefCell::new(None) };
@@ -138,129 +136,60 @@ thread_local! {
 /// Icons for the next menu's entries by command id (a plain menu has no room for an image): `(id, glyph)`.
 pub fn glyphs(v: &[(u32, &'static str)]) { GLYPHS.with_borrow_mut(|g| *g = v.to_vec()); }
 
-/// The next menu opened is a file menu: its entries are sorted by category (most used first) and every action gets an icon.
-pub fn organize_next() { ORGANIZE.set(true); }
-
-// (group, label, exact, icon). Groups, in order: 0 open / create, 1 edit, 2 organise, 3 view, 4 share and archive, 5 other apps,
-// 6 tools, 7 system. Inside a group the order is the one of this table; the longest matching label wins.
+// (label, exact, icon); the longest matching label wins.
 use dz::icon as ic;
-const RULES: &[(u8, &str, bool, &str)] = &[
-    (0, "ouvrir", true, ic::FOLDER_OPEN),
-    (0, "nouveau", true, ic::ADD),
-    (0, "ouvrir avec", false, ic::NEW_WINDOW),
-    (0, "modifier dans le bloc-notes", false, ic::EDIT), // right under "Ouvrir avec"
-    (0, "modifier", true, ic::EDIT),
-    (0, "imprimer", true, ic::PRINT),
-    (0, "nouveau dossier", false, ic::NEW_FOLDER),
-    (0, "nouveau fichier", false, ic::FILE),
-    (0, "coller", true, ic::PASTE),
-    (1, "couper", true, ic::CUT),
-    (1, "copier", true, ic::COPY),
-    (1, "copier en tant que chemin", false, ic::COPY),
-    (1, "renommer", true, ic::RENAME),
-    (1, "supprimer", true, ic::DELETE),
-    (2, "favoris", false, ic::FAVORITE),
-    (2, "épingler à l", false, ic::PIN),
-    (2, "épingler au menu", false, ic::PIN),
-    (2, "épingler aux", false, ic::PIN),
-    (2, "détacher", false, ic::UNPIN),
-    (2, "créer un raccourci", false, ic::LINK),
-    (2, "envoyer vers", false, ic::SEND),
-    (3, "icônes du bureau", false, ic::VIEW),
-    (3, "actualiser", true, ic::REFRESH),
-    (4, "7-zip", false, ic::ARCHIVE),
-    (4, "partager", true, ic::SHARE),
-    (4, "accorder l'accès", false, ic::USER),
-    (4, "accorder l’accès", false, ic::USER),
-    (6, "priorité", false, ic::BOOST),
-    (6, "cœurs du processeur", false, ic::TM_PERFORMANCE),
-    (6, "ouvrir cmd", false, ic::TERMINAL),
-    (6, "administrateur", false, ic::ADMIN),
-    (6, "git", true, ic::CODE), // le sous-menu « Git »
-    (6, "open git", false, ic::CODE),
-    (6, "visual studio", false, ic::CODE),
-    (6, "bitlocker", false, ic::LOCK),
-    (6, "formater", false, ic::CLEAR),
-    (7, "paramètres d", false, ic::DISPLAY),
-    (7, "personnaliser", true, ic::PERSONALIZE),
-    (7, "propriétés", true, ic::INFO),
+const RULES: &[(&str, bool, &str)] = &[
+    ("ouvrir", true, ic::FOLDER_OPEN),
+    ("nouveau", true, ic::ADD),
+    ("ouvrir avec", false, ic::NEW_WINDOW),
+    ("modifier dans le bloc-notes", false, ic::EDIT), // right under "Ouvrir avec"
+    ("modifier", true, ic::EDIT),
+    ("imprimer", true, ic::PRINT),
+    ("nouveau dossier", false, ic::NEW_FOLDER),
+    ("nouveau fichier", false, ic::FILE),
+    ("coller", true, ic::PASTE),
+    ("couper", true, ic::CUT),
+    ("copier", true, ic::COPY),
+    ("copier en tant que chemin", false, ic::COPY),
+    ("renommer", true, ic::RENAME),
+    ("supprimer", true, ic::DELETE),
+    ("favoris", false, ic::FAVORITE),
+    ("épingler à l", false, ic::PIN),
+    ("épingler au menu", false, ic::PIN),
+    ("épingler aux", false, ic::PIN),
+    ("détacher", false, ic::UNPIN),
+    ("créer un raccourci", false, ic::LINK),
+    ("envoyer vers", false, ic::SEND),
+    ("icônes du bureau", false, ic::VIEW),
+    ("actualiser", true, ic::REFRESH),
+    ("7-zip", false, ic::ARCHIVE),
+    ("partager", true, ic::SHARE),
+    ("accorder l'accès", false, ic::USER),
+    ("accorder l’accès", false, ic::USER),
+    ("priorité", false, ic::BOOST),
+    ("cœurs du processeur", false, ic::TM_PERFORMANCE),
+    ("ouvrir cmd", false, ic::TERMINAL),
+    ("administrateur", false, ic::ADMIN),
+    ("git", true, ic::CODE), // le sous-menu « Git »
+    ("open git", false, ic::CODE),
+    ("visual studio", false, ic::CODE),
+    ("bitlocker", false, ic::LOCK),
+    ("formater", false, ic::CLEAR),
+    ("paramètres d", false, ic::DISPLAY),
+    ("personnaliser", true, ic::PERSONALIZE),
+    ("propriétés", true, ic::INFO),
 ];
 
 fn norm(label: &str) -> String { label.trim().trim_end_matches('…').trim_end_matches("...").to_lowercase() }
 
-/// (group, rank in the table, icon) of a label; None for what the table does not know.
-fn classify(label: &str) -> Option<(u8, usize, &'static str)> {
+/// The charter's icon for a label; None for what the table does not know.
+fn classify(label: &str) -> Option<&'static str> {
     let l = norm(label);
-    // the player's entries sit with the other applications', not at the very top
-    if l.contains("vlc") { return Some((5, 0, if l.contains("liste") { ic::ADD } else { ic::PLAY })); }
-    RULES.iter().enumerate()
-        .filter(|(_, (_, pat, exact, _))| if *exact { l == *pat } else { l.contains(pat) })
-        .max_by_key(|(_, (_, pat, ..))| pat.len())
-        .map(|(i, (g, _, _, glyph))| (*g, i, *glyph))
-}
-
-/// Sorts a file menu by category, a separator between two categories; "Properties" stays last.
-fn organize(items: Vec<Item>) -> Vec<Item> {
-    // the quick actions leave the list for the icon row on top
-    let (mut quick, items): (Vec<Item>, Vec<Item>) = items.into_iter().partition(|i| !i.sep && i.sub.is_null() && i.owner_data.is_none() && QUICK.iter().any(|q| norm(&i.label) == q.0));
-    quick.sort_by_key(|i| QUICK.iter().position(|q| norm(&i.label) == q.0));
-    // Windows and an installed app can both offer « Partager » (or any other quick action): one button each
-    let mut seen: Vec<String> = vec![];
-    quick.retain(|i| { let l = norm(&i.label); let new = !seen.contains(&l); if new { seen.push(l); } new });
-    quick.retain(|i| !(norm(&i.label) == "coller" && i.disabled)); // rien à coller : pas de bouton
-    for q in quick.iter_mut() { q.quick = true; q.glyph = QUICK.iter().find(|x| norm(&q.label) == x.0).map_or("", |x| x.1); }
-    let items = group_apps(items);
-    let mut keyed: Vec<(u8, usize, usize, Item)> = items.into_iter().filter(|i| !i.sep).enumerate()
-        .map(|(pos, it)| { let (g, r) = classify(&it.label).map_or((5, 0), |(g, r, _)| (g, r)); (g, r, pos, it) })
-        .collect();
-    keyed.sort_by_key(|(g, r, pos, _)| (*g, *r, *pos));
-    let mut out: Vec<Item> = vec![];
-    let mut last = None;
-    for (g, _, _, it) in keyed {
-        if last.is_some_and(|l| l != g) { out.push(Item { id: 0, label: String::new(), hint: String::new(), sep: true, disabled: false, checked: false, default: false, quick: false, bmp: null_mut(), glyph: "", owner_data: None, sub: null_mut() }); }
-        last = Some(g);
-        out.push(it);
-    }
-    if quick.is_empty() { return out; }
-    if !out.is_empty() { quick.push(Item { id: 0, label: String::new(), hint: String::new(), sep: true, disabled: false, checked: false, default: false, quick: false, bmp: null_mut(), glyph: "", owner_data: None, sub: null_mut() }); }
-    quick.extend(out);
-    quick
-}
-
-/// An application that adds several entries gets one submenu of its own: (name, icon, label parts of its entries).
-const APP_GROUPS: &[(&str, &str, &[&str])] = &[
-    ("OneDrive", ic::CLOUD, &["onedrive", "conserver sur cet appareil", "libérer de l'espace", "libérer de l’espace", "partager un lien", "afficher en ligne", "consulter en ligne", "copier le lien", "gérer l'accès", "gérer l’accès", "historique des versions"]),
-    ("Nextcloud", ic::CLOUD, &["nextcloud"]),
-    ("VLC", ic::PLAY, &["vlc"]),
-    ("Git", ic::CODE, &["git gui here", "git bash here"]),
-];
-
-/// Gathers the entries of each application of `APP_GROUPS` into a submenu (only when it has at least two: one alone stays where it is).
-fn group_apps(items: Vec<Item>) -> Vec<Item> {
-    let mut items = items;
-    for (name, glyph, parts) in APP_GROUPS {
-        let mine = |i: &Item| !i.sep && i.owner_data.is_none() && i.sub.is_null() && !i.quick && { let l = norm(&i.label); parts.iter().any(|p| l.contains(p)) };
-        if items.iter().filter(|i| mine(i)).count() < 2 { continue; }
-        let (group, rest): (Vec<Item>, Vec<Item>) = items.into_iter().partition(|i| mine(i));
-        items = rest;
-        unsafe {
-            let sub = CreatePopupMenu();
-            for g in &group {
-                let l = w(&g.label);
-                let mut mi: MENUITEMINFOW = std::mem::zeroed();
-                mi.cbSize = size_of::<MENUITEMINFOW>() as u32;
-                mi.fMask = MIIM_FTYPE | MIIM_ID | MIIM_STATE | MIIM_STRING | if g.bmp.is_null() { 0 } else { MIIM_BITMAP };
-                mi.fType = MFT_STRING;
-                mi.fState = if g.disabled { MFS_DISABLED } else { 0 };
-                mi.wID = g.id;
-                mi.dwTypeData = l.as_ptr() as *mut u16;
-                mi.hbmpItem = g.bmp;
-                InsertMenuItemW(sub, GetMenuItemCount(sub) as u32, 1, &mi);
-            }
-            items.push(Item { id: 0, label: name.to_string(), hint: String::new(), sep: false, disabled: false, checked: false, default: false, quick: false, bmp: null_mut(), glyph, owner_data: None, sub });
-        }
-    }
-    items
+    if l.contains("vlc") { return Some(if l.contains("liste") { ic::ADD } else { ic::PLAY }); }
+    RULES.iter()
+        .filter(|(pat, exact, _)| if *exact { l == *pat } else { l.contains(pat) })
+        .max_by_key(|(pat, ..)| pat.len())
+        .map(|(_, _, glyph)| *glyph)
 }
 
 /// Visual Studio's entries only mean something when the IDE is there (`devenv.exe` of some edition): the shell keeps its
@@ -296,9 +225,6 @@ fn dropped_with(label: &str, vs: impl FnOnce() -> bool) -> bool {
     l == "ouvrir" /* le double clic ouvre */ || DROP_EXACT.contains(&l.as_str()) || DROP.iter().any(|d| l.contains(d)) || legacy_edit_with(&l)
         || (l.contains("visual studio") && !l.contains("code") && !vs()) // "Open with Visual Studio" left by a removed install
 }
-
-/// Quick actions, in the order of the icon row: (label starts with, glyph).
-const QUICK: &[(&str, &str)] = &[("couper", ic::CUT), ("copier", ic::COPY), ("coller", ic::PASTE), ("renommer", ic::RENAME), ("partager", ic::SHARE), ("supprimer", ic::DELETE)];
 
 use crate::wstr::wide as w;
 
@@ -337,7 +263,6 @@ unsafe fn read(hm: HMENU, owner: Owner, parent_init: bool) -> Vec<Item> {
             disabled: mi.fState & (MFS_DISABLED | MFS_GRAYED) != 0,
             checked: mi.fState & MFS_CHECKED != 0,
             default: mi.fState & MFS_DEFAULT != 0,
-            quick: false,
             bmp,
             glyph: "",
             owner_data: ownerdraw.then_some(mi.dwItemData),
@@ -365,7 +290,6 @@ unsafe fn measure(items: &mut [Item], owner: Owner) -> (Vec<i32>, i32) {
     let mut hs = vec![];
     for it in items.iter() {
         if it.sep { hs.push(sc(SEP_H)); continue; }
-        if it.quick { hs.push(sc(ITEM_H)); continue; }
         let mut h = sc(ITEM_H);
         let mut wd;
         if let Some(data) = it.owner_data {
@@ -409,27 +333,16 @@ unsafe fn open_level(hm: HMENU, x: i32, y: i32, side_x: i32, from: i32, owner: O
     let mut items = read(hm, owner, init);
     if items.is_empty() { return; }
     if from < 0 { bitmap::clear(); } // les images du menu précédent n'existent plus : une poignée réutilisée ne doit pas retrouver l'ancienne
-    if from < 0 && ORGANIZE.replace(false) { items = organize(items); }
     // an icon for every action: the table's, else the one of the item that opened this submenu, else a generic one
     let parent = LEVELS.with_borrow(|l| l.last().and_then(|p| p.items.get(from.max(0) as usize)).map(|i| i.glyph)).filter(|_| from >= 0);
-    for it in items.iter_mut().filter(|i| !i.sep && !i.quick && i.bmp.is_null() && !i.checked && i.owner_data.is_none()) {
+    for it in items.iter_mut().filter(|i| !i.sep && i.bmp.is_null() && !i.checked && i.owner_data.is_none()) {
         if let Some(g) = GLYPHS.with_borrow(|g| g.iter().find(|x| x.0 == it.id && it.id != 0).map(|x| x.1)) { it.glyph = g; continue; }
-        it.glyph = classify(&it.label).map(|c| c.2).or(parent).unwrap_or(ic::APPS);
+        it.glyph = classify(&it.label).or(parent).unwrap_or(ic::APPS);
     }
     let (hs, width) = measure(&mut items, owner);
     let mut rects = vec![];
     let mut yy = sc(PAD) + 1;
-    let nq = items.iter().filter(|i| i.quick).count() as i32;
-    let cells = nq.max(4); // peu de boutons : alignés à gauche, pas étirés sur toute la largeur
-    let (inner_l, inner_w) = (sc(PAD) + 1, width - 2 * (sc(PAD) + 1));
-    let mut qi = 0;
-    for (k, h) in hs.iter().enumerate() {
-        if items[k].quick {
-            rects.push(RECT { left: inner_l + inner_w * qi / cells, top: yy, right: inner_l + inner_w * (qi + 1) / cells, bottom: yy + h });
-            qi += 1;
-            if qi == nq { yy += h; }
-            continue;
-        }
+    for h in &hs {
         rects.push(RECT { left: sc(PAD) + 1, top: yy, right: width - sc(PAD) - 1, bottom: yy + h });
         yy += h;
     }
@@ -541,11 +454,6 @@ unsafe fn paint(hwnd: HWND, owner: Owner) {
                 continue;
             }
             let ink = if it.disabled { dz::discret() } else { dz::texte() };
-            if it.quick {
-                SelectObject(dc, f_glyph as _);
-                text(dc, it.glyph, r, if it.disabled { dz::discret() } else { dz::glyphe_teinte(it.glyph).unwrap_or(dz::texte()) }, DT_CENTER);
-                continue;
-            }
             let icon_box = RECT { left: r.left + sc(dz::ESP_12), top: r.top, right: r.left + sc(dz::ESP_12 + dz::ICON_S), bottom: r.bottom };
             if !it.bmp.is_null() && !it.checked {
                 draw_bitmap(dc, it.bmp, icon_box, it.disabled);

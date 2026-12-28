@@ -12,7 +12,7 @@ pub(super) fn services() -> Vec<(&'static str, &'static str)> {
     vec![
         ("DiagTrack", "le service qui envoie les données de diagnostic à Microsoft est arrêté"),
         ("MapsBroker", "le service des cartes hors connexion ne démarre plus avec Windows"),
-        // InventorySvc: rust-explorer's install already disables them with its own backup; PcaSvc stays on (older games)
+        // PcaSvc stays on (older games)
     ]
 }
 

@@ -2,9 +2,9 @@
 
 **Oxyde reprend de Windows 11 la typographie et les métriques** (applications natives Win32, GDI / GDI+) ; codes de règles : PRI, COU, TYP, ESP, FOR, OMB, HAU, ANI, ICO, ETA, composants. Polices, tailles,
 graisses, hauteurs et rayons sont ceux des applications Windows natives (Segoe UI Variable, rampe typographique officielle).
-**La référence visuelle est l'application Fichiers (`plugins/rust-explorer`)** : police, tailles, graisses, hauteurs de ligne et en-têtes de colonnes y ont été validés ; tous les autres modules (barre, gestionnaire des tâches, recherche, photos), l'application Oxyde et l'installeur s'y alignent, et un écart se corrige dans le module, pas dans la charte. Ce document ne dit que ce qui est propre à Oxyde. L'écran est **majoritairement noir et blanc** : la couleur ne sert qu'à dire un état
+**Cette charte est la référence visuelle** : police, tailles, graisses, hauteurs de ligne et en-têtes de colonnes ont été validés ; tous les modules (gestionnaire des tâches, photos, capture), l'application Oxyde et l'installeur s'y alignent, et un écart se corrige dans le module, pas dans la charte. Ce document ne dit que ce qui est propre à Oxyde. L'écran est **majoritairement noir et blanc** : la couleur ne sert qu'à dire un état
 (succès, alerte, erreur, information), à distinguer des séries dans un graphique, et à teinter légèrement les **icônes** et quelques autres
-éléments clés listés en COL-1 (les symboles du clic droit de Fichiers, par exemple). Cette liste est fermée : ce qui n'y figure pas reste noir, blanc ou gris.
+éléments clés listés en COL-1 (les symboles du clic droit, par exemple). Cette liste est fermée : ce qui n'y figure pas reste noir, blanc ou gris.
 
 | Fichier | Rôle |
 |---|---|
@@ -80,7 +80,7 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 |---|---|---|
 | `CAPTION` | 12 / 400 | aide, note, valeur secondaire |
 | `CAPTION_STRONG` | 12 / 600 | pastille, libellé de champ, petit bouton |
-| `COLUMN_HEAD` | 12 / 400 + `atone()` (`texte()` si colonne triée), sans capitales | **en-têtes de colonnes seulement**, dans tous les tableaux (Fichiers, gestionnaire des tâches) ; jamais 600 |
+| `COLUMN_HEAD` | 12 / 400 + `atone()` (`texte()` si colonne triée), sans capitales | **en-têtes de colonnes seulement**, dans tous les tableaux (gestionnaire des tâches) ; jamais 600 |
 | `FILE_TEXT` | 12 / 400 | **listes de fichiers et volet de navigation** (noms, dates, types, tailles, état), mesuré sur l'Explorateur natif : 12 px ; fil d'Ariane et barre de commandes en `BODY` 13 |
 | `BODY` | 13 / 400 | texte courant, cellule, champ |
 | `BODY_STRONG` | 13 / 600 | rare : nom d'un élément par défaut dans un menu ; jamais un libellé ni un bouton |
@@ -89,12 +89,12 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 | `BODY_LARGE` | 14 / 400 | introduction |
 | `HEADING` | 14 / 600 | titre d'un état vide ou d'une popup |
 | `SUBTITLE` (= `TITLE`) | 16 / 600 | titre de fiche, titre de fenêtre d'outil |
-| `DISPLAY` (= `TITLE_LARGE`) | 20 / 600 | grand chiffre ; `TITLE_LARGE` est réservé (trop épais pour un titre de page à côté de Fichiers) |
+| `DISPLAY` (= `TITLE_LARGE`) | 20 / 600 | grand chiffre ; `TITLE_LARGE` est réservé (trop épais pour un titre de page) |
 | `DISPLAY_XL` | 68 / 600 | chiffre héros (rare) |
 
 - **TYP-9 Listes de fichiers** (mesuré contre l'Explorateur natif, `tools/extraire-icone-native.ps1` pour les icônes) : lignes de 28, texte 12/400, **aucun filet entre les lignes**, dates et types à gauche et tailles à droite, dates au format court de l'utilisateur (`24/04/2026 13:30`), type = nom donné par Windows à l'extension (`Fichier système`). Volet de navigation : lignes de 32, texte 12/400, **pas de titres de section** (un filet de 1 px entre les groupes), « Favoris » est une entrée à part entière.
 - **TYP-10 Listes et formulaires.** Tout ce qui est une **liste** (fichiers, processus, services, journal d'installation, raccourcis clavier, volet de navigation, menu latéral) est en `FILE_TEXT` 12/400, lignes de 28 (32 pour une navigation), sans filet. Tout ce qui est un **formulaire** (pages de réglages, cartes de modules, boîtes de dialogue) est en `BODY` **13/400**, aide `CAPTION` 12, lignes de 48 à 60 ; la graisse 600 est réservée aux **titres** (page, section, carte) : un libellé, un bouton ou une ligne de menu n'est **jamais** en gras (Réglages de Windows 11 : corps 400, seuls les titres sont semi-gras). Une liste dans une page de formulaire (carte « Raccourcis ajoutés par Oxyde », limitée aux raccourcis que Oxyde ajoute à Windows) est une carte-liste : `widgets::list_card`.
-- **TYP-1** Aucune autre taille que celles de la rampe : 12 (`CAPTION`, `FILE_TEXT`, `APPNAME`), 13 (`BODY`, `BODY_STRONG`, `SECTION`), 14 (`HEADING`, `BODY_LARGE`), 16 (`TITLE`, `SUBTITLE`), 20 (`TITLE_LARGE`, `DISPLAY`), 68 (`DISPLAY_XL`). Rampe **rebasée sur Fichiers** : texte courant 12–13 en 400, titres en 600 mais jamais au-delà de 20 (test `type_scale_matches_charter`).
+- **TYP-1** Aucune autre taille que celles de la rampe : 12 (`CAPTION`, `FILE_TEXT`, `APPNAME`), 13 (`BODY`, `BODY_STRONG`, `SECTION`), 14 (`HEADING`, `BODY_LARGE`), 16 (`TITLE`, `SUBTITLE`), 20 (`TITLE_LARGE`, `DISPLAY`), 68 (`DISPLAY_XL`). texte courant 12–13 en 400, titres en 600 mais jamais au-delà de 20 (test `type_scale_matches_charter`).
 - **TYP-11 Gras limité et texte net.** Le 600 n'existe que pour : titre de page ou de fenêtre (`TITLE`, `SUBTITLE`, `HEADING`), nom d'application (`APPNAME`), pastille et petit bouton (`CAPTION_STRONG`), grand chiffre. Jamais pour un titre de carte, un libellé, un bouton normal, un pourcentage ou une valeur. Tout texte GDI est créé en qualité ClearType (5) : un texte en niveaux de gris ou non lissé est interdit (test `text_is_always_cleartype`), sauf sur fond transparent (popup à alpha) ou dessiné dans l'image d'une capture.
 - **TYP-2** Graisses : 400 et 600 seulement, jamais 500 ni 700 ; l'emploi du 600 est réglé par TYP-11.
 - **TYP-4** Pas de capitales ni d'espacement de lettres : Windows 11 écrit tout en casse de phrase, en-têtes de colonnes compris.
@@ -115,7 +115,7 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 
 ### 2.5 Hauteurs, mouvement
 
-- **HAU-1** Métriques de Windows 11 : `H_APPBAR` / `H_COMMANDBAR` 48 (barre d'application, rangée du haut de Fichiers) ; bouton de fenêtre 46 × 48 dans Fichiers (`W_WINDOW_BTN` × `H_WINDOW_BTN`), 46 × 40 dans les autres fenêtres (`frame`, FRM-2) ; `H_CONTROL` / `H_BUTTON` / `H_FIELD` / `H_HEADER` 32 ; `H_ROW` 40 (ligne de liste) ; `H_CONTROL_S` / `H_ROW_S` 28 (petit contrôle, ligne serrée) ; `H_PILL` 20 (pastille) ; `W_SIDEBAR` 216 (`W_SIDEBAR_APP` 232 pour l'application Oxyde : « Gestionnaire des tâches » en 14/600 doit tenir sans « … ») ; interrupteur `SWITCH_W` × `SWITCH_H` 40 × 20.
+- **HAU-1** Métriques de Windows 11 : `H_APPBAR` / `H_COMMANDBAR` 48 (barre d'application) ; bouton de fenêtre 46 × 40 dans les fenêtres (`frame`, FRM-2) ; `H_CONTROL` / `H_BUTTON` / `H_FIELD` / `H_HEADER` 32 ; `H_ROW` 40 (ligne de liste) ; `H_CONTROL_S` / `H_ROW_S` 28 (petit contrôle, ligne serrée) ; `H_PILL` 20 (pastille) ; `W_SIDEBAR` 216 (`W_SIDEBAR_APP` 232 pour l'application Oxyde : « Gestionnaire des tâches » en 14/600 doit tenir sans « … ») ; interrupteur `SWITCH_W` × `SWITCH_H` 40 × 20.
 - **HAU-2 Une ligne, une hauteur** : sur une même ligne, tout est à 28 ou tout à 32 (40 pour une ligne de liste). Jamais 26, 30, 34.
 - **ANI-1** Survol, appui et changement de couleur : **immédiats**, aucune transition (GDI ne les fait pas ; ne pas les simuler par minuteur). **ANI-3** Aucune animation décorative ; seules animations : progression et chargement d'un indicateur de lecture.
 
@@ -140,29 +140,29 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 - **Interrupteur** (`SWITCH_W` × `SWITCH_H` = 40 × 20, pilule) : **allumé** = piste `anthracite()`, pastille `sur_anthracite()` ; **éteint** = piste `fond_3()` + bordure 1 px `bord()`, pastille `discret()` (`switch_off_thumb()`) ; focus orange ; désactivé : mêmes couleurs diluées à moitié.
 - **Pastille** (20 px `H_PILL`, 12/600, pilule) : neutre = fond `bord()` + texte `texte_2()` ; d'état = texte `succes()` / `alerte()` / `erreur()` / `info()` sur son `*_doux()`. Ni bordure ni icône.
 - **Menu contextuel / déroulant** : carte arrondie (`R_CONTROL` 6 pour le cadre d'une liste de champ, `R_CARD` 8 pour un menu), bordure `bord()`, fond `card()`, **ombre forte** ; éléments de 32 px, rayon `R_ITEM` 6, icône `icon::*` de 16 px à gauche (`atone()`), libellé `BODY` 13/400, survol `fond_3()` ; séparateur 1 px `bord()` ; action dangereuse en `erreur()`.
-- **Menu latéral** : `W_SIDEBAR` 216 (232 dans l'application Oxyde, `W_SIDEBAR_APP`), fond `side()`, bordure droite 1 px `bord()` ; lignes de 32 px (`NAV_H`), rayon 6, 2 px entre elles, icône 16 + libellé `FILE_TEXT` 12/400 (comme le volet de Fichiers), intitulé « Modules » en `CAPTION` `atone()` ; survol et actif : fond `fond_3()` / `selected()` + texte plein ; pastille de compte à droite (20 px, fond `fond_3()`, 12/600, masquée à zéro) ; **« Réglages » épinglé en bas**.
+- **Menu latéral** : `W_SIDEBAR` 216 (232 dans l'application Oxyde, `W_SIDEBAR_APP`), fond `side()`, bordure droite 1 px `bord()` ; lignes de 32 px (`NAV_H`), rayon 6, 2 px entre elles, icône 16 + libellé `FILE_TEXT` 12/400, intitulé « Modules » en `CAPTION` `atone()` ; survol et actif : fond `fond_3()` / `selected()` + texte plein ; pastille de compte à droite (20 px, fond `fond_3()`, 12/600, masquée à zéro) ; **« Réglages » épinglé en bas**.
 - **Fil d'Ariane** en pilule : 32 px, bordure `bord()`, fond `card()`, rayon `R_PILL`, séparateur `discret()`, dernière étape en 400 (couleur `texte()`, les autres `texte_2()`).
 - **Barre de titre** : il n'y en a plus (FRM-1 à FRM-3, §3.1) ; la rangée du haut a le fond de la fenêtre (`titre()`) et suit le thème. `barre()` / `sur_barre()` (toujours sombre) ne servent qu'à la barre des tâches d'Oxyde (module Barre).
 - **Cartes** : voir PAN-3. Marge de 16 entre cartes et bord.
-- **Tableau** : cadre = carte (bordure `bord()`, rayon 8, sans ombre) ; en-têtes de 32 px, fond `fond_2()`, `COLUMN_HEAD` sans capitales ; lignes 28 (TYP-9, comme Fichiers ; 40 seulement pour une liste de réglages), sans filet entre elles, survol `fond_3()` ; une valeur chiffrée en chiffres alignés ; **sélection = `anthracite()`**.
+- **Tableau** : cadre = carte (bordure `bord()`, rayon 8, sans ombre) ; en-têtes de 32 px, fond `fond_2()`, `COLUMN_HEAD` sans capitales ; lignes 28 (TYP-9 ; 40 seulement pour une liste de réglages), sans filet entre elles, survol `fond_3()` ; une valeur chiffrée en chiffres alignés ; **sélection = `anthracite()`**.
 - **Progression** : piste de 6 px (`R_TRACK` 2) `bord()`, avancement `orange()` (seul usage de l'orange hors focus).
 - **État vide** : icône `discret()` 24 à 36 px, titre `HEADING` (ou `SECTION` compact), phrase `CAPTION` ; jamais une simple ligne de texte.
 - **Titre de fenêtre** : `design::theme_window(hwnd)` à la création (et à chaque changement de thème) : coins arrondis, mode sombre immersif **selon le thème**, `DWMWA_CAPTION_COLOR` = `titre()`, `DWMWA_TEXT_COLOR` = `sur_titre()`, bordure = `divider()`, pas de Mica.
 
 ### 3.1 Cadre de fenêtre (FRM) : pas de barre de titre Windows, pas d'icône
 
-- **FRM-1 Pas d'icône en haut à gauche.** Aucune fenêtre (Oxyde, installeur, gestionnaire des tâches, Photos, Fichiers) n'affiche l'icône de l'application ni la barre de titre de Windows : la zone cliente remonte jusqu'au bord haut et **les informations de l'application montent dans la rangée du haut** (nom ou titre de page à gauche, recherche et actions ensuite, `H_CAPTION` 40). L'icône reste celle de l'exécutable (barre des tâches, Alt+Tab) : **FRM-9** chaque fenêtre de premier niveau la pose en grande ET en petite taille, à l'échelle de son écran (`oxyde_common::win::set_window_icons`). La petite sert à l'aperçu de la barre des tâches : sans elle, l'aperçu n'affiche aucune icône. **Netteté** : l'icône de la zone de notification (et des icônes masquées) a la taille que le shell dessine à l'échelle de l'écran (`win::tray_icon` : 16, 20, 24 px…), jamais 16 px fixes que Windows agrandirait en les floutant.
+- **FRM-1 Pas d'icône en haut à gauche.** Aucune fenêtre (Oxyde, installeur, gestionnaire des tâches, Photos) n'affiche l'icône de l'application ni la barre de titre de Windows : la zone cliente remonte jusqu'au bord haut et **les informations de l'application montent dans la rangée du haut** (nom ou titre de page à gauche, recherche et actions ensuite, `H_CAPTION` 40). L'icône reste celle de l'exécutable (barre des tâches, Alt+Tab) : **FRM-9** chaque fenêtre de premier niveau la pose en grande ET en petite taille, à l'échelle de son écran (`oxyde_common::win::set_window_icons`). La petite sert à l'aperçu de la barre des tâches : sans elle, l'aperçu n'affiche aucune icône. **Netteté** : l'icône de la zone de notification (et des icônes masquées) a la taille que le shell dessine à l'échelle de l'écran (`win::tray_icon` : 16, 20, 24 px…), jamais 16 px fixes que Windows agrandirait en les floutant.
 - **FRM-2 Boutons de fenêtre.** Réduire, agrandir/restaurer, fermer sont dessinés par l'application (46 × 40, glyphes Segoe Fluent 10 px, survol `row_hover()`, Fermer rouge `erreur()`) mais **gérés par Windows** (`WM_NCHITTEST` → `HTMINBUTTON`/`HTMAXBUTTON`/`HTCLOSE`) : tout est dans `oxyde_common::frame` (`extend`, `nc_calc`, `nc_hit`, `on_mouse`, `paint_buttons`, `buttons_w`). Un module n'écrit jamais sa propre barre de titre ; rien d'interactif dans les `buttons_w` du bord droit.
 - **FRM-3 Déplacement.** Le reste de la rangée du haut déplace la fenêtre (`HTCAPTION`), le bord haut la redimensionne.
 - **FRM-4 Boîte de message.** `MessageBoxW` est interdit (il ignore thème, police et coins) : `oxyde_common::dialog::{alert, confirm, message}` (carte `R_WINDOW`, bouton par défaut en anthracite, Échap = dernier bouton). Vérifié par le test `no_system_message_box`.
-- **FRM-5 Commandes d'un fichier au clic droit, pas en barre.** Fichiers n'a plus de barre « couper, copier, coller… » : ces actions sont dans le menu contextuel, classé par catégorie (ouvrir / modifier / organiser / affichage / partager / outils / système), le plus important en haut, une icône à gauche de chaque action (`cmenu::RULES`).
+- **FRM-5 Commandes d'un élément au clic droit, pas en barre.** Les actions sont dans le menu contextuel, une icône à gauche de chaque action (`cmenu::RULES`).
 - **FRM-6 Gestionnaire des tâches.** Volet de navigation **déplié par défaut** (icône + nom de l'onglet) ; la page CPU affiche **soit** la courbe globale **soit** la grille des cœurs logiques (le bouton bascule), jamais les deux.
 - **FRM-8 Les réglages d'un module sont dans l'application Oxyde, jamais dans le module.** Ni page « Paramètres », ni case à cocher de réglage dans son menu de zone de notification : le gestionnaire des tâches (quitter à la fermeture, démarrage avec Windows, alertes de saturation, température du GPU, cœurs logiques) se règle dans la page du module de l'application Oxyde (`src/pages.rs`), qui écrit les mêmes fichiers.
 - **FRM-7 Fil d'Ariane.** Le premier élément d'un chemin est le nom que Windows donne au lecteur (« Disque local (C:) »), pas `C:`.
 
 ### 3.3 Gabarits : les tailles de mise en page sont des jetons nommés (GAB)
 
-- **GAB-1 Jamais de littéral.** Une taille de mise en page s'écrit avec un gabarit nommé `G<n>` (`design::gab`, *n* pixels logiques) : `sc(G12)`, `g.sp(G8)`, `px(G320 as f64)`, jamais `sc(12)`. Les tailles de la barre, de ses volets, du gestionnaire des tâches, de Photos et de Fichiers sont ces gabarits, et seulement eux. Deux tests (`src/charte.rs`) : `no_literal_sizes` refuse tout nombre dans un `sc(…)`, `g.sp(…)`, `px(…)` ; `every_gabarit_is_in_the_charter` exige que chaque `G<n>` figure dans la liste ci-dessous. Valeur nouvelle : on l'ajoute ici **et** dans `design::gab`, après avoir vérifié qu'aucun gabarit existant ne convient.
+- **GAB-1 Jamais de littéral.** Une taille de mise en page s'écrit avec un gabarit nommé `G<n>` (`design::gab`, *n* pixels logiques) : `sc(G12)`, `g.sp(G8)`, `px(G320 as f64)`, jamais `sc(12)`. Les tailles de la barre, de ses volets, du gestionnaire des tâches, et de Photos sont ces gabarits, et seulement eux. Deux tests (`src/charte.rs`) : `no_literal_sizes` refuse tout nombre dans un `sc(…)`, `g.sp(…)`, `px(…)` ; `every_gabarit_is_in_the_charter` exige que chaque `G<n>` figure dans la liste ci-dessous. Valeur nouvelle : on l'ajoute ici **et** dans `design::gab`, après avoir vérifié qu'aucun gabarit existant ne convient.
 - **Espacements et petits éléments** : `G1`, `G2`, `G3`, `G4`, `G5`, `G6`, `G8`, `G10`, `G12`, `G14`, `G16`, `G18`, `G20`, `G22`, `G24`, `G28` (les `ESP_*` / `SP_*` nomment les principaux ; `G1` est un filet, `G2`–`G3` un indicateur ou un halo).
 - **Hauteurs** : `G30`, `G32`, `G36`, `G40`, `G42`, `G44`, `G46`, `G48`, `G52`, `G56`, `G60`, `G64`, `G68`, `G72`, `G76`, `G80`, `G84`, `G90`, `G100`, `G104`, `G110` (par ex. `G32` contrôle et ligne de navigation, `G40` rangée du haut et ligne de liste, `G48` barre de commandes, `G72` carte de réglage, `G76` élément de la liste des performances).
 - **Largeurs et tailles de volets, graphiques, fenêtres** : `G140`, `G150`, `G160`, `G170`, `G180`, `G190`, `G200`, `G230`, `G268`, `G320`, `G360`, `G380`, `G400`, `G420`, `G430`, `G440`, `G520`, `G600`, `G640`, `G660`, `G760`, `G820`, `G900`, `G1000`, `G1040`, `G1100` (par ex. `G268` liste des performances, `G900` largeur maximale d'une page de réglages).
@@ -170,12 +170,12 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 
 ### 3.4 Navigation : sélection et survol (NAV)
 
-- **NAV-1 Une seule ligne de navigation pour tous les modules** (Oxyde, gestionnaire des tâches, volet de Fichiers) : **32 px** (`H_CONTROL`) de hauteur, 2 px entre lignes, rayon `R_CONTROL`, icône 16 + libellé `FILE_TEXT` 12/400. Le gestionnaire des tâches avait des lignes de 40 : écart corrigé.
-- **NAV-2 Sélection discrète.** Élément actif : fond `selected()` (entre `fond_3` et `bord`, jamais plus sombre que `bord`), texte plein, **aucun filet** ni autre marque (Oxyde, gestionnaire des tâches et Fichiers sont identiques). Survol : `row_hover()`. L'élément actif se distingue du survol par un fond un cran plus marqué et le texte plein, jamais par une hauteur différente.
+- **NAV-1 Une seule ligne de navigation pour tous les modules** (Oxyde, gestionnaire des tâches) : **32 px** (`H_CONTROL`) de hauteur, 2 px entre lignes, rayon `R_CONTROL`, icône 16 + libellé `FILE_TEXT` 12/400. Le gestionnaire des tâches avait des lignes de 40 : écart corrigé.
+- **NAV-2 Sélection discrète.** Élément actif : fond `selected()` (entre `fond_3` et `bord`, jamais plus sombre que `bord`), texte plein, **aucun filet** ni autre marque (Oxyde et le gestionnaire des tâches sont identiques). Survol : `row_hover()`. L'élément actif se distingue du survol par un fond un cran plus marqué et le texte plein, jamais par une hauteur différente.
 
 ### 3.4 bis Menu contextuel, graphiques, lignes de réglage (MEN, GRA, LIG)
 
-- **MEN-1 Un seul menu clic droit** (`common/src/cmenu.rs`) pour le bureau, Fichiers et le gestionnaire des tâches : carte arrondie `R_CARD`, lignes `H_CONTROL`, une icône par action, catégories séparées par un filet. Les actions de fichier courantes (couper, copier, coller, renommer, partager, supprimer) forment une **rangée d'icônes** en tête.
+- **MEN-1 Un seul menu clic droit** (`common/src/cmenu.rs`) pour la zone de notification et le gestionnaire des tâches : carte arrondie `R_CARD`, lignes `H_CONTROL`, une icône par action, groupes séparés par un filet.
 - **MEN-2 Rien en double entre le clic droit et les boutons.** Ce que le menu contextuel propose (fin de tâche, démarrer, activer, supprimer, monter / descendre…) n'a pas de bouton dans la bande du haut ; un bouton n'existe que pour ce que le clic droit ne peut pas offrir (ex. « Exécuter une nouvelle tâche »). Même règle pour les boutons « ⋯ » : pas de bouton « ⋯ » qui répète le menu du dossier. Dans la bande du haut, toute la zone libre déplace la fenêtre (seuls volet, recherche et boutons répondent au clic).
 - **MEN-5 Entrées retirées** : pivoter, analyser avec Defender, restaurer les versions, inclure dans la bibliothèque, grouper, organiser les icônes, trier, éléments masqués ; « Nouveau » se limite aux types utiles. Un seul « Ajouter aux favoris » ; les actions de VLC rejoignent celles des autres applications.
 - **MEN-3 Icônes nettes** : les bitmaps du shell sont rééchantillonnés (bilinéaire 4×4) à la taille de l'icône, jamais agrandis au plus proche voisin. Même règle pour la zone de notification de la barre.
@@ -183,7 +183,6 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 - **GRA-1 Courbes anti-crénelées** (GDI+, jointures rondes). Au survol d'un graphique : un point sur chaque courbe à la seconde visée et une bulle « valeur unité · il y a N s ».
 - **GRA-2 « Ce qui ralentit »** : une carte par remarque, icône d'état, titre `HEADING`, détail en `atone()`.
 - **LIG-1 Débloat** : chaque groupe a un interrupteur et deux boutons, « Informations » (gain, liste de ce qui change) et « Attention » (effets de bord), qui ouvrent une boîte de lecture seule à un bouton « Fermer ».
-- **LIG-2 Tri par dossier** (Fichiers) : le tri par défaut est alphabétique ; un tri personnalisé n'est retenu que pour le dossier où il a été choisi.
 
 ### 3.5 Vérification continue (VER)
 
@@ -199,7 +198,7 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 - **NAV-1** Le menu latéral de l'application Oxyde : **Accueil** (ou Modules), puis **un menu par module** : un lien par module, icône + nom, **ordre alphabétique**, pastille d'état « Activé » à droite ; **« Réglages »** épinglé en bas (thème, retour à Windows, suppression).
 - **NAV-2 Les réglages d'un module se trouvent dans la page de ce module.** Jamais une icône engrenage, jamais une fenêtre de réglages séparée : un module n'a pas de programme « paramètres » à part. Le thème est le seul réglage central (voir plus bas).
 - **NAV-3** Une page = un fil d'Ariane en pilule (« Accueil / Module »), ses cartes de réglages (`card()`, titre `SECTION`, lignes `H_ROW`), son action principale en bouton primaire.
-- **NAV-4** Un module avec sa propre fenêtre (explorateur, gestionnaire des tâches, photos, capture) suit les mêmes jetons ; ses options vivent dans la page du module dans l'application Oxyde, ou dans un panneau de sa fenêtre s'il n'a pas de page.
+- **NAV-4** Un module avec sa propre fenêtre (gestionnaire des tâches, photos, capture) suit les mêmes jetons ; ses options vivent dans la page du module dans l'application Oxyde, ou dans un panneau de sa fenêtre s'il n'a pas de page.
 
 ## 5. Nouveau module : liste de contrôle
 
@@ -249,8 +248,8 @@ l'interface reste majoritairement noir et blanc (seules les icônes, COL-1, et l
 L'interface reste majoritairement noir et blanc ; **quelques éléments clés, et seulement eux, portent une couleur légère**. La liste est fermée et **protégée** : un audit de la charte, un « passage en monochrome » ou une refonte ne la raccourcit pas (c'est ce qui a fait perdre leurs couleurs aux icônes en 0.9.28 ; test `icons_keep_their_tint`).
 
 - **COL-1 Les éléments clés qui peuvent être colorés** (et rien d'autre) :
-  1. **Les icônes d'action des menus contextuels** (clic droit de Fichiers : copier, couper, renommer, supprimer, partager, épingler, actualiser, ouvrir, nouveau dossier, terminal, archive, Git…).
-  2. **Les icônes de lieux et de navigation** : volet gauche de Fichiers (dossiers, favoris, bureau, disques, téléchargements, images, musique, vidéos, réseau, cloud, téléphone), navigation du Gestionnaire des tâches, icône d'un état vide.
+  1. **Les icônes d'action des menus contextuels** (clic droit : copier, couper, renommer, supprimer, partager, épingler, actualiser, ouvrir, nouveau dossier, terminal, archive, Git…).
+  2. **Les icônes de lieux et de navigation** : lieux (dossiers, favoris, disques, téléchargements, images, cloud…), navigation du Gestionnaire des tâches, icône d'un état vide.
   3. **Les icônes de fichiers et de dossiers** dessinées par le shell de Windows (PRI-5) : elles restent celles de Windows.
   4. **Les états** (COU-10 : succès, alerte, erreur, info), pastilles et fonds doux compris ; **le focus clavier et la progression** en orange (COU-5).
   5. **Les séries d'un graphique** (COU-11).

@@ -1,5 +1,5 @@
 # Builds the plugins and copies the exes listed in payload.txt into payload\. No admin needed.
-#   powershell -ExecutionPolicy Bypass -File scripts\build-plugins.ps1 [-Fast] [-Only rust-explorer,rust-search]
+#   powershell -ExecutionPolicy Bypass -File scripts\build-plugins.ps1 [-Fast] [-Only debloat,cleanup]
 #   -Fast : profile "fast" (no LTO, parallel + incremental) into target\fast\ for dev iterations; omit it to ship.
 #   -Only : (needs -Fast) cargo package names to rebuild, the others keep the exe already in payload\; omit it to rebuild everything.
 param([switch]$Fast, [string[]]$Only = @())
@@ -14,10 +14,8 @@ function Build([string]$dir, [string[]]$a) {
     try { cargo build --profile $prof @a; if ($LASTEXITCODE) { throw "cargo build failed in $dir" } } finally { Pop-Location }
 }
 $all = $Only.Count -eq 0
-$ws = @($Only | Where-Object { $_ -ne 'rust-search' })
 if ($all) { Build $root '--workspace', '--exclude', 'oxyde' } # the launcher embeds payload\, so it is built after the copy
-elseif ($ws.Count) { Build $root ($ws | ForEach-Object { '-p'; $_ }) }
-if ($all -or $Only -contains 'rust-search') { Build "$root\plugins\rust-search" @() } # outside the workspace (needs panic = unwind, see Cargo.toml)
+else { Build $root ($Only | ForEach-Object { '-p'; $_ }) }
 New-Item -ItemType Directory -Force "$root\payload" | Out-Null
 foreach ($l in Get-Content "$root\payload.txt") {
     if ($l -match '^\s*(#|$)') { continue }

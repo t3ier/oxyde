@@ -11,7 +11,7 @@ pub(crate) struct Running {
 
 /// Les dossiers d'installation des modules (sous Program Files).
 fn module_dirs() -> Vec<PathBuf> {
-    vec![rx_dir(), prog_dir(), tm_dir(), db_dir(), cap_dir(), cl_dir(), files_dir(), photos_dir()]
+    vec![rx_dir(), search_dir(), tm_dir(), db_dir(), cap_dir(), cl_dir(), files_dir(), photos_dir()]
 }
 
 /// `image` est-elle un fichier d'un de ces dossiers ? (comparaison sans casse, sur des composants entiers)
@@ -22,8 +22,8 @@ pub(crate) fn is_under(dirs: &[PathBuf], image: &Path) -> bool {
 }
 
 /// Programmes à rouvrir après la mise à jour : ceux qu'un utilisateur attend (zone de notification, fenêtres). Les outils lancés
-/// pour une opération (debloat, rs.exe…) ne sont pas relancés.
-const RESTART: [&str; 6] = [oxyde_common::contract::EXPLORER_EXE, oxyde_common::contract::TASKMGR_EXE, oxyde_common::contract::CAPTURE_EXE, "oxyde-photos.exe", "cleanup.exe", FILES_EXE];
+/// pour une opération (debloat…) ne sont pas relancés.
+const RESTART: [&str; 4] = [oxyde_common::contract::TASKMGR_EXE, oxyde_common::contract::CAPTURE_EXE, "oxyde-photos.exe", "cleanup.exe"];
 
 fn wanted_again(exe: &Path) -> bool {
     exe.file_name().is_some_and(|n| RESTART.iter().any(|r| n.eq_ignore_ascii_case(r)))
@@ -88,7 +88,7 @@ mod tests {
     #[test]
     fn tools_run_for_an_operation_are_not_restarted() {
         assert!(wanted_again(Path::new(r"C:\Program Files\capture\capture.exe")));
-        assert!(wanted_again(Path::new(r"C:\Program Files\rust-explorer\RUST-EXPLORER.EXE")));
+        assert!(wanted_again(Path::new(r"C:\Program Files\capture\CAPTURE.EXE")));
         assert!(!wanted_again(Path::new(r"C:\Program Files\debloat\debloat.exe")));
     }
 

@@ -17,8 +17,6 @@ pub(crate) mod debloat_ui;
 pub(crate) mod nettoyage_ui;
 #[path = "restauration_ui.rs"]
 pub(crate) mod restauration_ui;
-#[path = "vignettes_ui.rs"]
-pub(crate) mod vignettes_ui;
 #[path = "update_ui.rs"]
 pub(crate) mod update_ui;
 
@@ -124,11 +122,11 @@ pub(crate) fn set_start_page(p: StartPage) {
     });
 }
 
-/// Les modules avec un interrupteur, dans l'ordre d'installation (la barre avant l'explorateur, qui en a besoin).
+/// Les modules avec un interrupteur, dans l'ordre d'installation.
 pub(crate) fn ready() -> impl Iterator<Item = usize> {
     (0..PLUGINS.len()).filter(|&i| PLUGINS[i].actions.is_some() && PLUGINS[i].bulk)
 }
-/// Le second groupe : sur demande seulement (débloat, le gestionnaire de fichiers seul).
+/// Le second groupe : sur demande seulement (débloat, nettoyage, capture, photos).
 pub(crate) fn extras() -> impl Iterator<Item = usize> {
     (0..PLUGINS.len()).filter(|&i| PLUGINS[i].actions.is_some() && !PLUGINS[i].bulk)
 }
@@ -241,9 +239,6 @@ fn go(p: Page) {
         }
         if PLUGINS[i].name == "rust-cleanup" && INSTALLED[i].load(Relaxed) && !PREVIEW.load(Relaxed) && !BUSY.load(Relaxed) {
             unsafe { nettoyage_ui::scan(main_hwnd(), "Analyse du PC en cours…") };
-        }
-        if matches!(PLUGINS[i].name, "rust-explorer" | "rust-explorer-app") && !PREVIEW.load(Relaxed) {
-            vignettes_ui::watch(main_hwnd(), false);
         }
     }
     if p == Page::Restore && !PREVIEW.load(Relaxed) && !BUSY.load(Relaxed) {

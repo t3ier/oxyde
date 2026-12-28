@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "oxyde"
-version = "0.9.47"
+version = "0.9.48"
 dependencies = [
  "embed-resource",
  "oxyde-common",
@@ -207,17 +207,6 @@ version = "0.1.0"
 dependencies = [
  "embed-resource",
  "oxyde-common",
- "windows-sys",
-]
-
-[[package]]
-name = "rust-explorer"
-version = "0.1.0"
-dependencies = [
- "embed-resource",
- "oxyde-common",
- "windows",
- "windows-core",
  "windows-sys",
 ]
 

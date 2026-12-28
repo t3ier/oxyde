@@ -1,5 +1,5 @@
 # Intégration continue : la même vérification que celle à lancer en local avant chaque commit
-# (tools\verifier-charte.ps1 : tests de charte, compilation sans avertissement, clippy, tous les tests du workspace et de rust-search).
+# (tools\verifier-charte.ps1 : tests de charte, compilation sans avertissement, clippy, tous les tests du workspace).
 name: verifier
 on:
   push:
@@ -13,10 +13,6 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            .
-            plugins/rust-search
       - name: Modules embarqués dans oxyde.exe (payload\)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-plugins.ps1 -Fast

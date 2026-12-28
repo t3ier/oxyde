@@ -8,7 +8,6 @@
 #![windows_subsystem = "windows"]
 #![allow(unsafe_op_in_unsafe_fn)]
 extern crate oxyde_common;
-use oxyde_common::guard::LockExt;
 use oxyde_common as i18n;
 mod cli;
 mod install;
@@ -90,40 +89,6 @@ const PLUGINS: &[Plugin] = &[
         glyph: icon::DIAGNOSTIC,
     },
     Plugin {
-        name: RUST_EXPLORER,
-        label: "Explorateur",
-        slug: "explorateur",
-        desc: "Les dossiers et les lecteurs s'ouvrent dans Oxyde Fichiers.",
-        info: Info {
-            brings: &["Dossiers et lecteurs ouverts dans rust-explorer, Win+E compris", "Recherche de fichiers quasi instantanée sur les disques durs", "Moins de mémoire utilisée : services allégés"],
-            enables: &["Les dossiers et lecteurs de l'utilisateur s'ouvrent dans Oxyde Fichiers", "Un index des fichiers lancé au démarrage par une tâche planifiée", "InventorySvc désactivé, DoSvc en manuel, services svchost fusionnés"],
-            replaces: &["L'Explorateur de fichiers de Windows ; la barre et le bureau restent ceux de Windows"],
-            cautions: &["Les services svchost ne sont fusionnés qu'après un redémarrage", "L'index garde les noms de fichiers en mémoire"],
-            undo: &["Désactiver le module rétablit les associations de dossiers et les services", "Les valeurs d'origine sont sauvegardées avant tout changement"],
-        },
-        installed: rx_installed,
-        actions: Some((rx_install, rx_uninstall)),
-        bulk: true,
-        glyph: icon::FOLDER,
-    },
-    Plugin {
-        name: "rust-explorer-app",
-        label: "Fichiers",
-        slug: "fichiers",
-        desc: "Le gestionnaire de fichiers seul, rien n'est remplacé.",
-        info: Info {
-            brings: &["Le gestionnaire de fichiers « Oxyde Explorer », lancé depuis le menu Démarrer", "Recherche de fichiers quasi instantanée sur les disques durs"],
-            enables: &["Un raccourci « Oxyde Explorer » dans le menu Démarrer", "Une copie du programme dans Program Files\\oxyde-files", "Un index des fichiers lancé au démarrage par une tâche planifiée"],
-            replaces: &["Rien : l'Explorateur et la barre des tâches de Windows restent en place"],
-            cautions: &["L'index garde les noms de fichiers en mémoire"],
-            undo: &["Désactiver le module supprime le raccourci, le fichier et l'index"],
-        },
-        installed: || files_dir().join(FILES_EXE).is_file(),
-        actions: Some((files_install, files_uninstall)),
-        bulk: false, // an extra: never part of "Tout activer"
-        glyph: icon::FOLDER,
-    },
-    Plugin {
         name: "debloat",
         label: "Débloat",
         slug: "debloat",
@@ -180,8 +145,8 @@ const PLUGINS: &[Plugin] = &[
         slug: "photos",
         desc: "Visionneuse d'images ultra légère pour ouvrir vos photos instantanément.",
         info: Info {
-            brings: &["Une visionneuse d'images très légère : JPEG, PNG, GIF animé, WebP, HEIC, TIFF, BMP", "Zoom, rotation, plein écran, images précédente et suivante du dossier", "L'aperçu par la barre d'espace est déjà inclus dans Oxyde Fichiers"],
-            enables: &["Oxyde Photos proposé dans « Ouvrir avec » pour les images", "Un raccourci « Oxyde Photos » dans le menu Démarrer", "Oxyde Fichiers ouvre les images dans Oxyde Photos"],
+            brings: &["Une visionneuse d'images très légère : JPEG, PNG, GIF animé, WebP, HEIC, TIFF, BMP", "Zoom, rotation, plein écran, images précédente et suivante du dossier"],
+            enables: &["Oxyde Photos proposé dans « Ouvrir avec » pour les images", "Un raccourci « Oxyde Photos » dans le menu Démarrer"],
             replaces: &["Rien : l'application Photos de Windows reste en place"],
             cautions: &["Windows 11 interdit de choisir l'application par défaut à votre place", "Pour la choisir : bouton « Choisir dans Windows » de la page du module"],
             undo: &["Désactiver le module retire l'inscription, le raccourci et le fichier", "Si elle était l'application par défaut, Windows demandera laquelle utiliser"],
@@ -200,19 +165,8 @@ fn refresh() {
     for (p, f) in PLUGINS.iter().zip(&INSTALLED) {
         f.store((p.installed)(), Relaxed);
     }
-    // not only « is it there » but « does it work »: what the analysis finds wrong is shown on the module's page
-    let found: Vec<Option<String>> = PLUGINS.iter().zip(&INSTALLED).map(|(p, f)| if f.load(Relaxed) { module_problem(p.name) } else { None }).collect();
-    *PROBLEMS.lock_safe() = found;
 }
 
-static PROBLEMS: Mutex<Vec<Option<String>>> = Mutex::new(Vec::new());
-
-fn module_problem(name: &str) -> Option<String> {
-    match name {
-        "rust-explorer" => rx_problem(),
-        _ => None,
-    }
-}
 // Initialized when the window opens. Refreshing installed state preserves the user's checkbox choices.
 static SELECTED: [AtomicBool; PLUGINS.len()] = [const { AtomicBool::new(false) }; PLUGINS.len()];
 static MSG: Mutex<(String, bool)> = Mutex::new((String::new(), true));
@@ -234,7 +188,6 @@ fn redirect_config() {
         let _ = fs::write(p, text);
     };
     put(ad.join("rtaskmgr").join("settings.ini"), "view=1\nquit_on_close=1\nalert_cpu=1|80\nalert_gpu=0|90\nalert_ram=1|95\n");
-    put(ad.join("rust-explorer").join("group-by-date"), "1");
 }
 
 fn main() {
@@ -326,8 +279,8 @@ mod tests {
         let bulk = |i: usize| PLUGINS[i].bulk;
         let (rm, add) = plan(&rows, |_| false, bulk);
         assert!(rm.is_empty());
-        assert!(add.contains(&name(RUST_EXPLORER)), "rust-explorer fait partie de « Tout activer »");
-        assert!(!add.contains(&name("debloat")) && !add.contains(&name("rust-explorer-app")), "les modules sur demande en sont exclus");
+        assert!(add.contains(&name("rtaskmgr-win32")), "le gestionnaire des tâches fait partie de « Tout activer »");
+        assert!(!add.contains(&name("debloat")) && !add.contains(&name("rust-photos")), "les modules sur demande en sont exclus");
         // once installed, the plan is empty
         let (rm2, add2) = plan(&rows, bulk, bulk);
         assert!(rm2.is_empty() && add2.is_empty());
@@ -336,10 +289,10 @@ mod tests {
     #[test]
     fn confirmation_sections_are_never_empty() {
         let name = |n: &str| PLUGINS.iter().position(|p| p.name == n).unwrap();
-        let single = ui::plan_groups(&[], &[name(RUST_EXPLORER)]);
+        let single = ui::plan_groups(&[], &[name("rtaskmgr-win32")]);
         let secs: Vec<_> = single.iter().filter_map(|g| if let ui::Group::Card { sec, .. } = g { Some(*sec) } else { None }).collect();
         assert_eq!(secs, vec![ui::Sec::Brings, ui::Sec::Enables, ui::Sec::Replaces, ui::Sec::Caution, ui::Sec::Undo]);
-        let multi = ui::plan_groups(&[name("debloat")], &[name("rtaskmgr-win32"), name(RUST_EXPLORER)]);
+        let multi = ui::plan_groups(&[name("debloat")], &[name("rtaskmgr-win32"), name("rust-photos")]);
         assert!(multi.iter().filter(|g| matches!(g, ui::Group::Module(..))).count() == 3);
         for g in single.iter().chain(&multi) {
             if let ui::Group::Card { items, .. } = g {

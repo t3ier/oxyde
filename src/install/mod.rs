@@ -2,20 +2,19 @@
 //! process/registry helpers, the embedded payload, and one file per plugin with its install/uninstall pair.
 use oxyde_common::guard::LockExt;
 use crate::*;
-mod explorer;
 mod home;
 mod photos;
 mod photos_keys;
 mod running;
 pub(crate) mod progress;
 pub(crate) mod restore;
-mod search;
+mod retired;
 mod session;
 mod swap;
 mod taskmgr;
 mod tools;
 pub(crate) mod update;
-pub(crate) use {running::*, explorer::*, home::*, photos::*, search::*, session::*, taskmgr::*, tools::*};
+pub(crate) use {running::*, retired::*, home::*, photos::*, session::*, taskmgr::*, tools::*};
 
 pub(crate) fn out(prog: &str, args: &[&str]) -> Result<String, String> {
     // reg.exe: HKCU means the signed-in user's, not the elevated account's (see session.rs)
@@ -213,6 +212,9 @@ pub(crate) fn rollback() -> Result<String, String> {
     rows.push((SELF_ROW, false));
     progress::queue(&rows);
     let mut errs = Vec::new();
+    if let Err(e) = retire_modules() {
+        errs.push(format!("explorateur de fichiers : {e}"));
+    }
     for i in todo {
         progress::begin(i, false);
         progress::plan(&["Identification du compte de l'utilisateur"]);

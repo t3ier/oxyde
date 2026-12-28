@@ -36,7 +36,7 @@ pub(crate) fn mode_for(exe: &Path, program_files: &Path) -> Mode {
 
 /// The `payload\` folders an exe may take its modules from instead of its embedded copies: next to the installed Oxyde
 /// (`Program Files` is admin-only), or the cargo `target\release` layout of a build. Never next to an exe run from a folder a
-/// user can write (Downloads, a USB stick): a planted `payload\rs.exe` would be installed as SYSTEM.
+/// user can write (Downloads, a USB stick): a planted `payload\capture.exe` would be installed as SYSTEM.
 pub(crate) fn payload_dirs(exe_dir: &Path, program_files: &Path) -> Vec<PathBuf> {
     if norm(exe_dir) == norm(&home_dir(program_files)) {
         vec![exe_dir.join("payload")]
@@ -97,15 +97,13 @@ impl Offer {
 pub(crate) enum StartPage {
     Home,
     Settings,
-    /// A module's page, by its slug (`debloat`, `explorateur`, `fichiers`, `taches`, `photos`, `nettoyage`, `capture`).
+    /// A module's page, by its slug (`debloat`, `taches`, `photos`, `nettoyage`, `capture`).
     Module(&'static str),
 }
 
 /// Every module page: its slug and the other names it answers to (the program names, for the programs that call Oxyde).
-pub(crate) const MODULE_PAGES: [(&str, &[&str]); 7] = [
+pub(crate) const MODULE_PAGES: [(&str, &[&str]); 5] = [
     ("debloat", &["debloat", "débloat"]),
-    ("explorateur", &["rust-explorer", "explorer", "rust-search", "recherche", "search"]),
-    ("fichiers", &["rust-explorer-app", "files"]),
     ("taches", &["rtaskmgr-win32", "rtaskmgr", "taskmgr", "gestionnaire"]),
     ("photos", &["rust-photos", "visionneuse", "images"]),
     ("nettoyage", &["rust-cleanup", "cleanup", "nettoyer"]),
@@ -130,7 +128,7 @@ pub(crate) fn start_page(args: &[String]) -> Option<StartPage> {
     }
 }
 
-/// A word without accents and in lower case: the sort key of the menu (Débloat sits between Barre and Explorateur).
+/// A word without accents and in lower case: the sort key of the menu (Débloat sits between Capture and Gestionnaire).
 pub(crate) fn fold(s: &str) -> String {
     s.chars()
         .map(|c| match c.to_lowercase().next().unwrap_or(c) {
@@ -155,12 +153,6 @@ pub(crate) fn alphabetical(labels: &[&str]) -> Vec<usize> {
 /// A slider value snapped to its step and bounds (the window turns a mouse position into one of these).
 pub(crate) fn snap(v: f32, min: f32, max: f32, step: f32) -> f32 {
     (((v - min) / step).round() * step + min).clamp(min, max)
-}
-
-pub(crate) const RUST_EXPLORER: &str = "rust-explorer";
-
-pub(crate) fn selected_by_default(name: &str, installed: bool) -> bool {
-    name != RUST_EXPLORER || installed
 }
 
 /// What the window's button does with the switches: (to remove, to install). A switch says "I want this installed", so
@@ -210,9 +202,9 @@ mod tests {
 
     #[test]
     fn the_menu_is_alphabetical_in_french() {
-        let labels = ["Recherche", "Gestionnaire des tâches", "Explorateur", "Fichiers", "Débloat"];
+        let labels = ["Photos", "Gestionnaire des tâches", "Nettoyage", "Capture d'écran", "Débloat"];
         let order: Vec<&str> = alphabetical(&labels).into_iter().map(|i| labels[i]).collect();
-        assert_eq!(order, ["Débloat", "Explorateur", "Fichiers", "Gestionnaire des tâches", "Recherche"]);
+        assert_eq!(order, ["Capture d'écran", "Débloat", "Gestionnaire des tâches", "Nettoyage", "Photos"]);
         assert_eq!(fold("Éléphant"), "elephant");
     }
 
@@ -223,11 +215,6 @@ mod tests {
         assert_eq!(snap(66.0, 50.0, 100.0, 10.0), 70.0);
         assert_eq!(snap(999.0, 30.0, 100.0, 5.0), 100.0);
         assert_eq!(snap(87.0, 30.0, 100.0, 5.0), 85.0);
-    }
-
-    #[test]
-    fn fresh_install_does_not_replace_explorer_by_default() {
-        assert!(!selected_by_default(RUST_EXPLORER, false));
     }
 
     #[test]
@@ -248,11 +235,6 @@ mod tests {
         let pf = Path::new(r"C:\Program Files");
         assert_eq!(home_dir(pf), PathBuf::from(r"C:\Program Files\Oxyde"));
         assert_eq!(home_exe(pf), PathBuf::from(r"C:\Program Files\Oxyde\Oxyde.exe"));
-    }
-
-    #[test]
-    fn existing_rust_explorer_is_selected_for_gui_updates() {
-        assert!(selected_by_default(RUST_EXPLORER, true));
     }
 
     #[test]

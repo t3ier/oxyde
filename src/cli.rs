@@ -51,7 +51,7 @@ pub(crate) fn cli(args: &[String]) -> i32 {
             let mut idx = Vec::new();
             for n in names {
                 match *n {
-                    "all" => idx.extend(ready().filter(|&i| selected_by_default(PLUGINS[i].name, false))),
+                    "all" => idx.extend(ready()),
                     n => match find(n) {
                         Some(i) => idx.push(i),
                         None => return { say(&format!("plugin inconnu : {n}")); 2 },

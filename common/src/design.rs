@@ -65,9 +65,6 @@ pub const R_PILL: i32 = 999;
 pub const H_APPBAR: i32 = 48;
 /// Barre de commandes (Windows 11 : 48).
 pub const H_COMMANDBAR: i32 = 48;
-/// Bouton de fenêtre de Fichiers (Réduire, Agrandir, Fermer) : 46 × 48, sans rayon (les autres fenêtres : `frame`, 46 × 40).
-pub const W_WINDOW_BTN: i32 = 46;
-pub const H_WINDOW_BTN: i32 = H_APPBAR;
 /// Contrôle : bouton, champ, liste, onglet, fil d'Ariane, ligne du menu latéral.
 pub const H_CONTROL: i32 = 32;
 /// Petit contrôle : petit bouton, ligne de liste ou de panneau.
@@ -81,7 +78,7 @@ pub const H_ROW_S: i32 = 28;
 pub const H_HEADER: i32 = 32;
 /// Pastille, touche de raccourci.
 pub const H_PILL: i32 = 20;
-/// Menu latéral des programmes d'outil (explorateur, gestionnaire des tâches).
+/// Menu latéral des programmes d'outil (gestionnaire des tâches).
 pub const W_SIDEBAR: i32 = 216;
 /// Menu latéral de l'application Oxyde : 232, parce que « Gestionnaire des tâches » (14/600, ~170 px) doit tenir sans « … »
 /// entre l'icône (36 px) et les marges (6 + 17 px). Ajouter un module au libellé plus long : mesurer, puis élargir ici.
@@ -153,16 +150,6 @@ impl Type {
             crate::style::sans_face()
         }
     }
-}
-
-fn font_file(name: &str) -> bool {
-    std::env::var_os("WINDIR").is_some_and(|w| std::path::PathBuf::from(w).join("Fonts").join(name).is_file())
-}
-
-/// Police à chasse fixe : Cascadia Mono (Windows 11) sinon Consolas.
-pub fn mono_face() -> &'static str {
-    static F: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
-    F.get_or_init(|| if font_file("CascadiaMono.ttf") || font_file("CascadiaMonoPL.ttf") { "Cascadia Mono" } else { "Consolas" })
 }
 
 // ---- Jetons de couleur (source unique, clair et sombre) -----------------------------
@@ -514,8 +501,6 @@ pub mod icon {
     pub const MAXIMIZE: &str = "\u{E922}";
     pub const RESTORE: &str = "\u{E923}";
     pub const BACK: &str = "\u{E72B}";
-    pub const FORWARD: &str = "\u{E72A}";
-    pub const UP: &str = "\u{E74A}";
     pub const CHEVRON_DOWN: &str = "\u{E70D}";
     pub const CHEVRON_UP: &str = "\u{E70E}";
     pub const CHEVRON_RIGHT: &str = "\u{E76C}";
@@ -554,31 +539,25 @@ pub mod icon {
     pub const DISPLAY: &str = "\u{E7F4}";
     pub const APPS: &str = "\u{E71D}";
     pub const PERSONALIZE: &str = "\u{E771}";
-    // explorateur de fichiers
+    // fichiers et dossiers
     pub const DOWN: &str = "\u{E74B}";
     pub const NEW_FOLDER: &str = "\u{E8F4}";
     pub const TERMINAL: &str = "\u{E756}";
     pub const ADMIN: &str = "\u{E7EF}";
     pub const CODE: &str = "\u{E943}";
-    pub const SORT_NAME: &str = "\u{E8D2}";
-    pub const CALENDAR: &str = "\u{E787}";
     pub const PAGE: &str = "\u{E7C3}";
     pub const SIZE: &str = "\u{E9D9}";
     pub const VIEW: &str = "\u{E7B3}";
     pub const HISTORY: &str = "\u{E81C}";
     pub const GRID: &str = "\u{E80A}";
-    pub const LIST: &str = "\u{E8FD}";
     pub const RENAME: &str = "\u{E8AC}";
     pub const UNDO: &str = "\u{E7A7}";
-    pub const REDO: &str = "\u{E7A6}";
-    pub const RESTORE_ALL: &str = "\u{E777}";
     pub const CLEAR: &str = "\u{E894}";
     pub const DOWNLOAD: &str = "\u{E896}";
     pub const PICTURE: &str = "\u{E91B}";
     pub const MUSIC: &str = "\u{E8D6}";
     pub const VIDEO: &str = "\u{E714}";
     pub const NETWORK_DRIVE: &str = "\u{E8CE}";
-    pub const NETWORK_PLACE: &str = "\u{E839}";
     pub const PHONE: &str = "\u{E8EA}";
     // barre : réglages rapides, démarrer, réglages
     pub const USB: &str = "\u{E88E}";
@@ -586,8 +565,6 @@ pub mod icon {
     pub const NEW_WINDOW: &str = "\u{E8A7}";
     pub const THEME: &str = "\u{E790}";
     // carte de recherche
-    pub const CALCULATOR: &str = "\u{E8EF}";
-    pub const ENTER: &str = "\u{E751}";
     // gestionnaire des tâches
     pub const TM_PROCESSES: &str = "\u{E9D9}";
     pub const TM_PERFORMANCE: &str = "\u{E9D2}";

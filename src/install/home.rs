@@ -108,8 +108,8 @@ fn update_self() -> Result<String, String> {
             errs.push(format!("{} : {e}", PLUGINS[i].name));
         }
     }
-    if let Err(e) = crate::install::search::drop_orphan() {
-        errs.push(format!("index de recherche : {e}"));
+    if let Err(e) = retire_modules() {
+        errs.push(format!("explorateur de fichiers : {e}"));
     }
     restart_modules(&stopped);
     if errs.is_empty() {
@@ -150,8 +150,8 @@ pub(crate) fn sync_modules() {
                 errs.push(format!("{} : {e}", PLUGINS[i].name));
             }
         }
-        if let Err(e) = crate::install::search::drop_orphan() {
-            errs.push(format!("index de recherche : {e}"));
+        if let Err(e) = retire_modules() {
+            errs.push(format!("explorateur de fichiers : {e}"));
         }
         restart_modules(&stopped);
         log(&format!("modules remis à jour au démarrage ({}) : {}", current(), if errs.is_empty() { "ok".into() } else { errs.join(" ; ") }));

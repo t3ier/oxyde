@@ -1,4 +1,4 @@
-//! debloat and rust-explorer-app: small stand-alone tools, one exe each in its own Program Files folder.
+//! debloat, capture and cleanup: small stand-alone tools, one exe each in its own Program Files folder.
 use crate::*;
 
 pub(crate) fn db_dir() -> PathBuf {
@@ -36,41 +36,6 @@ pub(crate) fn row_name(i: usize) -> &'static str {
         SELF_ROW => "Oxyde",
         i => PLUGINS[i].label,
     }
-}
-
-/// rust-explorer as a plain file manager next to the Windows taskbar (#196): nothing replaced.
-/// The copy has its own name: installing or removing it must not end the rust-explorer of the Explorer module.
-pub(crate) fn files_dir() -> PathBuf {
-    program_files().join("oxyde-files")
-}
-
-pub(crate) const FILES_EXE: &str = "rs-files.exe";
-
-pub(crate) fn files_install() -> Result<(), String> {
-    progress::plan(&["Extraction des fichiers", "Copie de rs-files.exe", "Création du raccourci du menu Démarrer"]);
-    with_payload(&[oxyde_common::contract::EXPLORER_EXE], |d| {
-        progress::step("Copie de rs-files.exe");
-        let _ = run("taskkill", &["/f", "/im", FILES_EXE]);
-        fs::create_dir_all(files_dir()).map_err(|e| e.to_string())?;
-        let dst = files_dir().join(FILES_EXE);
-        put(&d.join(oxyde_common::contract::EXPLORER_EXE), &dst)?;
-        progress::step("Création du raccourci du menu Démarrer");
-        if !rx_dir().join(oxyde_common::contract::EXPLORER_EXE).is_file() {
-            soft("Oxyde Explorer", shortcut(&start_lnk("Oxyde Explorer"), &dst, "")); // else the Explorateur module's shortcut serves
-        }
-        Ok(())
-    })?;
-    soft("l'index de recherche n'a pas été installé", crate::install::search::install());
-    Ok(())
-}
-
-pub(crate) fn files_uninstall() -> Result<(), String> {
-    progress::plan(&["Suppression du raccourci et des fichiers"]);
-    progress::step("Suppression du raccourci et des fichiers");
-    // the shortcut is shared with the Explorateur module: it stays while that one is installed
-    tool_remove(FILES_EXE, &files_dir(), if rx_dir().join(oxyde_common::contract::EXPLORER_EXE).is_file() { None } else { Some("Oxyde Explorer") });
-    soft("l'index de recherche n'a pas été retiré", crate::install::search::uninstall_unless(rx_dir().join(oxyde_common::contract::EXPLORER_EXE).is_file()));
-    Ok(())
 }
 
 /// Installing = applying: debloat.exe --apply writes an undo file first, uninstalling plays it back.

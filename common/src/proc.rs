@@ -46,15 +46,6 @@ pub fn list() -> Vec<(u32, String)> {
     v
 }
 
-/// Pids of the running processes that one of `parents` started.
-pub fn children(parents: &[u32]) -> Vec<u32> {
-    let mut v = vec![];
-    if !parents.is_empty() {
-        each(|e| if parents.contains(&e.th32ParentProcessID) { v.push(e.th32ProcessID) });
-    }
-    v
-}
-
 /// Full path of the exe of one process. None when it cannot be opened.
 pub fn image_path(pid: u32) -> Option<String> {
     use windows_sys::Win32::System::Threading::{PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
@@ -218,15 +209,6 @@ mod tests {
         assert!(super::list().iter().any(|(p, n)| *p == me && n.eq_ignore_ascii_case(&name)));
     }
 
-    #[test]
-    fn lists_the_children_of_a_process() {
-        let mut child = std::process::Command::new("cmd").args(["/c", "ping -n 30 127.0.0.1 >nul"]).spawn().unwrap();
-        let kids = super::children(&[std::process::id()]);
-        let _ = child.kill();
-        let _ = child.wait();
-        assert!(kids.contains(&child.id()), "{kids:?}");
-        assert!(super::children(&[]).is_empty());
-    }
 }
 
 #[cfg(test)]

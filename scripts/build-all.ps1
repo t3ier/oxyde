@@ -1,7 +1,7 @@
 # Full build: the plugins into payload\, then the launcher with all of them embedded (one self-contained exe).
-#   powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1 [-Fast] [-Only rust-explorer]
+#   powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1 [-Fast] [-Only debloat]
 #   -Fast : dev profile (no LTO, incremental) -> target\fast\oxyde.exe; omit it for the shipping build -> target\release\oxyde.exe
-#   -Only : (needs -Fast) rebuild just these cargo packages (e.g. rust-explorer), the rest of payload\ is reused
+#   -Only : (needs -Fast) rebuild just these cargo packages (e.g. debloat), the rest of payload\ is reused
 # Close a running oxyde.exe first.
 param([switch]$Fast, [string[]]$Only = @())
 $ErrorActionPreference = 'Stop'

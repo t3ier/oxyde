@@ -228,23 +228,6 @@ pub(super) unsafe fn setup_job(hwnd: HWND, older: bool) {
     });
 }
 
-/// Le bouton « Réparer » : le module est redéployé (comme une mise à jour), puis l'analyse est refaite.
-pub(super) fn repair_module(i: usize) {
-    if PREVIEW.load(Relaxed) || BUSY.swap(true, Relaxed) {
-        return;
-    }
-    let h = main_hwnd() as isize;
-    let _ = oxyde_common::guard::spawn("oxyde", "ui#4", move || {
-        let _end = JobEnd { hwnd: h, msg: WM_DB, wparam: 0 };
-        let r = install_plugin(i);
-        refresh();
-        *MSG.lock_safe() = match r {
-            Ok(_) => (format!("{} : réparé.", PLUGINS[i].label), true),
-            Err(e) => (format!("Erreur : {e}"), false),
-        };
-    });
-}
-
 /// Le travail d'un interrupteur confirmé : désactive ce qui a été éteint (dans l'ordre inverse de l'installation), active ce qui
 /// a été allumé, rien d'autre. Une étape en échec n'arrête pas les autres ; les échecs sont listés à la fin.
 pub(crate) fn apply(h: isize) -> Result<String, String> {
