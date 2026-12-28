@@ -126,8 +126,8 @@ impl Builder {
     /// Bouton : icône facultative et libellé facultatif.
     pub fn button(&mut self, r: RECT, glyph: Option<&'static str>, label: &str, kind: Kind, act: Act) {
         let (fill, border, color, hover) = match kind {
-            Kind::Primary => (Some(design::anthracite()), None, design::sur_anthracite(), design::anthracite_2()),
-            Kind::Selected => (Some(design::anthracite()), None, design::sur_anthracite(), design::anthracite()),
+            Kind::Primary => (Some(design::principal()), None, design::sur_principal(), design::principal_2()),
+            Kind::Selected => (Some(design::principal()), None, design::sur_principal(), design::principal()),
             Kind::Secondary => (Some(oxyde_common::style::card()), Some(design::bord()), design::texte(), design::fond_3()),
             Kind::Quiet => (None, None, design::texte(), design::fond_3()),
         };

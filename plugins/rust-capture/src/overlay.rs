@@ -147,7 +147,7 @@ pub unsafe fn start(host: HWND, preset: Option<shot::Target>) {
         cur: None,
         tool: None,
         chosen: None,
-        palette: [dz::erreur(), dz::alerte(), dz::succes(), dz::info(), dz::anthracite()],
+        palette: [dz::erreur(), dz::alerte(), dz::succes(), dz::info(), dz::principal()],
         color: 0,
         width: WIDTHS[2],
         fill: false,

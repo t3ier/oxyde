@@ -439,7 +439,7 @@ impl App {
                     }
                 }
                 if self.focus == Some(n) {
-                    g.outline(r, design::orange(), design::R_CONTROL);
+                    g.outline(r, design::repere(), design::R_CONTROL);
                 }
             }
         }

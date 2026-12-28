@@ -41,7 +41,7 @@ pub fn menu_theme() {
 pub unsafe fn round(hwnd: HWND) {
     let set = |attr: u32, v: i32| unsafe { DwmSetWindowAttribute(hwnd, attr, &v as *const i32 as *const _, 4) };
     set(20, (!crate::style::style().light()) as i32); // DWMWA_USE_IMMERSIVE_DARK_MODE
-    set(33, 2); // DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND
+    set(33, 1); // DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_DONOTROUND
     set(34, design::bord() as i32); // DWMWA_BORDER_COLOR
 }
 

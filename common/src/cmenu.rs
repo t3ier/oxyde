@@ -78,7 +78,7 @@ unsafe fn fill(dc: HDC, r: RECT, c: u32, rad: i32) {
     }
     GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
     GdipSetPixelOffsetMode(g, PixelOffsetModeHalf); // pixel i spans [i, i+1): straight edges stay crisp
-    let (x, y, d) = (r.left as f32, r.top as f32, (rad as f32).min(wd).min(ht));
+    let (x, y, d) = (r.left as f32, r.top as f32, (rad as f32).min(wd).min(ht).max(0.01));
     let mut path: *mut GpPath = null_mut();
     GdipCreatePath(FillModeAlternate, &mut path);
     GdipAddPathArc(path, x, y, d, d, 180.0, 90.0);
@@ -356,7 +356,7 @@ unsafe fn open_level(hm: HMENU, x: i32, y: i32, side_x: i32, from: i32, owner: O
     if hwnd.is_null() { return; }
     let set = |a: u32, v: i32| DwmSetWindowAttribute(hwnd, a, &v as *const i32 as *const _, 4);
     set(20, (!crate::style::style().light()) as i32); // DWMWA_USE_IMMERSIVE_DARK_MODE
-    set(33, 2); // DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND: smooth corners and the system shadow
+    set(33, 1); // DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_DONOTROUND
     set(34, dz::bord() as i32); // DWMWA_BORDER_COLOR
     SetWindowPos(hwnd, HWND_TOPMOST, px, py, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     LEVELS.with_borrow_mut(|l| l.push(Level { hwnd, items, rects, hot: -1, from }));

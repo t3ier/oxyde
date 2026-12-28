@@ -281,7 +281,7 @@ pub unsafe fn paint(dc: HDC, shapes: &[Shape], off: (i32, i32), clip: RECT, sele
         // le cadre de la forme choisie : un trait sombre sous un trait clair, en pointillés
         let b = mvr(bounds(s, c));
         let b = RECT { left: b.left - px(c, dz::ESP_4), top: b.top - px(c, dz::ESP_4), right: b.right + px(c, dz::ESP_4), bottom: b.bottom + px(c, dz::ESP_4) };
-        for (col, dash) in [(dz::anthracite(), 0), (dz::sur_anthracite(), 1)] {
+        for (col, dash) in [(dz::principal(), 0), (dz::sur_principal(), 1)] {
             let mut pen: *mut GpPen = null_mut();
             GdipCreatePen1(argb(col, 255), 1.0, UnitPixel, &mut pen);
             GdipSetPenDashStyle(pen, dash);

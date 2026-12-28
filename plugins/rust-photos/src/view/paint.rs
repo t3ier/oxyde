@@ -147,8 +147,8 @@ pub(crate) fn paint(h: HWND, wdc: HDC) {
             text(dc, &name, &RECT { left: card.left + sc(a, G18), top: card.top + sc(a, G46), right: card.right - sc(a, G18), bottom: card.top + sc(a, G68) }, caption, design::atone(), DT_LEFT | DT_VCENTER);
             round(dc, &no, sc(a, design::R_CONTROL), style::card(), design::bord());
             text(dc, "Annuler", &no, body, design::texte(), DT_CENTER | DT_VCENTER);
-            round(dc, &ok, sc(a, design::R_CONTROL), design::anthracite(), design::anthracite());
-            text(dc, "Supprimer", &ok, body, design::sur_anthracite(), DT_CENTER | DT_VCENTER);
+            round(dc, &ok, sc(a, design::R_CONTROL), design::principal(), design::principal());
+            text(dc, "Supprimer", &ok, body, design::sur_principal(), DT_CENTER | DT_VCENTER);
         }
         if a.fullscreen.is_none() { oxyde_common::frame::paint_buttons(h, dc); }
         BitBlt(wdc, 0, 0, cw, ch, dc, 0, 0, SRCCOPY);

@@ -64,10 +64,11 @@ unsafe fn paint(h: HWND) {
         let mut xr = RECT { left: m, top: m + sc(s, G30), right: c.right - m, bottom: c.bottom - m - sc(s, H_BUTTON) };
         let t = w(&st.text);
         DrawTextW(hdc, t.as_ptr(), -1, &mut xr, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+        SelectObject(hdc, strong as _); // libellés de boutons en semi-gras
         let widths: Vec<i32> = st.buttons.iter().map(|b| measure_w(hdc, b) + sc(s, G32)).map(|v| v.max(sc(s, G80))).collect();
         for (i, r) in button_rects(s, c.right, c.bottom, st.buttons.len(), &widths).iter().enumerate() {
             let primary = i == st.default;
-            let (fill, edge, fg) = if primary { (design::anthracite(), design::anthracite(), design::sur_anthracite()) }
+            let (fill, edge, fg) = if primary { (design::principal(), design::principal(), design::sur_principal()) }
                 else if st.hot == Some(i) { (design::fond_3(), design::bord(), design::texte()) } else { (style::card(), design::bord(), design::texte()) };
             let (b, p) = (CreateSolidBrush(fill), CreatePen(PS_SOLID, 1, edge));
             let (ob, op) = (SelectObject(hdc, b as _), SelectObject(hdc, p as _));

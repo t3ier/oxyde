@@ -327,11 +327,11 @@ pub(super) unsafe fn page_setup(f: &mut Frame, w: f32, h: f32) -> f32 {
             Some(fr) => {
                 let shown = ease_fraction(SHOWN_FRAC.get(), fr);
                 SHOWN_FRAC.set(shown);
-                ui.round([bar[0], bar[1], bar[0] + bw * shown, bar[3]], design::R_TRACK as f32, design::orange(), design::orange());
+                ui.round([bar[0], bar[1], bar[0] + bw * shown, bar[3]], design::R_TRACK as f32, design::repere(), design::repere());
             }
             None => {
                 let t = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()) % 1400) as f32 / 1400.0;
-                ui.round([bar[0] + bw * (-0.3 + 1.3 * t).max(0.0), bar[1], bar[0] + bw * (1.3 * t).min(1.0), bar[3]], design::R_TRACK as f32, design::orange(), design::orange());
+                ui.round([bar[0] + bw * (-0.3 + 1.3 * t).max(0.0), bar[1], bar[0] + bw * (1.3 * t).min(1.0), bar[3]], design::R_TRACK as f32, design::repere(), design::repere());
             }
         }
     } else {

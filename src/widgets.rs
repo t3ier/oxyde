@@ -6,7 +6,7 @@
 //! Mode immédiat : chaque dessin enregistre ses zones cliquables (`Hit`) dans le `Frame` ; la souris et le clavier
 //! s'appuient sur celles du dernier dessin. Tout texte passe par un cran de `design::Type`, toute couleur par `design::*`.
 use crate::*;
-use oxyde_common::design::{self, BODY, CAPTION, H_CONTROL, H_PILL, R_CARD, R_CONTROL, R_ITEM, R_PILL, SWITCH_H, SWITCH_W, Type, icon};
+use oxyde_common::design::{self, BODY, BODY_STRONG, CAPTION, CAPTION_STRONG, H_CONTROL, H_PILL, R_CARD, R_CONTROL, R_ITEM, R_PILL, SWITCH_H, SWITCH_W, Type, icon};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use windows_sys::Win32::Graphics::GdiPlus::{GdipCreateBitmapFromStream, GdipCreatePen1, GdipDeletePen, GdipDrawImageRectI, GdipDrawPath, GdipSetInterpolationMode, GpBitmap, GpImage, GpPen, UnitPixel};
 
@@ -168,7 +168,7 @@ impl Ui {
         SelectClipRgn(self.dc, null_mut());
         GdipResetClip(self.g);
     }
-    /// Le logo : symbole blanc sur fond sombre (barre d'application), anthracite sur fond clair.
+    /// Le logo : symbole blanc sur fond sombre (barre d'application), principal sur fond clair.
     pub(crate) unsafe fn logo(&self, x: f32, y: f32, size: f32, white: bool) {
         let Some(img) = logo_bitmap(white) else { return };
         GdipSetInterpolationMode(self.g, 7); // HighQualityBicubic : 1024 px réduits à 24
@@ -299,7 +299,7 @@ impl<'a> Frame<'a> {
     }
 
     pub(crate) unsafe fn btn_w(&self, label: &str, small: bool) -> f32 {
-        (self.ui.text_w(label, if small { CAPTION } else { BODY }) + if small { 24.0 } else { 32.0 }).max(if small { 56.0 } else { 80.0 })
+        (self.ui.text_w(label, if small { CAPTION_STRONG } else { BODY_STRONG }) + if small { 24.0 } else { 32.0 }).max(if small { 56.0 } else { 80.0 })
     }
 
     /// Un bouton : primaire (un seul par zone), secondaire, danger (texte `erreur()`, jamais un aplat rouge) ou discret.
@@ -307,7 +307,7 @@ impl<'a> Frame<'a> {
         let ui = self.ui;
         let hot = enabled && self.add(b, R_CONTROL as f32, act);
         let (fill, line, fg) = match kind {
-            Btn::Primary => (if hot { design::anthracite_2() } else { design::anthracite() }, design::anthracite(), design::sur_anthracite()),
+            Btn::Primary => (if hot { design::principal_2() } else { design::principal() }, design::principal(), design::sur_principal()),
             Btn::Secondary => (if hot { design::fond_3() } else { design::button() }, design::bord(), design::texte()),
             Btn::Danger => (if hot { design::fond_3() } else { design::button() }, design::bord(), design::erreur()),
             Btn::Ghost => (if hot { design::fond_3() } else { design::fond_3() }, design::fond_3(), design::texte()),
@@ -315,7 +315,7 @@ impl<'a> Frame<'a> {
         let (fill, line) = if kind == Btn::Ghost && !hot { (self.surface(), self.surface()) } else { (fill, line) };
         let (fill, line, fg) = if enabled { (fill, line, fg) } else { (faded(fill, self.surface()), faded(line, self.surface()), faded(fg, self.surface())) };
         ui.round(b, R_CONTROL as f32, fill, if hot && kind != Btn::Primary { design::discret() } else { line });
-        ui.text(label, b, if small { CAPTION } else { BODY }, fg, T_C);
+        ui.text(label, b, if small { CAPTION_STRONG } else { BODY_STRONG }, fg, T_C);
     }
 
     /// La surface sur laquelle on dessine (pour estomper un élément désactivé).
@@ -330,7 +330,7 @@ impl<'a> Frame<'a> {
             self.add(inflate(b, 4.0), R_PILL as f32, act);
             self.mark_nav();
         }
-        let (fill, line, thumb) = if on { (design::anthracite(), design::anthracite(), design::sur_anthracite()) } else { (design::fond_3(), design::bord(), design::switch_off_thumb()) };
+        let (fill, line, thumb) = if on { (design::principal(), design::principal(), design::sur_principal()) } else { (design::fond_3(), design::bord(), design::switch_off_thumb()) };
         let bg = self.surface();
         let (fill, line, thumb) = if enabled { (fill, line, thumb) } else { (faded(fill, bg), faded(line, bg), faded(thumb, bg)) };
         ui.round(b, SWITCH_H as f32 / 2.0, fill, line);
@@ -354,7 +354,7 @@ impl<'a> Frame<'a> {
     pub(crate) unsafe fn seg_w(&self, labels: &[String]) -> f32 {
         labels.iter().map(|l| self.ui.text_w(l, BODY) + 24.0).sum::<f32>() + 4.0
     }
-    /// Des segments alignés à droite sur `right` : le choisi est anthracite (COU-4). `act(i)` à chaque clic.
+    /// Des segments alignés à droite sur `right` : le choisi est principal (COU-4). `act(i)` à chaque clic.
     pub(crate) unsafe fn segments(&mut self, right: f32, y_mid: f32, labels: &[String], cur: Option<usize>, enabled: bool, act: Act) {
         let ui = self.ui;
         let w = self.seg_w(labels);
@@ -369,11 +369,11 @@ impl<'a> Frame<'a> {
             let hot = enabled && self.add(ib, R_ITEM as f32, Rc::new(move |_| a(i as f32)));
             let on = cur == Some(i);
             if on {
-                ui.round(ib, R_ITEM as f32, design::anthracite(), design::anthracite());
+                ui.round(ib, R_ITEM as f32, design::principal(), design::principal());
             } else if hot {
                 ui.round(ib, R_ITEM as f32, design::bord(), design::bord());
             }
-            let fg = if on { design::sur_anthracite() } else { design::texte() };
+            let fg = if on { design::sur_principal() } else { design::texte() };
             ui.text(l, ib, BODY, if enabled { fg } else { faded(fg, design::fond_3()) }, T_C);
             x += iw;
         }
@@ -548,12 +548,12 @@ pub(crate) unsafe fn breadcrumb(f: &mut Frame, x: f32, y: f32, last: &str, home:
     let (w1, w2) = (ui.text_w("Accueil", BODY), ui.text_w(last, BODY));
     let w = 14.0 + w1 + 10.0 + 12.0 + 10.0 + w2 + 14.0;
     let b = [x, y, x + w, y + h];
-    ui.round(b, R_PILL as f32, f.surface(), design::bord());
+    ui.round(b, R_CONTROL as f32, f.surface(), design::bord());
     let hb = [x + 8.0, y + 4.0, x + 14.0 + w1 + 6.0, y + h - 4.0];
-    let hot = f.add(hb, R_PILL as f32, home);
+    let hot = f.add(hb, R_CONTROL as f32, home);
     f.mark_nav();
     if hot {
-        ui.round(hb, R_PILL as f32, design::fond_3(), design::fond_3());
+        ui.round(hb, R_CONTROL as f32, design::fond_3(), design::fond_3());
     }
     ui.text("Accueil", [x + 14.0, y, x + 14.0 + w1, y + h], BODY, design::texte_2(), T_L);
     let sx = x + 14.0 + w1 + 10.0;

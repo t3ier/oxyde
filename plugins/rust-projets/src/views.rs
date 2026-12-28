@@ -234,7 +234,7 @@ fn project(b: &mut Builder, app: &App, id: u64) {
             let r = rect(b.x + i as i32 * (w + gap), b.y, w, h);
             let kind = if p.state == s { Kind::Selected } else { Kind::Secondary };
             b.button(r, None, "", kind, Act::SetState(s));
-            let color = if p.state == s { design::sur_anthracite() } else { design::texte() };
+            let color = if p.state == s { design::sur_principal() } else { design::texte() };
             b.text(r, s.label(), design::CAPTION, color, CENTER);
         }
         b.y += h + b.sc(G8);
@@ -358,10 +358,10 @@ fn calendar(b: &mut Builder, app: &App) {
         let day = Day { d, ..month };
         let r = rect(b.x + (at % 7) * cell, b.y + (at / 7) * h, cell, h);
         let chosen = app.picked == Some(day);
-        let fill = chosen.then(design::anthracite);
+        let fill = chosen.then(design::principal);
         let today = (day == app.today).then(design::bord);
-        b.hit(r, Act::PickDay(day.iso()), fill.or(today.map(|_| design::fond_3())), today.filter(|_| !chosen), if chosen { design::anthracite() } else { design::fond_3() });
-        b.text(r, d.to_string(), design::CAPTION, if chosen { design::sur_anthracite() } else if day < app.today { design::atone() } else { design::texte() }, CENTER);
+        b.hit(r, Act::PickDay(day.iso()), fill.or(today.map(|_| design::fond_3())), today.filter(|_| !chosen), if chosen { design::principal() } else { design::fond_3() });
+        b.text(r, d.to_string(), design::CAPTION, if chosen { design::sur_principal() } else if day < app.today { design::atone() } else { design::texte() }, CENTER);
     }
     b.y += (first + month.month_len() as i32 + 6) / 7 * h + b.sc(G8);
 }

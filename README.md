@@ -41,7 +41,7 @@ Le script compile les modules (`scripts\build-plugins.ps1` : espace de travail C
 ## Pour aller plus loin
 
 - `docs/INVENTAIRE.md` : ce que fait chaque module, ce qu'il change dans le système, comment l'annuler.
-- `docs/CHARTE.md` : charte graphique = typographie et métriques de Windows 11 (Segoe UI Variable ; anthracite, couleurs d'état sémantiques, orange réservé au focus et à la progression ; jetons dans `common/src/design.rs`, liste de contrôle des nouveaux modules) ; `docs/EXPLOITATION.md` : mises à jour et retour arrière.
+- `docs/CHARTE.md` : charte graphique (style plat à angles droits inspiré d'ArtCraft, police Figtree, un bleu d'accent ; jetons dans `common/src/design.rs`, liste de contrôle des nouveaux modules) ; `docs/EXPLOITATION.md` : mises à jour et retour arrière.
 
 
 Sous licence MIT OR Apache-2.0.

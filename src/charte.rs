@@ -42,7 +42,7 @@ fn type_scale_matches_charter() {
         assert!([12, 13, 14, 16, 20, 68].contains(&t.px), "taille {} hors charte", t.px);
     }
     assert_eq!((FILE_TEXT.px, BODY.px, TITLE.px, TITLE_LARGE.px), (12, 13, 16, 20));
-    assert_eq!(R_CONTROL, 6);
+    assert_eq!((R_CONTROL, R_CARD, R_ITEM, R_WINDOW), (0, 0, 0, 0));
 }
 
 fn luminance(c: u32) -> f64 {
@@ -74,8 +74,8 @@ fn text_contrast_is_at_least_4_5() {
             }
         }
         check(theme, "texte_2 sur bord", t.texte_2, t.bord);
-        check(theme, "sur_anthracite sur anthracite", t.sur_anthracite, t.anthracite);
-        check(theme, "sur_anthracite sur anthracite_2", t.sur_anthracite, t.anthracite_2);
+        check(theme, "sur_principal sur principal", t.sur_principal, t.principal);
+        check(theme, "sur_principal sur principal_2", t.sur_principal, t.principal_2);
         check(theme, "sur_barre sur barre", t.sur_barre, t.barre);
         for (n, fg, bg) in [("succes", t.succes, t.succes_doux), ("alerte", t.alerte, t.alerte_doux), ("erreur", t.erreur, t.erreur_doux), ("info", t.info, t.info_doux)] {
             check(theme, &format!("{n} sur {n}_doux"), fg, bg);
@@ -267,7 +267,7 @@ fn windows_carry_both_icons() {
     }
 }
 
-/// L'icône du module Capture d'écran est la sienne (assets/brand/generer-ico-capture.py) : elle ne redevient jamais une copie de celle
+/// L'icône du module Capture d'écran est la sienne (assets/brand/generer-ico.py) : elle ne redevient jamais une copie de celle
 /// d'Oxyde, que la distribution de app.ico vers les plugins recopierait sinon.
 #[test]
 fn capture_icon_is_its_own() {
@@ -276,10 +276,10 @@ fn capture_icon_is_its_own() {
     let capture = read("plugins/rust-capture/app.ico");
     assert!(!capture.is_empty(), "plugins/rust-capture/app.ico manque");
     assert_ne!(capture, read("assets/brand/app.ico"), "l'icône de Capture est une copie de celle d'Oxyde");
-    assert_eq!(capture, read("assets/brand/app-capture.ico"), "plugins/rust-capture/app.ico doit être assets/brand/app-capture.ico (python assets/brand/generer-ico-capture.py)");
+    assert_eq!(capture, read("assets/brand/app-capture.ico"), "plugins/rust-capture/app.ico doit être assets/brand/app-capture.ico (python assets/brand/generer-ico.py)");
 }
 
-/// L'icône de la gestion de projets est la sienne (assets/brand/generer-ico-projets.py).
+/// L'icône de la gestion de projets est la sienne (assets/brand/generer-ico.py).
 #[test]
 fn projects_icon_is_its_own() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));

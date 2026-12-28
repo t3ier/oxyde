@@ -1,46 +1,85 @@
-"""app.ico : symbole blanc sur plaque anthracite arrondie (seule forme lisible sur barre des tâches claire ET sombre, Explorateur,
-barre de titre), 9 tailles (16..256), chaque taille dessinée nativement (generer-logo.plaque).
-BMP 32 bits + masque pour 16..128 (compatible partout), PNG pour 256.
-Usage : python generer-ico.py [chemin.ico ...]   sans argument : écrit assets/brand/app.ico seul.
-Distribuer ensuite : copier app.ico vers la racine et plugins/*/ (une copie par crate, référencée par app.rc), SAUF plugins/rust-capture/
-(icône propre : generer-ico-capture.py) ; plugins/rtaskmgr-win32 et rust-photos ont aussi la leur."""
-import struct, io, sys, os
-sys.dont_write_bytecode = True
-import importlib.util  # le fichier a un tiret : chargement par chemin
-_sp = importlib.util.spec_from_file_location('logo', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'generer-logo.py'))
-_m = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(_m)
-plaque = _m.plaque
+"""Les icônes d'Oxyde et de ses applications : un carré arrondi d'une couleur unie par application et un symbole blanc net, lisible
+à 16 px comme à 256. Source de VÉRITÉ des app.ico (tests de charte `*_icon_is_its_own`) : ce script écrit les .ico de
+assets/brand et les copie à leur place. Usage : python generer-ico.py"""
+import os, shutil
+from PIL import Image, ImageDraw
 
+SOMBRE, ROUGE, VERT, BLEU = (26, 29, 36, 255), (183, 2, 40, 255), (26, 119, 65, 255), (59, 85, 230, 255)
+BLANC = (255, 255, 255, 255)
 TAILLES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
+K = 1024  # dessiné en grand puis réduit
+ICI = os.path.dirname(os.path.abspath(__file__))
+RACINE = os.path.dirname(os.path.dirname(ICI))
 
 
-def construire():
-    ents = []
-    for n in TAILLES:
-        im = plaque(n, 0.80 if n <= 24 else 0.74 if n <= 48 else 0.68)
-        if n == 256:
-            b = io.BytesIO(); im.save(b, 'PNG'); data = b.getvalue()
-        else:
-            px = im.load(); rows = []; mask = []; stride = ((n + 31) // 32) * 4
-            for yy in range(n - 1, -1, -1):
-                mk = bytearray(stride)
-                for xx in range(n):
-                    r, g, b_, a = px[xx, yy]
-                    rows.append(bytes((b_, g, r, a)))
-                    if a < 128:
-                        mk[xx // 8] |= 0x80 >> (xx % 8)
-                mask.append(bytes(mk))
-            data = struct.pack('<IiiHHIIiiII', 40, n, n * 2, 1, 32, 0, 0, 0, 0, 0, 0) + b''.join(rows) + b''.join(mask)
-        ents.append((n, data))
-    out = struct.pack('<HHH', 0, 1, len(ents)); off = 6 + 16 * len(ents); body = b''
-    for n, d in ents:
-        out += struct.pack('<BBBBHHII', n % 256, n % 256, 0, 0, 1, 32, len(d), off + len(body)); body += d
-    return out + body
+def trait(d, points, largeur, couleur):
+    """Une ligne brisée à bouts ronds."""
+    d.line(points, fill=couleur, width=largeur, joint='curve')
+    for x, y in (points[0], points[-1]):
+        d.ellipse([x - largeur / 2, y - largeur / 2, x + largeur / 2, y + largeur / 2], fill=couleur)
 
+
+def oxyde(d, petit, _plaque):
+    """L'anneau fendu en diagonale du logo."""
+    e = 148 if petit else 112
+    for debut, fin in ((143, 307), (-37, 127)):
+        d.arc([212, 212, 812, 812], debut, fin, fill=BLANC, width=e)
+
+
+def capture(d, petit, _plaque):
+    """Les quatre coins d'une zone et son point."""
+    a, b, l, e = (192, 832, 220, 112) if petit else (232, 792, 180, 80)
+    for x, y, sx, sy in ((a, a, 1, 1), (b, a, -1, 1), (a, b, 1, -1), (b, b, -1, -1)):
+        trait(d, [(x, y + sy * l), (x, y), (x + sx * l, y)], e, BLANC)
+    r = 104 if petit else 96
+    d.ellipse([512 - r, 512 - r, 512 + r, 512 + r], fill=BLANC)
+
+
+def photos(d, petit, _plaque):
+    """Deux sommets et le soleil."""
+    g, dr, bas = (112, 912, 804) if petit else (172, 852, 768)
+    d.polygon([(g, bas), (412, 368), (560, 572), (662, 456), (dr, bas)], fill=BLANC)
+    r = 104 if petit else 84
+    d.ellipse([704 - r, 300 - r, 704 + r, 300 + r], fill=BLANC)
+
+
+def projets(d, petit, plaque):
+    """Un dossier et une coche."""
+    g, dr, haut, bas = (120, 904, 208, 832) if petit else (184, 840, 248, 784)
+    d.rounded_rectangle([g, haut, g + (dr - g) * 0.46, haut + 260], radius=56, fill=(190, 200, 255, 255))  # l'onglet
+    d.rounded_rectangle([g, haut + 120, dr, bas], radius=64, fill=BLANC)
+    cx, cy = (g + dr) / 2, (haut + 120 + bas) / 2
+    trait(d, [(cx - 172, cy + 4), (cx - 48, cy + 124), (cx + 180, cy - 112)], 92 if petit else 68, plaque)
+
+
+def icone(symbole, plaque, n):
+    im = Image.new('RGBA', (K, K), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    petit = n <= 24
+    marge = 0 if petit else 32
+    d.rounded_rectangle([marge, marge, K - marge - 1, K - marge - 1], radius=224, fill=plaque)
+    symbole(d, petit, plaque)
+    return im.resize((n, n), Image.LANCZOS)
+
+
+ICONES = [
+    ('app.ico', oxyde, SOMBRE, ['app.ico', 'plugins/debloat/app.ico', 'plugins/cleanup/app.ico']),
+    ('app-capture.ico', capture, ROUGE, ['plugins/rust-capture/app.ico']),
+    ('app-photos.ico', photos, VERT, ['plugins/rust-photos/app.ico']),
+    ('app-projets.ico', projets, BLEU, ['plugins/rust-projets/app.ico']),
+]
 
 if __name__ == '__main__':
-    ico = construire()
-    ici = os.path.dirname(os.path.abspath(__file__))
-    for p in (sys.argv[1:] or [os.path.join(ici, 'app.ico')]):
-        open(p, 'wb').write(ico)
-        print(p, len(ico))
+    planche = Image.new('RGBA', (840, 220 * len(ICONES)), (245, 246, 248, 255))
+    for ligne, (nom, symbole, plaque, copies) in enumerate(ICONES):
+        images = [icone(symbole, plaque, n) for n in TAILLES]
+        fichier = os.path.join(ICI, nom)
+        images[-1].save(fichier, format='ICO', sizes=[(n, n) for n in TAILLES], append_images=images[:-1])
+        for c in copies:
+            shutil.copyfile(fichier, os.path.join(RACINE, c))
+        # planche de contrôle : grande taille, puis les petites agrandies sans lissage
+        y = 220 * ligne + 14
+        planche.alpha_composite(images[-1].resize((192, 192), Image.LANCZOS), (16, y))
+        for i, n in enumerate((48, 32, 16)):
+            planche.alpha_composite(icone(symbole, plaque, n).resize((192, 192), Image.NEAREST), (228 + 204 * i, y))
+    planche.save(os.path.join(os.environ.get('TEMP', '.'), 'icones-planche.png'))

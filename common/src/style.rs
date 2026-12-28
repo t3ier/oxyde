@@ -158,16 +158,16 @@ pub fn fold_system_change(m: u32, lp: isize) -> u32 {
 
 
 /// The Oxyde charter palette (docs/CHARTE.md), one per theme. The system accent colour is not used:
-/// the "accent" is the anthracite, orange is for keyboard focus and progress only (`design::orange()`).
+/// the "accent" is the principal, orange is for keyboard focus and progress only (`design::repere()`).
 /// Window background = fond-2 in light (cards are white), fond in dark (cards are fond-2, see `card()`).
 fn fluent_pal() -> &'static Pal {
     use crate::design::tok::{DARK, LIGHT};
     static LIGHT_PAL: std::sync::OnceLock<Pal> = std::sync::OnceLock::new();
     static DARK_PAL: std::sync::OnceLock<Pal> = std::sync::OnceLock::new();
     if system_theme().0 {
-        LIGHT_PAL.get_or_init(|| Pal { bg: LIGHT.fond_2, line: LIGHT.bord, hover: LIGHT.fond_3, active: LIGHT.bord, accent: LIGHT.anthracite, text: LIGHT.texte, dim: LIGHT.atone })
+        LIGHT_PAL.get_or_init(|| Pal { bg: LIGHT.fond_2, line: LIGHT.bord, hover: LIGHT.fond_3, active: LIGHT.bord, accent: LIGHT.principal, text: LIGHT.texte, dim: LIGHT.atone })
     } else {
-        DARK_PAL.get_or_init(|| Pal { bg: DARK.fond, line: DARK.bord, hover: DARK.fond_3, active: DARK.bord, accent: DARK.anthracite, text: DARK.texte, dim: DARK.atone })
+        DARK_PAL.get_or_init(|| Pal { bg: DARK.fond, line: DARK.bord, hover: DARK.fond_3, active: DARK.bord, accent: DARK.principal, text: DARK.texte, dim: DARK.atone })
     }
 }
 pub fn pal() -> &'static Pal {
@@ -179,9 +179,9 @@ pub fn card() -> u32 {
     if style().light() { crate::design::tok::LIGHT.fond } else { crate::design::tok::DARK.fond_2 }
 }
 
-/// Text and glyphs drawn on an accent fill (the charter's "sur anthracite").
+/// Text and glyphs drawn on an accent fill (the charter's "sur principal").
 pub fn on_accent() -> u32 {
-    if style().light() { crate::design::tok::LIGHT.sur_anthracite } else { crate::design::tok::DARK.sur_anthracite }
+    if style().light() { crate::design::tok::LIGHT.sur_principal } else { crate::design::tok::DARK.sur_principal }
 }
 
 
@@ -198,14 +198,14 @@ fn font_file(name: &str) -> bool {
     std::env::var_os("WINDIR").is_some_and(|w| PathBuf::from(w).join("Fonts").join(name).is_file())
 }
 
-/// Manrope (SIL OFL), embedded in the executable and loaded privately into the process
-/// (nothing is installed). Regular and a semibold (Manrope at wght 560, filed as the "Bold" face): GDI maps every weight >= 600 on it, so no synthetic bold ever appears.
+/// Figtree (SIL OFL), embedded in the executable and loaded privately into the process
+/// (nothing is installed). Regular and a semibold (Figtree SemiBold, filed as the "Bold" face): GDI maps every weight >= 600 on it, so no synthetic bold ever appears.
 /// Falls back on the system font when the load fails.
-fn manrope() -> bool {
+fn figtree() -> bool {
     static F: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *F.get_or_init(|| {
         use windows_sys::Win32::Graphics::Gdi::AddFontMemResourceEx;
-        let faces: [&[u8]; 2] = [include_bytes!("../assets/fonts/Manrope-Regular.ttf"), include_bytes!("../assets/fonts/Manrope-Bold.ttf")];
+        let faces: [&[u8]; 2] = [include_bytes!("../assets/fonts/Figtree-Regular.ttf"), include_bytes!("../assets/fonts/Figtree-Bold.ttf")];
         faces.iter().all(|f| {
             let mut n = 0u32; // Windows writes the number of fonts installed here
             !unsafe { AddFontMemResourceEx(f.as_ptr() as *const _, f.len() as u32, std::ptr::null(), std::ptr::addr_of_mut!(n)) }.is_null()
@@ -213,10 +213,10 @@ fn manrope() -> bool {
     })
 }
 
-/// The proportional UI font (all sizes): Manrope, else Segoe UI Variable / Segoe UI.
+/// The proportional UI font (all sizes): Figtree, else Segoe UI Variable / Segoe UI.
 pub fn sans_face() -> &'static str {
     static F: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
-    F.get_or_init(|| if manrope() { "Manrope" } else if font_file("SegUIVar.ttf") { "Segoe UI Variable Text" } else { "Segoe UI" })
+    F.get_or_init(|| if figtree() { "Figtree" } else if font_file("SegUIVar.ttf") { "Segoe UI Variable Text" } else { "Segoe UI" })
 }
 
 /// Titles from 20 px up: same face as the text.
@@ -247,9 +247,9 @@ mod tests {
 
     #[test]
     fn ui_font_is_manrope_or_its_segoe_fallback() {
-        // the charter's face is the embedded Manrope; Segoe UI only if loading it failed
+        // the charter's face is the embedded Figtree; Segoe UI only if loading it failed
         for f in [sans_face(), display_sans_face(), small_sans_face()] {
-            assert!(f == "Manrope" || f.starts_with("Segoe UI"), "{f}");
+            assert!(f == "Figtree" || f.starts_with("Segoe UI"), "{f}");
         }
     }
 

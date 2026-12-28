@@ -167,8 +167,8 @@ pub(crate) unsafe fn page(f: &mut Frame, x0: f32, x1: f32, mut y: f32) -> f32 {
                 }
                 let bx = [x0 + CARD_PAD, ry + (LINE_H - BOX) / 2.0, x0 + CARD_PAD + BOX, ry + (LINE_H + BOX) / 2.0];
                 if sel.contains(&it.id) {
-                    ui.round(bx, 4.0, design::anthracite(), design::anthracite());
-                    ui.glyph(icon::CHECK, bx, 12, design::sur_anthracite());
+                    ui.round(bx, 4.0, design::principal(), design::principal());
+                    ui.glyph(icon::CHECK, bx, 12, design::sur_principal());
                 } else {
                     ui.round(bx, 4.0, f.surface(), design::atone());
                 }

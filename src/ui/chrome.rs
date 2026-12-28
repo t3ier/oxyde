@@ -95,7 +95,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
         // le focus clavier : contour orange de 2 px, jamais une autre couleur (ETA-1)
         if let (true, Some(i)) = (f.keys, f.focus)
             && let Some(hit) = f.hits.get(i).filter(|hh| hh.hand && hh.r[2] > hh.r[0]) {
-                ui.ring(inflate(hit.r, 1.0), hit.rad + 1.0, design::orange(), 2.0);
+                ui.ring(inflate(hit.r, 1.0), hit.rad + 1.0, design::repere(), 2.0);
             }
         MODAL.set(f.modal_from);
         let hits = std::mem::take(&mut f.hits);
@@ -134,7 +134,7 @@ pub(crate) unsafe fn scan_bar(ui: &Ui, x0: f32, x1: f32, y: f32, label: &str) ->
     let t = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()) % 1400) as f32 / 1400.0;
     let (a, b) = ((-0.3 + 1.3 * t).max(0.0), (1.3 * t).min(1.0));
     let bw = bar[2] - bar[0];
-    ui.round([bar[0] + bw * a, bar[1], bar[0] + bw * b, bar[3]], design::R_TRACK as f32, design::orange(), design::orange());
+    ui.round([bar[0] + bw * a, bar[1], bar[0] + bw * b, bar[3]], design::R_TRACK as f32, design::repere(), design::repere());
     y + 36.0 + 16.0
 }
 
@@ -175,6 +175,7 @@ pub(super) unsafe fn scrollbar(ui: &Ui, area: Box4, sc: f32, max: f32) {
 pub(super) unsafe fn appbar(f: &Frame, w: f32) {
     let ui = f.ui;
     ui.shape([0.0, 0.0, w, BAR_H], 0.0, argb(design::titre(), 255));
+    ui.hair(0.0, w, BAR_H - 1.0, design::bord());
     ui.text("Oxyde", [PAD, 0.0, PAD + 200.0, BAR_H], design::APPNAME, design::sur_titre(), T_L);
 }
 

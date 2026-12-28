@@ -46,14 +46,14 @@ pub const MIX_HEAT_HOVER: f32 = 0.04;
 
 // ---- Rayons -------------------------------------------------------------------------------------------------------------
 
-/// Boutons, champs, petits éléments d'une carte : 6 (un peu plus arrondi que les 4 de Windows 11, voulu).
-pub const R_CONTROL: i32 = 6;
+/// Boutons, champs, petits éléments d'une carte : angles droits (FOR-4), comme les cartes, menus et fenêtres.
+pub const R_CONTROL: i32 = 0;
 /// Cartes, panneaux, menus déroulants (Windows 11 : 8).
-pub const R_CARD: i32 = 8;
+pub const R_CARD: i32 = 0;
 /// Fenêtres flottantes (carte de recherche, volets de la barre) : 8 comme Windows 11.
-pub const R_WINDOW: i32 = 8;
+pub const R_WINDOW: i32 = 0;
 /// Élément dans une liste ou un menu, action-texte.
-pub const R_ITEM: i32 = 6;
+pub const R_ITEM: i32 = 0;
 /// Piste de progression.
 pub const R_TRACK: i32 = 2;
 /// Pastilles, interrupteurs, champs de recherche, fil d'Ariane : moitié de la hauteur.
@@ -139,7 +139,7 @@ pub const DISPLAY: Type = Type { px: 20, weight: 600, display: true };
 pub const DISPLAY_XL: Type = Type { px: 68, weight: 600, display: true };
 
 impl Type {
-    /// La famille de ce cran : Manrope (embarquée) pour toutes les tailles ; repli Segoe UI.
+    /// La famille de ce cran : Figtree (embarquée) pour toutes les tailles ; repli Segoe UI.
     pub fn face(self) -> &'static str {
         use crate::style::{display_sans_face, small_sans_face};
         if self.px >= 20 {
@@ -162,9 +162,9 @@ pub mod tok {
     }
 
     pub struct Tokens {
-        pub anthracite: u32,
-        pub anthracite_2: u32,
-        pub sur_anthracite: u32,
+        pub principal: u32,
+        pub principal_2: u32,
+        pub sur_principal: u32,
         pub texte: u32,
         pub texte_2: u32,
         pub atone: u32,
@@ -186,23 +186,23 @@ pub mod tok {
         pub voile: u32,
     }
 
-    /// L'orange ne change jamais : focus clavier et progression seulement (COU-5).
-    pub const ORANGE: u32 = hex(0xF18F07);
+    /// Bleu de repère (clair, sombre) : focus clavier et progression seulement (COU-5).
+    pub const REPERE: [u32; 2] = [hex(0x3B55E6), hex(0x8093FF)];
     /// Opacité du voile (0..255) : 0,45 en clair, 0,6 en sombre.
     pub const VOILE_ALPHA: [u8; 2] = [115, 153];
 
     pub const LIGHT: Tokens = Tokens {
-        anthracite: hex(0x2B2F36),
-        anthracite_2: hex(0x3A3F47),
-        sur_anthracite: hex(0xFFFFFF),
-        texte: hex(0x2B2F36),
-        texte_2: hex(0x555B63),
-        atone: hex(0x666D74),
-        discret: hex(0x9AA1A9),
+        principal: hex(0x3B55E6),
+        principal_2: hex(0x2F45C4),
+        sur_principal: hex(0xFFFFFF),
+        texte: hex(0x1A1D24),
+        texte_2: hex(0x4A4F59),
+        atone: hex(0x646973),
+        discret: hex(0xA3ABBA),
         fond: hex(0xFFFFFF),
-        fond_2: hex(0xF7F8FA),
-        fond_3: hex(0xF2F4F7),
-        bord: hex(0xE4E7EC),
+        fond_2: hex(0xF5F6F8),
+        fond_3: hex(0xEDF0F5),
+        bord: hex(0xD3D8E2),
         succes: hex(0x1A7741),
         succes_doux: hex(0xE8F5EE),
         alerte: hex(0x8F6400),
@@ -211,23 +211,23 @@ pub mod tok {
         erreur_doux: hex(0xFBECEA),
         info: hex(0x1C6D9E),
         info_doux: hex(0xEAF2F8),
-        barre: hex(0x2B2F36),
+        barre: hex(0x1A1D24),
         sur_barre: hex(0xFFFFFF),
-        voile: hex(0x1E2228),
+        voile: hex(0x1A1D24),
     };
 
     pub const DARK: Tokens = Tokens {
-        anthracite: hex(0xE6E8EB),
-        anthracite_2: hex(0xC3C8CE),
-        sur_anthracite: hex(0x1E2228),
-        texte: hex(0xE6E8EB),
-        texte_2: hex(0xC3C8CE),
-        atone: hex(0x9AA1A9),
-        discret: hex(0x7A828B),
-        fond: hex(0x1E2228),
-        fond_2: hex(0x252A31),
-        fond_3: hex(0x2C323A),
-        bord: hex(0x363C45),
+        principal: hex(0x8093FF),
+        principal_2: hex(0x9AAAFF),
+        sur_principal: hex(0x101218),
+        texte: hex(0xE8EAF0),
+        texte_2: hex(0xC2C7D2),
+        atone: hex(0x9AA1B0),
+        discret: hex(0x747B8A),
+        fond: hex(0x16181E),
+        fond_2: hex(0x1D2027),
+        fond_3: hex(0x282C36),
+        bord: hex(0x343A47),
         succes: hex(0x5CC98A),
         succes_doux: hex(0x163024),
         alerte: hex(0xF2CB4E),
@@ -236,8 +236,8 @@ pub mod tok {
         erreur_doux: hex(0x3A1F1C),
         info: hex(0x6DB3E0),
         info_doux: hex(0x16293A),
-        barre: hex(0x252A31),
-        sur_barre: hex(0xE6E8EB),
+        barre: hex(0x1D2027),
+        sur_barre: hex(0xE8EAF0),
         voile: hex(0x000000),
     };
 }
@@ -250,24 +250,24 @@ fn tokens() -> &'static tok::Tokens {
 // ---- Rôles de la charte (CHARTE.md § Couleurs) ----------------------------------------------------------------------------
 
 /// Anthracite : bouton primaire, sélection, élément actif (clair #2B2F36, sombre #E6E8EB). Jamais du texte courant.
-pub fn anthracite() -> u32 {
-    tokens().anthracite
+pub fn principal() -> u32 {
+    tokens().principal
 }
-/// Survol / appui de l'anthracite.
-pub fn anthracite_2() -> u32 {
-    tokens().anthracite_2
+/// Survol / appui de l'principal.
+pub fn principal_2() -> u32 {
+    tokens().principal_2
 }
-/// Texte et glyphes posés sur l'anthracite.
-pub fn sur_anthracite() -> u32 {
-    tokens().sur_anthracite
+/// Texte et glyphes posés sur l'principal.
+pub fn sur_principal() -> u32 {
+    tokens().sur_principal
 }
-/// Orange `#F18F07` : focus clavier et progression, rien d'autre (COU-5).
-pub fn orange() -> u32 {
-    tok::ORANGE
+/// Bleu de repère : focus clavier et progression, rien d'autre (COU-5).
+pub fn repere() -> u32 {
+    tok::REPERE[(!style().light()) as usize]
 }
 /// Halo du focus : l'orange sur la surface qui porte le contrôle.
 pub fn focus_halo() -> u32 {
-    mix(card(), tok::ORANGE, MIX_HALO)
+    mix(card(), repere(), MIX_HALO)
 }
 /// Texte courant.
 pub fn texte() -> u32 {
@@ -305,7 +305,7 @@ pub fn bord() -> u32 {
 pub fn succes() -> u32 {
     tokens().succes
 }
-/// Partiel, en attente, à vérifier : ambre jaune (#8F6400 / #F2CB4E), distinct de l'orange du focus (#F18F07).
+/// Partiel, en attente, à vérifier : ambre jaune (#8F6400 / #F2CB4E), distinct du bleu de repère.
 pub fn alerte() -> u32 {
     tokens().alerte
 }
@@ -340,7 +340,7 @@ pub fn sur_barre() -> u32 {
 /// Barre de titre des fenêtres (Fichiers, gestionnaire des tâches, Oxyde, Photos) : suit le thème comme la rangée d'onglets de
 /// l'application Fichiers (`fond_2` en clair, `fond` en sombre). `barre()` ne sert qu'à la barre des tâches d'Oxyde.
 pub fn titre() -> u32 {
-    pal().bg
+    card()
 }
 /// Texte et boutons sur la barre de titre.
 pub fn sur_titre() -> u32 {
@@ -363,11 +363,11 @@ pub fn shadow_alpha() -> u8 {
 
 // ---- Palette de graphiques (CHARTE.md § Graphiques) -------------------------------------------------------------------------
 
-/// Série `i` d'un graphique (modulo 5) : 0 = texte (anthracite), 1 bleu, 2 vert-teal, 3 violet, 4 ambre. Teintes sobres,
+/// Série `i` d'un graphique (modulo 5) : 0 = texte (principal), 1 bleu, 2 vert-teal, 3 violet, 4 ambre. Teintes sobres,
 /// distinguables aussi par luminance et lisibles en clair comme en sombre. Toujours doubler d'un libellé ou d'un motif.
 pub fn chart_series(i: usize) -> u32 {
-    const LIGHT: [u32; 5] = [tok::hex(0x2B2F36), tok::hex(0x2F6DB5), tok::hex(0x1F8A70), tok::hex(0x7B5EA7), tok::hex(0xB7791F)];
-    const DARK: [u32; 5] = [tok::hex(0xE6E8EB), tok::hex(0x6DA8E8), tok::hex(0x4FC3A1), tok::hex(0xB39DDB), tok::hex(0xE0A84A)];
+    const LIGHT: [u32; 5] = [tok::hex(0x1A1D24), tok::hex(0x2F6DB5), tok::hex(0x1F8A70), tok::hex(0x7B5EA7), tok::hex(0xB7791F)];
+    const DARK: [u32; 5] = [tok::hex(0xE8EAF0), tok::hex(0x6DA8E8), tok::hex(0x4FC3A1), tok::hex(0xB39DDB), tok::hex(0xE0A84A)];
     if i.is_multiple_of(5) {
         return texte();
     }
@@ -376,7 +376,7 @@ pub fn chart_series(i: usize) -> u32 {
 
 // ---- Noms de rôle d'interface (alias de la palette) ---------------------------------------------------------------------------
 
-use crate::style::{card, pal};
+use crate::style::card;
 
 /// Volet latéral : `fond` (blanc en clair), bordure droite `bord`.
 pub fn side() -> u32 {
@@ -390,7 +390,7 @@ pub fn divider() -> u32 {
 pub fn row_hover() -> u32 {
     fond_3()
 }
-/// Élément actif d'une navigation, ligne choisie : fond discret + texte plein. La sélection forte est `anthracite()`.
+/// Élément actif d'une navigation, ligne choisie : fond discret + texte plein. La sélection forte est `principal()`.
 pub fn selected() -> u32 {
     mix(fond_3(), bord(), MIX_SELECTED) // NAV-2 : un cran sous `bord()`, au-dessus du survol
 }
@@ -402,9 +402,9 @@ pub fn track_off() -> u32 {
 pub fn button() -> u32 {
     card()
 }
-/// Bouton primaire survolé / enfoncé : `anthracite_2()`.
+/// Bouton primaire survolé / enfoncé : `principal_2()`.
 pub fn accent_hover() -> u32 {
-    anthracite_2()
+    principal_2()
 }
 /// Interrupteur éteint : piste `fond_3`, bordure `bord`, pastille `discret`.
 pub fn switch_off_thumb() -> u32 {
@@ -420,7 +420,7 @@ pub unsafe fn theme_window(hwnd: windows_sys::Win32::Foundation::HWND) {
     use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
     let set = |attr: u32, v: i32| unsafe { DwmSetWindowAttribute(hwnd, attr, &v as *const i32 as *const _, 4) };
     set(20, !style().light() as i32); // DWMWA_USE_IMMERSIVE_DARK_MODE : suit le thème
-    set(33, 2); // DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND
+    set(33, 1); // DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_DONOTROUND
     set(38, 1); // DWMWA_SYSTEMBACKDROP_TYPE = aucun (pas de Mica : la couleur de barre est franche)
     set(35, titre() as i32); // DWMWA_CAPTION_COLOR
     set(36, sur_titre() as i32); // DWMWA_TEXT_COLOR
@@ -435,7 +435,7 @@ pub unsafe fn theme_window(hwnd: windows_sys::Win32::Foundation::HWND) {
 
 /// Les teintes **décoratives** des icônes (jamais du texte, jamais un état : les états restent `succes/alerte/erreur/info`). Elles
 /// aident à repérer un lieu ou une action d'un coup d'œil (dossier jaune, téléchargements verts, corbeille rouge). Posées sur la
-/// carte ou le fond, jamais sur un fond coloré ; sans effet sur la sélection, qui reste anthracite.
+/// carte ou le fond, jamais sur un fond coloré ; sans effet sur la sélection, qui reste principal.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Teinte {
     Jaune,
@@ -605,10 +605,10 @@ mod tests {
 
     #[test]
     fn tokens_are_colorref_and_charter_values() {
-        assert_eq!(tok::hex(0xF18F07), rgb(0xF1, 0x8F, 0x07));
-        assert_eq!(tok::LIGHT.anthracite, rgb(0x2B, 0x2F, 0x36));
-        assert_eq!(tok::DARK.sur_anthracite, rgb(0x1E, 0x22, 0x28));
-        assert_eq!(orange(), tok::ORANGE);
+        assert_eq!(tok::hex(0x3B55E6), rgb(0x3B, 0x55, 0xE6));
+        assert_eq!(tok::LIGHT.principal, rgb(0x3B, 0x55, 0xE6));
+        assert_eq!(tok::DARK.sur_principal, rgb(0x10, 0x12, 0x18));
+        assert!(tok::REPERE.contains(&repere()));
     }
 
     #[test]

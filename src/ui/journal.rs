@@ -84,7 +84,7 @@ pub(super) unsafe fn draw_journal(ui: &Ui, area: Box4, follow: bool) {
                 ui.round(b, R_CONTROL as f32, oxyde_common::style::card(), design::bord());
                 let (glyph, c) = match m.st {
                     St::Todo | St::Skip => (icon::PENDING, design::discret()),
-                    St::Run => (icon::PLAY, design::orange()),
+                    St::Run => (icon::PLAY, design::repere()),
                     St::Done => (icon::CHECK, design::succes()),
                     St::Fail => (icon::CLOSE, design::erreur()),
                 };
@@ -105,7 +105,7 @@ pub(super) unsafe fn draw_journal(ui: &Ui, area: Box4, follow: bool) {
                 let b = [area[0], top, area[2] - 12.0, top + J_STEP_H];
                 let (glyph, c, lc, t) = match st.st {
                     St::Done => (icon::CHECK, design::succes(), design::texte_2(), FILE_TEXT),
-                    St::Run => (icon::PLAY, design::orange(), design::texte(), FILE_TEXT),
+                    St::Run => (icon::PLAY, design::repere(), design::texte(), FILE_TEXT),
                     St::Fail => (icon::CLOSE, design::erreur(), design::erreur(), FILE_TEXT),
                     _ => (icon::PENDING, design::discret(), design::atone(), FILE_TEXT),
                 };
@@ -155,12 +155,12 @@ pub(super) unsafe fn page_working(f: &mut Frame, x0: f32, x1: f32, w: f32, h: f3
             let t = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()) % 1400) as f32 / 1400.0;
             let (a, b) = ((-0.3 + 1.3 * t).max(0.0), (1.3 * t).min(1.0));
             let bw = bar[2] - bar[0];
-            ui.round([bar[0] + bw * a, bar[1], bar[0] + bw * b, bar[3]], design::R_TRACK as f32, design::orange(), design::orange());
+            ui.round([bar[0] + bw * a, bar[1], bar[0] + bw * b, bar[3]], design::R_TRACK as f32, design::repere(), design::repere());
             (if all { "Rétablissement des éléments d'origine de Windows…".to_string() } else { "Préparation…".to_string() }, None)
         }
     };
     if let Some(fr) = frac {
-        ui.round([bar[0], bar[1], bar[0] + (bar[2] - bar[0]) * fr, bar[3]], design::R_TRACK as f32, design::orange(), design::orange());
+        ui.round([bar[0], bar[1], bar[0] + (bar[2] - bar[0]) * fr, bar[3]], design::R_TRACK as f32, design::repere(), design::repere());
         ui.text(&format!("{} %", (fr * 100.0) as u32), [x1 - 60.0, y, x1, y + 22.0], BODY, design::texte(), T_R);
     }
     ui.text(&now_text, [x0, y, x1 - 64.0, y + 22.0], BODY, design::texte(), T_L);

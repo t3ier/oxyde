@@ -150,14 +150,14 @@ pub(crate) unsafe fn scan(hwnd: HWND) {
     });
 }
 
-/// La case : pleine (anthracite) quand l'état voulu est « en place », à moitié (tiret) quand une catégorie est partielle.
+/// La case : pleine (principal) quand l'état voulu est « en place », à moitié (tiret) quand une catégorie est partielle.
 unsafe fn checkbox(ui: &Ui, bx: Box4, state: u8, plain: bool) {
     // state : 0 vide, 1 coché, 2 partiel
     if state == 0 {
         ui.round(bx, 4.0, if plain { design::fond_3() } else { design::fond_2() }, design::atone());
     } else {
-        ui.round(bx, 4.0, design::anthracite(), design::anthracite());
-        ui.glyph(if state == 1 { icon::CHECK } else { icon::REMOVE }, bx, 12, design::sur_anthracite());
+        ui.round(bx, 4.0, design::principal(), design::principal());
+        ui.glyph(if state == 1 { icon::CHECK } else { icon::REMOVE }, bx, 12, design::sur_principal());
     }
 }
 
@@ -285,10 +285,10 @@ pub(crate) unsafe fn page(f: &mut Frame, x0: f32, x1: f32, mut y: f32) -> f32 {
                             ui.round(track, 1.5, design::bord(), design::bord());
                             let w = track[2] - track[0];
                             if run.1.contains(&it.id) {
-                                ui.round(track, 1.5, design::orange(), design::orange());
+                                ui.round(track, 1.5, design::repere(), design::repere());
                             } else if run.2.as_deref() == Some(it.id.as_str()) {
                                 let t = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()) % 1200) as f32 / 1200.0;
-                                ui.round([track[0] + w * (-0.3 + 1.3 * t).max(0.0), track[1], track[0] + w * (1.3 * t).min(1.0), track[3]], 1.5, design::orange(), design::orange());
+                                ui.round([track[0] + w * (-0.3 + 1.3 * t).max(0.0), track[1], track[0] + w * (1.3 * t).min(1.0), track[3]], 1.5, design::repere(), design::repere());
                             }
                         }
                     }

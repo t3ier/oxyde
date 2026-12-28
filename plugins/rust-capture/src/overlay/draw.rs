@@ -82,7 +82,7 @@ pub(super) unsafe fn paint(h: HWND) {
                     edit::paint(b, &[], (0, 0), RECT { left: r.left.max(rcp.left), top: r.top.max(rcp.top), right: r.right.min(rcp.right), bottom: r.bottom.min(rcp.bottom) }, None, &ctx, Some(&sh_));
                 }
                 // le cadre : un trait sombre et un trait clair, lisible sur n'importe quelle image
-                for (c, grow) in [(dz::anthracite(), 1), (dz::sur_anthracite(), 0)] {
+                for (c, grow) in [(dz::principal(), 1), (dz::sur_principal(), 0)] {
                     let br = CreateSolidBrush(c);
                     let fr = RECT { left: r.left - 1 - grow, top: r.top - 1 - grow, right: r.right + 1 + grow, bottom: r.bottom + 1 + grow };
                     FrameRect(b, &fr, br);
@@ -94,8 +94,8 @@ pub(super) unsafe fn paint(h: HWND) {
                 let th = px(s, dz::ESP_24);
                 let ty = if r.top - th - px(s, dz::ESP_8) >= 0 { r.top - th - px(s, dz::ESP_8) } else { r.top + px(s, dz::ESP_8) };
                 let lr = RECT { left: r.left, top: ty, right: r.left + tw, bottom: ty + th };
-                pill(b, lr, px(s, dz::R_CONTROL).min(th / 2), Some(dz::anthracite()), None);
-                put_text(b, o.f_txt, &t, lr, dz::sur_anthracite(), DT_CENTER);
+                pill(b, lr, px(s, dz::R_CONTROL).min(th / 2), Some(dz::principal()), None);
+                put_text(b, o.f_txt, &t, lr, dz::sur_principal(), DT_CENTER);
             }
             if o.st == St::Done {
                 draw_bars(b, o);
@@ -122,7 +122,7 @@ pub(super) unsafe fn draw_bars(b: HDC, o: &Ov) {
         let on = matches!(id, Id::Tool(t) if Some(*t) == active) || matches!(id, Id::Select if o.tool.is_none());
         let primary = *id == Id::Copy;
         let off = matches!(id, Id::Undo) && !can_undo || matches!(id, Id::Redo) && o.redo.is_empty();
-        let (fill, fg) = if primary { (Some(if hot { dz::anthracite_2() } else { dz::anthracite() }), dz::sur_anthracite()) } else if on { (Some(dz::anthracite()), dz::sur_anthracite()) } else { ((hot && !off).then(dz::row_hover), if off { dz::discret() } else { dz::texte() }) };
+        let (fill, fg) = if primary { (Some(if hot { dz::principal_2() } else { dz::principal() }), dz::sur_principal()) } else if on { (Some(dz::principal()), dz::sur_principal()) } else { ((hot && !off).then(dz::row_hover), if off { dz::discret() } else { dz::texte() }) };
         match id {
             Id::Color(i) => {
                 let d = r.right - r.left;
