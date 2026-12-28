@@ -93,7 +93,6 @@ pub(crate) fn invalidate() {
 /// Un réglage a changé : les pages relisent leurs fichiers, les programmes sont prévenus, la fenêtre se redessine.
 pub(crate) fn changed() {
     SNAP.take();
-    oxyde_common::modcfg::notify();
     invalidate();
 }
 

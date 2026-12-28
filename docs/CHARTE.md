@@ -3,7 +3,7 @@
 **Style d'Oxyde : inspiré d'ArtCraft Launcher** (plat, angles droits, filets gris-bleu de 1 px, cartes blanches sur fond gris pâle, aucune ombre,
 un seul bleu d'accent, police Figtree) avec les métriques de Windows 11. Seul le style est repris : ni nom, ni logo, ni illustrations. Codes de règles : PRI, COU, TYP, ESP, FOR, OMB, HAU, ANI, ICO, ETA, composants.
 **Cette charte est la référence visuelle** : police, tailles, graisses, hauteurs de ligne et en-têtes de colonnes ont été validés ; tous les modules (photos, capture, gestion de projets, nettoyage), l'application Oxyde et l'installeur s'y alignent, et un écart se corrige dans le module, pas dans la charte. Ce document ne dit que ce qui est propre à Oxyde. L'écran est **majoritairement noir et blanc** : la couleur ne sert qu'à dire un état
-(succès, alerte, erreur, information), à distinguer des séries dans un graphique, et à teinter légèrement les **icônes** et quelques autres
+(succès, alerte, erreur, information), et à teinter légèrement les **icônes** et quelques autres
 éléments clés listés en COL-1 (les symboles du clic droit, par exemple). Cette liste est fermée : ce qui n'y figure pas reste noir, blanc ou gris.
 
 | Fichier | Rôle |
@@ -45,7 +45,6 @@ Valeurs : `design::tok::LIGHT` et `DARK` (reprises de `tokens.css`). Plus aucune
 | Alerte | `alerte()` / `alerte_doux()` | `#8F6400` sur `#FFF6D6` / `#F2CB4E` sur `#372E0A` | avertissement, partiel, en attente, à vérifier : **ambre jaune**, distinct de l'orange du focus | sélection, décor |
 | Erreur | `erreur()` / `erreur_doux()` | `#C0392B` sur `#FBECEA` / `#F08A7E` sur `#3A1F1C` | inconvénient, échec, retard, suppression | sélection, décor |
 | Info | `info()` / `info_doux()` | `#1C6D9E` sur `#EAF2F8` / `#6DB3E0` sur `#16293A` | information à connaître (pas un lien, pas un accent) | sélection, décor |
-| Série de graphique | `chart_series(i)` | 0 texte `#1A1D24`, 1 `#2F6DB5`, 2 `#1F8A70`, 3 `#7B5EA7`, 4 `#B7791F` / 0 `#E8EAF0`, 1 `#6DA8E8`, 2 `#4FC3A1`, 3 `#B39DDB`, 4 `#E0A84A` | séries d'un graphique | tout hors graphique |
 | Voile | `voile()`, `voile_alpha()` | `#1A1D24` à 45 % / `#000000` à 60 % | derrière une fenêtre modale | — |
 | Ombre | `shadow_color()`, `shadow_alpha()`, `SHADOW_Y`, `SHADOW_BLUR` | 0 12 32, 18 % / 55 % | ce qui flotte seulement | carte, tableau, barre |
 
@@ -54,7 +53,7 @@ Dérivés de compatibilité (`pal()` : `bg`, `line`, `hover`, `active`, `accent`
 `side()` = `fond` ; `divider()` = `bord` ; `row_hover()` = `fond_3` ; `selected()` = `bord` (fond d'un élément actif, texte plein ; NAV-2 : moyenne de `fond_3` et `bord`) ;
 `track_off()` = `fond_3` ; `button()` = fond carte.
 
-**Mélanges (MIX-1)** : un mélange de couleurs (`lerp`, `mix`) emploie un jeton `MIX_*` de `design.rs`, jamais un pourcentage en littéral (test `no_literal_mixes`) : `MIX_GRID` 0,55 (grille), `MIX_AREA` 0,12 (aire sous une courbe), `MIX_OFF` 0,5 (désactivé), `MIX_HOVER` 0,05 et `MIX_HEAT_HOVER` 0,04 (survol d'une cellule), `MIX_HALO` 0,25 (halo du focus), `MIX_SELECTED` 0,5 (élément actif).
+**Mélanges (MIX-1)** : un mélange de couleurs (`lerp`, `mix`) emploie un jeton `MIX_*` de `design.rs`, jamais un pourcentage en littéral (test `no_literal_mixes`) : `MIX_GRID` 0,55 (grille), `MIX_OFF` 0,5 (désactivé), `MIX_HALO` 0,25 (halo du focus), `MIX_SELECTED` 0,5 (élément actif).
 
 - **COU-1** Aucune couleur en dur dans un module : `design::*`, `style::pal()`, `style::card()`, ou `design::blend`. `design.rs` est le seul fichier qui en contient.
 - **COU-2 Hiérarchie des fonds, adaptée.** Fenêtre = `fond_2` en clair (cartes en `fond`, blanc) ; en sombre, fenêtre = `fond` et **cartes un cran au-dessus** (`card()` = `fond_2`) pour garder la hiérarchie. Menu latéral : `side()` (= `fond`) + bordure droite `bord()`. Une surface posée sur une carte s'éclaire en `fond_3`.
@@ -62,7 +61,6 @@ Dérivés de compatibilité (`pal()` : `bg`, `line`, `hover`, `active`, `accent`
 - **COU-4 Sélection = principal** : fond `principal()` + texte `sur_principal()` (segment, jour choisi, élément fort) ; élément actif d'une navigation : fond `selected()` + texte plein.
 - **COU-5 Repère = focus clavier, progression.** Le bleu d'accent ; un état qui presse reste en `alerte()`.
 - **COU-10 Couleurs sémantiques.** Quatre seulement : succès (vert, avantage), erreur (rouge, inconvénient), alerte (orange ambré, avertissement), info (bleu). Chacune a une couleur forte (texte, icône, trait) et un fond doux (`*_doux()`), dans les deux thèmes. Elles disent un état, **jamais** la sélection, la marque, le survol ni la décoration. Toujours doublées d'un mot ou d'une icône (daltonisme). Le reste de l'interface reste noir, blanc et gris.
-- **COU-11 Graphiques.** Série principale = couleur du texte (principal en clair, gris clair en sombre) ; séries 2 à 5 = `chart_series(1..4)` (bleu, teal, violet, ambre), sobres, distinguables par la luminance autant que par la teinte, lisibles sur `fond` et `card()` clair et sombre. Au-delà de 5 séries : regrouper (« Autres » en `discret()`). Succès, erreur, alerte restent réservés à leur sens : un graphique de bon / mauvais emploie `succes()` / `erreur()`, pas la palette de séries. Quadrillage `bord()`, axes `atone()`, légende obligatoire, valeur lisible en texte.
 - **COU-6** Sens fixe des états : succès = prêt, réussi, activé ; alerte = partiel, en attente, à vérifier ; erreur = échec, retard, suppression ; info = état normal à connaître. Jamais une couleur d'état seule : elle s'accompagne d'une icône ou d'un mot.
 - **COU-7 Contraste** d'au moins 4,5:1 pour tout texte, dans les deux thèmes (les valeurs de `tok` ont été contrôlées). `discret()`, `bord()` et l'orange ne sont pas du texte.
 - **COU-8** Tout écran est vérifié en clair ET en sombre.
@@ -114,7 +112,7 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 
 ### 2.5 Hauteurs, mouvement
 
-- **HAU-1** Métriques de Windows 11 : `H_APPBAR` / `H_COMMANDBAR` 48 (barre d'application) ; bouton de fenêtre 46 × 40 dans les fenêtres (`frame`, FRM-2) ; `H_CONTROL` / `H_BUTTON` / `H_FIELD` / `H_HEADER` 32 ; `H_ROW` 40 (ligne de liste) ; `H_CONTROL_S` / `H_ROW_S` 28 (petit contrôle, ligne serrée) ; `H_PILL` 20 (pastille) ; `W_SIDEBAR` 216 (`W_SIDEBAR_APP` 232 pour l'application Oxyde : les noms de modules doivent tenir sans « … ») ; interrupteur `SWITCH_W` × `SWITCH_H` 40 × 20.
+- **HAU-1** Métriques de Windows 11 : `H_APPBAR` / `H_COMMANDBAR` 48 (barre d'application) ; bouton de fenêtre 46 × 40 dans les fenêtres (`frame`, FRM-2) ; `H_CONTROL` / `H_BUTTON` / `H_FIELD` / `H_HEADER` 32 ; `H_ROW` 40 (ligne de liste) ; `H_CONTROL_S` / `H_ROW_S` 28 (petit contrôle, ligne serrée) ; `H_PILL` 20 (pastille) ; `W_SIDEBAR_APP` 232 ( pour l'application Oxyde : les noms de modules doivent tenir sans « … ») ; interrupteur `SWITCH_W` × `SWITCH_H` 40 × 20.
 - **HAU-2 Une ligne, une hauteur** : sur une même ligne, tout est à 28 ou tout à 32 (40 pour une ligne de liste). Jamais 26, 30, 34.
 - **ANI-1** Survol, appui et changement de couleur : **immédiats**, aucune transition (GDI ne les fait pas ; ne pas les simuler par minuteur). **ANI-3** Aucune animation décorative ; seules animations : progression et chargement d'un indicateur de lecture.
 
@@ -139,12 +137,12 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 - **Interrupteur** (`SWITCH_W` × `SWITCH_H` = 40 × 20, pilule) : **allumé** = piste `principal()`, pastille `sur_principal()` ; **éteint** = piste `fond_3()` + bordure 1 px `bord()`, pastille `discret()` (`switch_off_thumb()`) ; focus orange ; désactivé : mêmes couleurs diluées à moitié.
 - **Pastille** (20 px `H_PILL`, 12/600, pilule) : neutre = fond `bord()` + texte `texte_2()` ; d'état = texte `succes()` / `alerte()` / `erreur()` / `info()` sur son `*_doux()`. Ni bordure ni icône.
 - **Menu contextuel / déroulant** : carte arrondie (angles droits), bordure `bord()`, fond `card()`, **ombre forte** ; éléments de 32 px, icône `icon::*` de 16 px à gauche (`atone()`), libellé `BODY` 13/400, survol `fond_3()` ; séparateur 1 px `bord()` ; action dangereuse en `erreur()`.
-- **Menu latéral** : `W_SIDEBAR` 216 (232 dans l'application Oxyde, `W_SIDEBAR_APP`), fond `side()`, bordure droite 1 px `bord()` ; lignes de 32 px (`NAV_H`), 2 px entre elles, icône 16 + libellé `FILE_TEXT` 12/400, intitulé « Modules » en `CAPTION` `atone()` ; survol et actif : fond `fond_3()` / `selected()` + texte plein ; pastille de compte à droite (20 px, fond `fond_3()`, 12/600, masquée à zéro) ; **« Réglages » épinglé en bas**.
+- **Menu latéral** : `W_SIDEBAR_APP` 232, fond `side()`, bordure droite 1 px `bord()` ; lignes de 32 px (`NAV_H`), 2 px entre elles, icône 16 + libellé `FILE_TEXT` 12/400, intitulé « Modules » en `CAPTION` `atone()` ; survol et actif : fond `fond_3()` / `selected()` + texte plein ; pastille de compte à droite (20 px, fond `fond_3()`, 12/600, masquée à zéro) ; **« Réglages » épinglé en bas**.
 - **Fil d'Ariane** encadré : 32 px, bordure `bord()`, fond `card()`, angles droits, séparateur `discret()`, dernière étape en `texte()`, les autres en `texte_2()`.
 - **Barre de titre** : il n'y en a plus (FRM-1 à FRM-3, §3.1) ; la rangée du haut est blanche en clair (`titre()` = carte), fermée par un filet de 1 px, et suit le thème. `barre()` / `sur_barre()` (toujours sombre) ne servent qu'à la barre des tâches d'Oxyde (module Barre).
 - **Cartes** : voir PAN-3. Marge de 16 entre cartes et bord.
 - **Tableau** : cadre = carte (bordure `bord()`, sans ombre) ; en-têtes de 32 px, fond `fond_2()`, `COLUMN_HEAD` sans capitales ; lignes 28 (TYP-9 ; 40 seulement pour une liste de réglages), sans filet entre elles, survol `fond_3()` ; une valeur chiffrée en chiffres alignés ; **sélection = `principal()`**.
-- **Progression** : piste de 6 px (`R_TRACK` 2) `bord()`, avancement `repere()` (seul usage de l'orange hors focus).
+- **Progression** : piste de 6 px (`R_TRACK` 2) `bord()`, avancement `repere()`.
 - **État vide** : icône `discret()` 24 à 36 px, titre `HEADING` (ou `SECTION` compact), phrase `CAPTION` ; jamais une simple ligne de texte.
 - **Titre de fenêtre** : `design::theme_window(hwnd)` à la création (et à chaque changement de thème) : coins droits, mode sombre immersif **selon le thème**, `DWMWA_CAPTION_COLOR` = `titre()`, `DWMWA_TEXT_COLOR` = `sur_titre()`, bordure = `divider()`, pas de Mica.
 
@@ -160,10 +158,10 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 
 ### 3.3 Gabarits : les tailles de mise en page sont des jetons nommés (GAB)
 
-- **GAB-1 Jamais de littéral.** Une taille de mise en page s'écrit avec un gabarit nommé `G<n>` (`design::gab`, *n* pixels logiques) : `sc(G12)`, `g.sp(G8)`, `px(G320 as f64)`, jamais `sc(12)`. Les tailles de la barre, de ses volets, du gestionnaire des tâches, et de Photos sont ces gabarits, et seulement eux. Deux tests (`src/charte.rs`) : `no_literal_sizes` refuse tout nombre dans un `sc(…)`, `g.sp(…)`, `px(…)` ; `every_gabarit_is_in_the_charter` exige que chaque `G<n>` figure dans la liste ci-dessous. Valeur nouvelle : on l'ajoute ici **et** dans `design::gab`, après avoir vérifié qu'aucun gabarit existant ne convient.
-- **Espacements et petits éléments** : `G1`, `G2`, `G3`, `G4`, `G5`, `G6`, `G8`, `G10`, `G12`, `G14`, `G16`, `G18`, `G20`, `G22`, `G24`, `G28` (les `ESP_*` / `SP_*` nomment les principaux ; `G1` est un filet, `G2`–`G3` un indicateur ou un halo).
-- **Hauteurs** : `G30`, `G32`, `G36`, `G40`, `G42`, `G44`, `G46`, `G48`, `G52`, `G56`, `G60`, `G64`, `G68`, `G72`, `G76`, `G80`, `G84`, `G90`, `G100`, `G104`, `G110` (par ex. `G32` contrôle et ligne de navigation, `G40` rangée du haut et ligne de liste, `G48` barre de commandes, `G72` carte de réglage, `G76` élément de la liste des performances).
-- **Largeurs et tailles de volets, graphiques, fenêtres** : `G140`, `G150`, `G160`, `G170`, `G180`, `G190`, `G200`, `G230`, `G268`, `G320`, `G360`, `G380`, `G400`, `G420`, `G430`, `G440`, `G520`, `G600`, `G640`, `G660`, `G760`, `G820`, `G900`, `G1000`, `G1040`, `G1100` (par ex. `G268` liste des performances, `G900` largeur maximale d'une page de réglages).
+- **GAB-1 Jamais de littéral.** Une taille de mise en page s'écrit avec un gabarit nommé `G<n>` (`design::gab`, *n* pixels logiques) : `sc(G12)`, `g.sp(G8)`, `px(G320 as f64)`, jamais `sc(12)`. Les tailles de la barre, de ses volets, et de Photos sont ces gabarits, et seulement eux. Deux tests (`src/charte.rs`) : `no_literal_sizes` refuse tout nombre dans un `sc(…)`, `g.sp(…)`, `px(…)` ; `every_gabarit_is_in_the_charter` exige que chaque `G<n>` figure dans la liste ci-dessous. Valeur nouvelle : on l'ajoute ici **et** dans `design::gab`, après avoir vérifié qu'aucun gabarit existant ne convient.
+- **Espacements et petits éléments** : `G2`, `G3`, `G4`, `G6`, `G8`, `G10`, `G12`, `G14`, `G16`, `G18`, `G20`, `G22`, `G24`, `G28` (les `ESP_*` / `SP_*` nomment les principaux ; `G2`–`G3` un indicateur ou un halo).
+- **Hauteurs** : `G30`, `G32`, `G36`, `G40`, `G42`, `G44`, `G46`, `G48`, `G52`, `G60`, `G64`, `G68`, `G72`, `G80`, `G84`, `G90`, `G100`, `G110` (par ex. `G32` contrôle et ligne de navigation, `G40` rangée du haut et ligne de liste, `G48` barre de commandes, `G72` carte de réglage élément de la liste des performances).
+- **Largeurs et tailles de volets, graphiques, fenêtres** : `G140`, `G150`, `G200`, `G320`, `G380`, `G420`.
 - **GAB-2** Un nouveau composant réutilise un gabarit existant ; s'il lui en faut un autre, c'est qu'il faut d'abord changer la charte, pour tous les modules à la fois.
 
 ### 3.4 Navigation : sélection et survol (NAV)
@@ -178,8 +176,6 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 - **MEN-5 Entrées retirées** : pivoter, analyser avec Defender, restaurer les versions, inclure dans la bibliothèque, grouper, organiser les icônes, trier, éléments masqués ; « Nouveau » se limite aux types utiles. Un seul « Ajouter aux favoris » ; les actions de VLC rejoignent celles des autres applications.
 - **MEN-3 Icônes nettes** : les bitmaps du shell sont rééchantillonnés (bilinéaire 4×4) à la taille de l'icône, jamais agrandis au plus proche voisin. Même règle pour la zone de notification de la barre.
 - **MEN-4 Survol des icônes système** (Wi-Fi, son, batterie) : pastille centrée sur le groupe, rayon `CELL_R`.
-- **GRA-1 Courbes anti-crénelées** (GDI+, jointures rondes). Au survol d'un graphique : un point sur chaque courbe à la seconde visée et une bulle « valeur unité · il y a N s ».
-- **GRA-2 « Ce qui ralentit »** : une carte par remarque, icône d'état, titre `HEADING`, détail en `atone()`.
 - **LIG-1 Débloat** : chaque groupe a un interrupteur et deux boutons, « Informations » (gain, liste de ce qui change) et « Attention » (effets de bord), qui ouvrent une boîte de lecture seule à un bouton « Fermer ».
 
 ### 3.5 Vérification continue (VER)
@@ -195,7 +191,7 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 
 - **NAV-1** Le menu latéral de l'application Oxyde : **Accueil** (ou Modules), puis **un menu par module** : un lien par module, icône + nom, **ordre alphabétique**, pastille d'état « Activé » à droite ; **« Réglages »** épinglé en bas (thème, retour à Windows, suppression).
 - **NAV-2 Les réglages d'un module se trouvent dans la page de ce module.** Jamais une icône engrenage, jamais une fenêtre de réglages séparée : un module n'a pas de programme « paramètres » à part. Le thème est le seul réglage central (voir plus bas).
-- **NAV-3** Une page = un fil d'Ariane en pilule (« Accueil / Module »), ses cartes de réglages (`card()`, titre `SECTION`, lignes `H_ROW`), son action principale en bouton primaire.
+- **NAV-3** Une page = un fil d'Ariane encadré (« Accueil / Module »), ses cartes de réglages (`card()`, titre `SECTION`, lignes `H_ROW`), son action principale en bouton primaire.
 - **NAV-4** Un module avec sa propre fenêtre (photos, capture, gestion de projets) suit les mêmes jetons ; ses options vivent dans la page du module dans l'application Oxyde, ou dans un panneau de sa fenêtre s'il n'a pas de page.
 
 ## 5. Nouveau module : liste de contrôle
@@ -220,9 +216,9 @@ Aucun programme n'a de réglage de thème propre ; la barre ouvre les réglages 
 
 ## Logo et icônes
 
-Le logo est un anneau fendu en diagonale. Les icônes des applications sont des carrés arrondis d'une couleur unie avec un symbole
-blanc : Oxyde (sombre, l'anneau), Capture d'écran (rouge, quatre coins), Photos (vert, montagnes), Gestion de projets (bleu,
-dossier coché). Débloat et Nettoyage portent celle d'Oxyde. L'interface, elle, reste noir, blanc, gris et un bleu. Régénérer :
+Le logo est un anneau fendu en diagonale. Les icônes des applications sont des carrés arrondis du même bleu principal avec un
+symbole blanc : Oxyde (l'anneau), Capture d'écran (quatre coins), Photos (montagnes), Gestion de projets (dossier coché).
+Débloat et Nettoyage portent celle d'Oxyde. Régénérer :
 `python assets/brand/generer-ico.py` (écrit et copie tous les `app.ico`).
 
 ## Vérifier visuellement (sans invite UAC, sans rien installer)
@@ -237,7 +233,7 @@ dossier coché). Débloat et Nettoyage portent celle d'Oxyde. L'interface, elle,
   Exemple : `$env:OXYDE_PREVIEW_APP=1; $env:OXYDE_PREVIEW_PAGE='confirm'; tools\capture-arriere-plan.ps1 -Exe target\fast\oxyde.exe -Sortie $env:TEMP\confirm.png`.
 - Une ligne de liste à deux lignes (nom, puis description) fait 56 px (Modules) : exception assumée à la hauteur de ligne de 40.
 - À contrôler sur chaque capture : bleu d'ArtCraft pour la sélection et le bouton primaire, angles droits, police Figtree, rangée du haut blanche (en clair). Toujours une capture `-Theme dark` ET `-Theme light` (COU-8).
-  primaire en principal ; orange seulement sur un focus clavier ou une progression ; rangée du haut au fond de la fenêtre
+  primaire en principal ; bleu de repère sur un focus clavier ou une progression ; rangée du haut au fond de la fenêtre
   (`titre()`), qui suit le thème. Toujours une capture `-Theme dark` ET `-Theme light` (COU-8).
 
 ## Icônes colorées et éléments clés (COL)
@@ -249,8 +245,7 @@ L'interface reste majoritairement noir et blanc ; **quelques éléments clés, e
   2. **Les icônes de lieux et de navigation** : lieux (dossiers, favoris, disques, téléchargements, images, cloud…), icône d'un état vide.
   3. **Les icônes de fichiers et de dossiers** dessinées par le shell de Windows (PRI-5) : elles restent celles de Windows.
   4. **Les états** (COU-10 : succès, alerte, erreur, info), pastilles et fonds doux compris ; **le focus clavier et la progression** en bleu repère (COU-5).
-  5. **Les séries d'un graphique** (COU-11).
-  Tout le reste est noir, blanc ou gris : texte, fonds, cartes, bordures, boutons, sélection, barres, logo.
+    Tout le reste est noir, blanc ou gris : texte, fonds, cartes, bordures, boutons, sélection, barres, logo.
 - **COL-2 Teinte décorative d'une icône** (`design::Teinte`, `design::teinte`, `design::glyphe_teinte(glyphe)`) : dossier et favoris jaunes ; bureau, disques, processus, coller, copier, modifier, renommer, ouvrir dans une fenêtre, affichage, administrateur et applications bleus ; téléchargements, performances, ajout, actualiser, lecture, code (Git compris) et nouveau fichier verts ; corbeille, supprimer, épingler et détacher rouges ; images et utilisateurs violets ; vidéos, démarrage, avertissement, couper, verrou, effacer et imprimer orange ; réseau, cloud, historique, services, téléphone, lien, envoyer vers, archive et terminal turquoise ; partager et personnaliser violets. **La table est unique** : une icône a la même couleur dans toutes les applications.
 - **COL-3 Règles d'emploi.** Une teinte ne se pose que sur une icône (jamais sur du texte), sur le fond ou la carte, jamais sur un fond coloré. Elle ne dit pas un état : succès, alerte, erreur et info gardent leurs couleurs. La sélection reste en principal. Une icône désactivée repasse en `discret()`. Les boutons d'action pleins (barre d'outils de Capture, primaire) restent en principal.
 - **COL-4 Nouveau glyphe.** Un glyphe teinté s'ajoute dans `glyphe_teinte` (pas dans le module qui le dessine) ; un module appelle `glyphe_teinte(glyphe).unwrap_or(atone())` pour ses icônes de lieu ou d'action.

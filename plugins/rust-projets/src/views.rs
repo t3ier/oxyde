@@ -30,6 +30,9 @@ pub fn build(app: &App, dpi: i32, width: i32) -> Scene {
 
 fn header(b: &mut Builder, app: &App, width: i32) {
     let h = b.sc(oxyde_common::frame::H_CAPTION);
+    // rangée du haut : fond de carte fermé par un filet, comme dans Oxyde
+    b.push(rect(0, 0, width, h), Draw::Fill { color: design::titre(), radius: 0, border: None });
+    b.push(rect(0, h - 1, width, 1), Draw::Fill { color: design::bord(), radius: 0, border: None });
     // à droite : la croix (dessinée par le cadre commun), puis l'épingle
     let close_w = b.sc(G46 + G8);
     let pin = rect(width - close_w - b.sc(G32), b.sc(G4), b.sc(G32), b.sc(G32));

@@ -37,7 +37,13 @@ pub(super) fn retire() -> Result<(), String> {
         return Ok(());
     }
     let _ = run("taskkill", &["/f", "/im", TM_EXE]);
-    // en cas d'échec tout reste en place, et le retrait sera retenté
+    // le registre d'abord : sans l'exe, le Gestionnaire des tâches ne s'ouvrirait plus
+    match reg_str(TM_STATE, "Debugger") {
+        Some(old) => run("reg", &["add", TM_KEY, "/v", "Debugger", "/t", "REG_SZ", "/d", &old, "/f"])?,
+        None if ours() => run("reg", &["delete", TM_KEY, "/v", "Debugger", "/f"])?,
+        None => {}
+    }
+    // en cas d'échec, les fichiers restent en place et le retrait sera retenté
     boost::profile_off()?;
     unblock_shell()?;
     // avec le Débloat installé, ses groupes sont les siens : on n'y touche pas
@@ -45,12 +51,6 @@ pub(super) fn retire() -> Result<(), String> {
         for id in boost::ALL.into_iter().filter(|&id| !matches!(id, boost::Id::Game | boost::Id::Work) && boost::applied(id)) {
             boost::run(id, false)?;
         }
-    }
-    // le registre d'abord : sans l'exe, le Gestionnaire des tâches ne s'ouvrirait plus
-    match reg_str(TM_STATE, "Debugger") {
-        Some(old) => run("reg", &["add", TM_KEY, "/v", "Debugger", "/t", "REG_SZ", "/d", &old, "/f"])?,
-        None if ours() => run("reg", &["delete", TM_KEY, "/v", "Debugger", "/f"])?,
-        None => {}
     }
     let _ = run("reg", &["delete", TM_STATE, "/f"]);
     let _ = run("schtasks", &["/delete", "/tn", "rtaskmgr", "/f"]);

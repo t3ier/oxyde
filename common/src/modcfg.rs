@@ -80,29 +80,6 @@ pub fn erase_user_data(p: &Paths) -> io::Result<usize> {
     Ok(n)
 }
 
-// ---- Prévenir les programmes --------------------------------------------------------------------------------------------
-
-/// Le message que l'application diffuse après un changement de réglage d'un module : les programmes relisent
-/// leurs fichiers et se redessinent sans attendre.
-pub fn changed_msg() -> u32 {
-    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-    static M: AtomicU32 = AtomicU32::new(0);
-    match M.load(Relaxed) {
-        0 => {
-            let n: Vec<u16> = "OxydeModuleSettingsChanged\0".encode_utf16().collect();
-            let m = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::RegisterWindowMessageW(n.as_ptr()) };
-            M.store(m, Relaxed);
-            m
-        }
-        m => m,
-    }
-}
-
-pub fn notify() {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_BROADCAST, PostMessageW};
-    unsafe { PostMessageW(HWND_BROADCAST, changed_msg(), 0, 0) };
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

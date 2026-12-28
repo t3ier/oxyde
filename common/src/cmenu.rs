@@ -166,8 +166,6 @@ const RULES: &[(&str, bool, &str)] = &[
     ("partager", true, ic::SHARE),
     ("accorder l'accès", false, ic::USER),
     ("accorder l’accès", false, ic::USER),
-    ("priorité", false, ic::BOOST),
-    ("cœurs du processeur", false, ic::TM_PERFORMANCE),
     ("ouvrir cmd", false, ic::TERMINAL),
     ("administrateur", false, ic::ADMIN),
     ("git", true, ic::CODE), // le sous-menu « Git »

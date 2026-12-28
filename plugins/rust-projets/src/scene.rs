@@ -136,9 +136,9 @@ impl Builder {
             Some(g) if label.is_empty() => self.glyph(r, g, color),
             Some(g) => {
                 self.glyph(rect(r.left + self.sc(G8), r.top, self.sc(G16), r.bottom - r.top), g, color);
-                self.text(RECT { left: r.left + self.sc(G30), right: r.right - self.sc(G8), ..r }, label, design::BODY, color, crate::canvas::LEFT);
+                self.text(RECT { left: r.left + self.sc(G30), right: r.right - self.sc(G8), ..r }, label, design::BODY_STRONG, color, crate::canvas::LEFT);
             }
-            None => self.text(r, label, design::BODY, color, crate::canvas::CENTER),
+            None => self.text(r, label, design::BODY_STRONG, color, crate::canvas::CENTER),
         }
     }
 

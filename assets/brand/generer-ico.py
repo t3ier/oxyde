@@ -1,10 +1,10 @@
-"""Les icônes d'Oxyde et de ses applications : un carré arrondi d'une couleur unie par application et un symbole blanc net, lisible
+"""Les icônes d'Oxyde et de ses applications : un carré arrondi du même bleu pour toutes et un symbole blanc net propre à chacune, lisible
 à 16 px comme à 256. Source de VÉRITÉ des app.ico (tests de charte `*_icon_is_its_own`) : ce script écrit les .ico de
 assets/brand et les copie à leur place. Usage : python generer-ico.py"""
 import os, shutil
 from PIL import Image, ImageDraw
 
-SOMBRE, ROUGE, VERT, BLEU = (26, 29, 36, 255), (183, 2, 40, 255), (26, 119, 65, 255), (59, 85, 230, 255)
+BLEU = (59, 85, 230, 255)  # le bleu principal de la charte, pour toutes les applications
 BLANC = (255, 255, 255, 255)
 TAILLES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 K = 1024  # dessiné en grand puis réduit
@@ -63,9 +63,9 @@ def icone(symbole, plaque, n):
 
 
 ICONES = [
-    ('app.ico', oxyde, SOMBRE, ['app.ico', 'plugins/debloat/app.ico', 'plugins/cleanup/app.ico']),
-    ('app-capture.ico', capture, ROUGE, ['plugins/rust-capture/app.ico']),
-    ('app-photos.ico', photos, VERT, ['plugins/rust-photos/app.ico']),
+    ('app.ico', oxyde, BLEU, ['app.ico', 'plugins/debloat/app.ico', 'plugins/cleanup/app.ico']),
+    ('app-capture.ico', capture, BLEU, ['plugins/rust-capture/app.ico']),
+    ('app-photos.ico', photos, BLEU, ['plugins/rust-photos/app.ico']),
     ('app-projets.ico', projets, BLEU, ['plugins/rust-projets/app.ico']),
 ]
 

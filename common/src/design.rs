@@ -35,14 +35,8 @@ pub const MIX_HALO: f32 = 0.25;
 pub const MIX_SELECTED: f32 = 0.5;
 /// Grille d'un graphique : fond de carte vers bordure.
 pub const MIX_GRID: f32 = 0.55;
-/// Remplissage sous une courbe : fond de carte vers couleur de la courbe.
-pub const MIX_AREA: f32 = 0.12;
 /// Élément désactivé : couleur vers fond.
 pub const MIX_OFF: f32 = 0.5;
-/// Survol d'une cellule d'une colonne ou d'une rangée d'en-tête : vers le texte.
-pub const MIX_HOVER: f32 = 0.05;
-/// Survol d'une cellule teintée : vers le texte, plus discret.
-pub const MIX_HEAT_HOVER: f32 = 0.04;
 
 // ---- Rayons -------------------------------------------------------------------------------------------------------------
 
@@ -78,8 +72,6 @@ pub const H_ROW_S: i32 = 28;
 pub const H_HEADER: i32 = 32;
 /// Pastille, touche de raccourci.
 pub const H_PILL: i32 = 20;
-/// Menu latéral des programmes d'outil (gestionnaire des tâches).
-pub const W_SIDEBAR: i32 = 216;
 /// Menu latéral de l'application Oxyde : 232, parce que « Gestionnaire des tâches » (14/600, ~170 px) doit tenir sans « … »
 /// entre l'icône (36 px) et les marges (6 + 17 px). Ajouter un module au libellé plus long : mesurer, puis élargir ici.
 pub const W_SIDEBAR_APP: i32 = 232;
@@ -361,19 +353,6 @@ pub fn shadow_alpha() -> u8 {
     if style().light() { 46 } else { 140 }
 }
 
-// ---- Palette de graphiques (CHARTE.md § Graphiques) -------------------------------------------------------------------------
-
-/// Série `i` d'un graphique (modulo 5) : 0 = texte (principal), 1 bleu, 2 vert-teal, 3 violet, 4 ambre. Teintes sobres,
-/// distinguables aussi par luminance et lisibles en clair comme en sombre. Toujours doubler d'un libellé ou d'un motif.
-pub fn chart_series(i: usize) -> u32 {
-    const LIGHT: [u32; 5] = [tok::hex(0x1A1D24), tok::hex(0x2F6DB5), tok::hex(0x1F8A70), tok::hex(0x7B5EA7), tok::hex(0xB7791F)];
-    const DARK: [u32; 5] = [tok::hex(0xE8EAF0), tok::hex(0x6DA8E8), tok::hex(0x4FC3A1), tok::hex(0xB39DDB), tok::hex(0xE0A84A)];
-    if i.is_multiple_of(5) {
-        return texte();
-    }
-    if style().light() { LIGHT[i % 5] } else { DARK[i % 5] }
-}
-
 // ---- Noms de rôle d'interface (alias de la palette) ---------------------------------------------------------------------------
 
 use crate::style::card;
@@ -467,12 +446,12 @@ pub fn glyphe_teinte(glyph: &str) -> Option<u32> {
     use icon as i;
     let t = match glyph {
         g if g == i::FAVORITE || g == i::FOLDER || g == i::FOLDER_OPEN => Teinte::Jaune,
-        g if g == i::DISPLAY || g == i::DRIVE || g == i::TM_PROCESSES || g == i::INFO || g == i::PASTE => Teinte::Bleu,
-        g if g == i::DOWNLOAD || g == i::TM_PERFORMANCE || g == i::ADD => Teinte::Vert,
+        g if g == i::DISPLAY || g == i::DRIVE || g == i::INFO || g == i::PASTE => Teinte::Bleu,
+        g if g == i::DOWNLOAD || g == i::ADD => Teinte::Vert,
         g if g == i::DELETE => Teinte::Rouge,
         g if g == i::PICTURE || g == i::USER => Teinte::Violet,
-        g if g == i::VIDEO || g == i::TM_STARTUP || g == i::WARNING || g == i::BOOST => Teinte::Orange,
-        g if g == i::NETWORK_DRIVE || g == i::CLOUD || g == i::HISTORY || g == i::TM_SERVICES || g == i::PHONE => Teinte::Turquoise,
+        g if g == i::VIDEO || g == i::WARNING || g == i::BOOST => Teinte::Orange,
+        g if g == i::NETWORK_DRIVE || g == i::CLOUD || g == i::HISTORY || g == i::PHONE => Teinte::Turquoise,
         g if g == i::MUSIC => Teinte::Rouge,
         // actions des menus contextuels (COL-1)
         g if g == i::NEW_FOLDER => Teinte::Jaune,
@@ -566,11 +545,6 @@ pub mod icon {
     pub const THEME: &str = "\u{E790}";
     // carte de recherche
     // gestionnaire des tâches
-    pub const TM_PROCESSES: &str = "\u{E9D9}";
-    pub const TM_PERFORMANCE: &str = "\u{E9D2}";
-    pub const TM_STARTUP: &str = "\u{EC4A}";
-    pub const TM_DETAILS: &str = "\u{EA37}";
-    pub const TM_SERVICES: &str = "\u{E9F5}";
     pub const USER: &str = "\u{E77B}";
     pub const PRINT: &str = "\u{E749}";
     pub const EDIT: &str = "\u{E70F}";
@@ -625,11 +599,9 @@ mod tests {
 /// `G<n>` = n pixels logiques. Toute taille de mise en page s'écrit `sc(G12)`, jamais `sc(12)` (test `no_literal_sizes`). La liste est celle de
 /// `docs/CHARTE.md` § Gabarits ; une valeur nouvelle s'ajoute ici et dans la charte.
 pub mod gab {
-    pub const G1: i32 = 1;
     pub const G2: i32 = 2;
     pub const G3: i32 = 3;
     pub const G4: i32 = 4;
-    pub const G5: i32 = 5;
     pub const G6: i32 = 6;
     pub const G8: i32 = 8;
     pub const G10: i32 = 10;
@@ -650,42 +622,19 @@ pub mod gab {
     pub const G46: i32 = 46;
     pub const G48: i32 = 48;
     pub const G52: i32 = 52;
-    pub const G56: i32 = 56;
     pub const G60: i32 = 60;
     pub const G64: i32 = 64;
     pub const G68: i32 = 68;
     pub const G72: i32 = 72;
-    pub const G76: i32 = 76;
     pub const G80: i32 = 80;
     pub const G84: i32 = 84;
     pub const G90: i32 = 90;
     pub const G100: i32 = 100;
-    pub const G104: i32 = 104;
     pub const G110: i32 = 110;
     pub const G140: i32 = 140;
     pub const G150: i32 = 150;
-    pub const G160: i32 = 160;
-    pub const G170: i32 = 170;
-    pub const G180: i32 = 180;
-    pub const G190: i32 = 190;
     pub const G200: i32 = 200;
-    pub const G230: i32 = 230;
-    pub const G268: i32 = 268;
     pub const G320: i32 = 320;
-    pub const G360: i32 = 360;
     pub const G380: i32 = 380;
-    pub const G400: i32 = 400;
     pub const G420: i32 = 420;
-    pub const G430: i32 = 430;
-    pub const G440: i32 = 440;
-    pub const G520: i32 = 520;
-    pub const G600: i32 = 600;
-    pub const G640: i32 = 640;
-    pub const G660: i32 = 660;
-    pub const G760: i32 = 760;
-    pub const G820: i32 = 820;
-    pub const G900: i32 = 900;
-    pub const G1000: i32 = 1000;
-    pub const G1040: i32 = 1040;
-    pub const G1100: i32 = 1100;
 }
