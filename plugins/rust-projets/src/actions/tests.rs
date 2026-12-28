@@ -23,6 +23,7 @@ fn app(hwnd: HWND) -> App {
         query: String::new(),
         collapsed: Default::default(),
         scroll: 0,
+        tasks_folded: false,
         today,
         month: today,
         picked: None,
@@ -38,7 +39,9 @@ fn app(hwnd: HWND) -> App {
         notified: None,
         tried_icons: Default::default(),
         backup_day: String::new(),
-        deactivated: std::time::Instant::now(),
+        backup_running: false,
+        save_failed: false,
+        blurred: None,
     }
 }
 
@@ -48,6 +51,16 @@ fn a_project_is_created_filled_and_searched() {
     let mut a = app(h);
     a.relayout();
     assert!(a.fields.contains_key("search"));
+
+    a.set_field("task", "Une tâche");
+    assert_eq!(submit(&mut a, "task"), None);
+    let task = a.data.tasks[0].id;
+    perform(&mut a, Act::ToggleTask(task));
+    assert!(a.data.tasks[0].done);
+    perform(&mut a, Act::ToggleTasks);
+    assert!(!a.fields.contains_key("task"), "repliée");
+    perform(&mut a, Act::ToggleTasks);
+    assert!(a.data.projects.is_empty(), "une tâche n'est pas un projet");
 
     perform(&mut a, Act::NewProject);
     a.set_field("name", "  Essai  ");
@@ -113,6 +126,12 @@ fn a_formatted_note_round_trips_and_an_empty_one_is_dropped() {
     let View::Note(_, note) = a.view else { panic!("la note ne s'ouvre pas") };
     a.set_field("note_title", "Titre");
     let e = a.editor.as_ref().expect("éditeur RichEdit").hwnd;
+    // un fichier lâché sur l'éditeur remonte à la fenêtre : il n'a ni dépôt accepté ni cible OLE à lui
+    // SAFETY: fenêtre enfant vivante.
+    unsafe {
+        assert_eq!(GetWindowLongW(e, GWL_EXSTYLE) as u32 & WS_EX_ACCEPTFILES, 0);
+        assert!(GetPropW(e, wide("OleDropTargetInterface").as_ptr()).is_null());
+    }
     // SAFETY: `text` vit pendant l'envoi synchrone ; EM_REPLACESEL = 0x00C2, EM_SETSEL = 0x00B1.
     unsafe {
         let text = wide("Été en gras");

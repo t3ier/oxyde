@@ -11,6 +11,9 @@ use windows_sys::Win32::{
 
 pub const WM_PIECES: u32 = WM_APP + 4;
 pub const WM_ICON: u32 = WM_APP + 5;
+pub const WM_SAVE_FAILED: u32 = WM_APP + 6;
+pub const WM_BACKUP: u32 = WM_APP + 7;
+pub const WM_BLUR: u32 = WM_APP + 8;
 pub const T_TICK: usize = 1;
 pub const T_NOTE: usize = 2;
 
@@ -28,6 +31,7 @@ pub enum Form {
     Rename,
     Link(Option<u64>),
     Check(u64),
+    Task(u64),
     Reminder(Option<u64>),
 }
 
@@ -43,6 +47,7 @@ pub struct App {
     pub query: String,
     pub collapsed: HashSet<State>,
     pub scroll: i32,
+    pub tasks_folded: bool,
     pub today: Day,
     pub month: Day,
     pub picked: Option<Day>,
@@ -61,7 +66,11 @@ pub struct App {
     pub notified: Option<u64>,
     pub tried_icons: HashSet<PathBuf>,
     pub backup_day: String,
-    pub deactivated: std::time::Instant,
+    pub backup_running: bool,
+    /// Un échec d'enregistrement n'est annoncé qu'une fois tant qu'il dure.
+    pub save_failed: bool,
+    /// Quand un clic ailleurs a fermé la fenêtre : le clic sur l'icône qui l'a provoqué ne la rouvre pas.
+    pub blurred: Option<std::time::Instant>,
 }
 
 thread_local! {
@@ -115,8 +124,18 @@ impl App {
     }
 
     pub fn save(&mut self) {
-        if !self.preview {
-            store::save(&self.dir, &self.data).log_err("projets", "enregistrement des projets");
+        if self.preview {
+            return;
+        }
+        match store::save(&self.dir, &self.data) {
+            Ok(()) => self.save_failed = false,
+            Err(e) => {
+                oxyde_common::guard::crash_log("projets", &format!("enregistrement des projets : {e}"));
+                // l'alerte attend que l'état soit relâché
+                if !std::mem::replace(&mut self.save_failed, true) {
+                    ui_post::post_lp(self.hwnd, WM_SAVE_FAILED, e.to_string());
+                }
+            }
         }
     }
 
@@ -151,11 +170,18 @@ impl App {
         if view == View::List {
             self.want_focus = Some("search");
         }
+        // une note neuve commence par son titre
+        let title_first = self.want_focus == Some("note_title");
         self.relayout();
         if let View::Note(p, n) = view {
             let rtf = self.data.project(p).and_then(|p| p.notes.iter().find(|x| x.id == n)).map_or(String::new(), |n| n.rtf.clone());
             self.editor = Editor::new(self.hwnd, &rtf);
             self.place_editor();
+            let target = if title_first { self.fields.get("note_title").copied() } else { self.editor.as_ref().map(|e| e.hwnd) };
+            if let Some(h) = target {
+                // SAFETY: fenêtre enfant vivante.
+                unsafe { SetFocus(h) };
+            }
         }
         if let View::Project(p) = view {
             self.refresh_icons(p);
@@ -231,6 +257,20 @@ impl App {
         }
     }
 
+    /// Après un changement d'échelle : les champs et l'éditeur reprennent une police à la bonne taille.
+    pub fn rescale(&mut self) {
+        let font = canvas::font(self.sc(design::BODY.px), design::BODY.weight, false);
+        for h in self.fields.values() {
+            // SAFETY: champ enfant vivant.
+            unsafe { SendMessageW(*h, WM_SETFONT, font as usize, 1) };
+        }
+        if let Some(e) = &self.editor {
+            e.theme();
+        }
+        self.relayout();
+        self.place_editor();
+    }
+
     pub fn place_editor(&self) {
         if let Some(e) = &self.editor {
             let c = self.client();
@@ -301,7 +341,7 @@ impl App {
     /// Notifie les rappels arrivés et fait la sauvegarde du jour.
     pub fn tick(&mut self) {
         let (today, time) = system::now();
-        self.today = today;
+        let new_day = std::mem::replace(&mut self.today, today) != today;
         if self.preview {
             return;
         }
@@ -324,11 +364,22 @@ impl App {
             }
             self.relayout();
         }
-        if self.backup_day != today.iso() {
-            self.backup_day = today.iso();
-            let (dir, day) = (self.dir.clone(), self.backup_day.clone());
+        if new_day {
+            // les icônes des sites sont revérifiées chaque jour, même sans relancer le programme
+            self.tried_icons.clear();
+            if let View::Project(p) = self.view {
+                self.refresh_icons(p);
+            }
+        }
+        if self.backup_day != today.iso() && !self.backup_running {
+            self.backup_running = true;
+            let (dir, day, hwnd) = (self.dir.clone(), today.iso(), self.hwnd as isize);
             oxyde_common::guard::spawn("projets", "sauvegarde", move || {
-                store::backup(&dir, &day).log_err("projets", "sauvegarde quotidienne");
+                let done = store::backup(&dir, &day);
+                // un échec sera retenté à la minuterie suivante
+                let ok = done.is_ok();
+                done.log_err("projets", "sauvegarde quotidienne");
+                ui_post::post_lp(hwnd as HWND, WM_BACKUP, ok.then_some(day));
             })
             .log_err("projets", "fil de sauvegarde");
         }

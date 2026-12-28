@@ -67,8 +67,9 @@ impl Editor {
         }
         e.theme();
         send(hwnd, EM_SETEVENTMASK, 0, ENM_CHANGE as isize);
-        // SAFETY: fenêtre créée ci-dessus.
-        unsafe { SetFocus(hwnd) };
+        // RichEdit s'inscrit comme cible de dépôt : un fichier lâché irait dans la note au lieu des pièces jointes
+        // SAFETY: fenêtre créée ci-dessus ; sans inscription, l'appel échoue sans effet.
+        unsafe { windows_sys::Win32::System::Ole::RevokeDragDrop(hwnd) };
         Some(e)
     }
 

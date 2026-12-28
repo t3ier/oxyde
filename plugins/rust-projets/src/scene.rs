@@ -17,6 +17,8 @@ pub enum Act {
     Finish,
     Reopen,
     AddLink,
+    ToggleTasks,
+    ToggleTask(u64),
     OpenLink(u64),
     OpenAll,
     ToggleCheck(u64),

@@ -100,6 +100,8 @@ pub struct Project {
 #[serde(default)]
 pub struct Data {
     pub next_id: u64,
+    /// La liste de tâches, hors de tout projet.
+    pub tasks: Vec<Check>,
     pub projects: Vec<Project>,
 }
 
@@ -113,7 +115,8 @@ impl Data {
                 .chain(p.notes.iter().map(|x| x.id))
                 .chain(p.reminders.iter().map(|x| x.id))
         });
-        self.next_id = self.next_id.max(max.max().unwrap_or(0)) + 1;
+        let tasks = self.tasks.iter().map(|t| t.id);
+        self.next_id = self.next_id.max(max.chain(tasks).max().unwrap_or(0)) + 1;
         self.next_id
     }
 
@@ -125,11 +128,16 @@ impl Data {
         self.projects.iter_mut().find(|p| p.id == id)
     }
 
-    /// Ajoute les projets importés dont l'identifiant n'existe pas encore : un import relancé ne double rien.
+    /// Ajoute les projets et les tâches importés dont l'identifiant n'existe pas encore : un import relancé ne double rien.
     pub fn merge(&mut self, other: Data) -> usize {
         let new: Vec<Project> = other.projects.into_iter().filter(|p| self.project(p.id).is_none()).collect();
         let n = new.len();
         self.projects.extend(new);
+        for t in other.tasks {
+            if !self.tasks.iter().any(|x| x.id == t.id) {
+                self.tasks.push(t);
+            }
+        }
         n
     }
 }

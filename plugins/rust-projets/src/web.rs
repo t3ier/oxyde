@@ -88,11 +88,12 @@ pub fn fetch(dir: &Path, url: &str) -> Option<PathBuf> {
 pub fn install_icon(tmp: &Path) {
     let target = tmp.with_extension("");
     let new = fs::read(tmp).unwrap_or_default();
+    // GDI+ garde le fichier ouvert tant que l'image est en cache
+    crate::canvas::forget_image(&target);
     if fs::read(&target).is_ok_and(|old| old == new) {
         let _ = fs::File::options().write(true).open(&target).and_then(|f| f.set_modified(std::time::SystemTime::now()));
         let _ = fs::remove_file(tmp);
     } else {
-        crate::canvas::forget_image(&target);
         let _ = fs::rename(tmp, &target);
     }
 }

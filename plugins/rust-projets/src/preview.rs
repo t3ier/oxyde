@@ -18,10 +18,11 @@ fn demo(today: Day) -> Data {
         let date = if state.date_label().is_some() { today.plus(12).iso() } else { String::new() };
         d.projects.push(Project { id, name: name.into(), state, date, ..Default::default() });
     }
+    d.tasks = vec![Check { id: 50, text: "Rappeler le plombier".into(), done: false }, Check { id: 51, text: "Acheter des ampoules".into(), done: true }];
     let link = |id, name: &str, url: &str| Link { id, name: name.into(), url: url.into(), ..Default::default() };
     let p = &mut d.projects[0];
     p.links = vec![link(10, "Plan des pièces", "https://example.org/plan"), link(11, "Devis du peintre", "https://example.com/devis")];
-    p.checks = vec![Check { id: 20, text: "Choisir la couleur".into(), done: true }, Check { id: 21, text: "Commander la peinture".into(), done: false }];
+    p.checks = vec![Check { id: 20, text: "Choisir la couleur".into(), done: true }, Check { id: 21, text: "Commander la peinture".into(), done: false }, Check { id: 22, text: "Prévenir les voisins des travaux et réserver une place pour la benne devant l'entrée".into(), done: false }];
     p.notes = vec![Note { id: 30, title: "Mesures".into(), text: "Mur nord : 4,20 m. Fenêtre : 1,40 m.".into(), rtf: r"{\rtf1\ansi Mur nord : 4,20 m.\par{\b Fen\'eatre} : 1,40 m.\par}".into() }];
     p.reminders = vec![Reminder { id: 40, text: "Appeler le peintre".into(), at: format!("{} 09:00", today.plus(2).iso()), notified: false }];
     d

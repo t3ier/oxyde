@@ -42,7 +42,7 @@ fn sample() -> Data {
         Reminder { id: 3, text: "futur".into(), at: "2030-06-15 18:00".into(), notified: false },
     ];
     p.notes = vec![Note { id: 4, title: "Contexte".into(), text: "Serveur à remplacer".into(), ..Default::default() }];
-    Data { next_id: 0, projects: vec![p] }
+    Data { projects: vec![p], ..Default::default() }
 }
 
 #[test]
@@ -71,9 +71,9 @@ fn ids_are_unique_and_an_import_can_run_twice() {
     let mut d = sample();
     assert_eq!(d.new_id(), 5);
     assert_eq!(d.new_id(), 6);
-    let other = Data { next_id: 0, projects: vec![Project { id: 90, ..Default::default() }] };
+    let other = Data { projects: vec![Project { id: 90, ..Default::default() }], tasks: vec![Check { id: 95, ..Default::default() }], ..Default::default() };
     assert_eq!(d.merge(other.clone()), 1);
     assert_eq!(d.merge(other), 0);
-    assert_eq!(d.new_id(), 91);
+    assert_eq!((d.tasks.len(), d.new_id()), (1, 96));
     assert_eq!(base64_decode("YWJjZA==").unwrap(), b"abcd");
 }

@@ -13,7 +13,7 @@ fn scratch(name: &str) -> PathBuf {
 fn data_round_trips_and_a_broken_file_is_set_aside() {
     let d = scratch("load");
     assert_eq!(load(&d).unwrap(), Data::default());
-    let data = Data { next_id: 1, projects: vec![Project { id: 1, name: "Été".into(), ..Default::default() }] };
+    let data = Data { next_id: 1, tasks: vec![], projects: vec![Project { id: 1, name: "Été".into(), ..Default::default() }] };
     save(&d, &data).unwrap();
     assert_eq!(load(&d).unwrap(), data);
     fs::write(d.join("projets.json"), "{cassé").unwrap();

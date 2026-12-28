@@ -43,6 +43,16 @@ fn perform(a: &mut App, act: Act) -> Option<String> {
             a.relayout();
         }
         Act::Open(id) => a.go(View::Project(id)),
+        Act::ToggleTasks => {
+            a.tasks_folded = !a.tasks_folded;
+            a.relayout();
+        }
+        Act::ToggleTask(id) => {
+            let t = a.data.tasks.iter_mut().find(|t| t.id == id)?;
+            t.done = !t.done;
+            a.save();
+            a.relayout();
+        }
         Act::Rename => a.open_form(Some(Form::Rename), Some("name")),
         Act::SetState(s) => set_state(a, project?, s),
         Act::Finish => set_state(a, project?, State::Termine),
@@ -169,6 +179,18 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
         }
         return None;
     }
+    if key == "task" {
+        let text = a.field_text("task").trim().to_string();
+        if !text.is_empty() {
+            let id = a.data.new_id();
+            a.data.tasks.push(model::Check { id, text, done: false });
+            a.save();
+            a.set_field("task", "");
+            a.want_focus = Some("task");
+            a.relayout();
+        }
+        return None;
+    }
     if key == "date" {
         let text = a.field_text("date");
         let day = Day::parse_fr(&text, a.today);
@@ -205,6 +227,14 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
             let text = a.field_text("check_edit").trim().to_string();
             if !text.is_empty() {
                 a.data.project_mut(project?)?.checks.iter_mut().find(|c| c.id == id)?.text = text;
+                a.save();
+            }
+            a.open_form(None, None);
+        }
+        Form::Task(id) => {
+            let text = a.field_text("task_edit").trim().to_string();
+            if !text.is_empty() {
+                a.data.tasks.iter_mut().find(|t| t.id == id)?.text = text;
                 a.save();
             }
             a.open_form(None, None);
@@ -263,7 +293,7 @@ pub fn context(act: Act) {
     let items = match act {
         Act::Open(_) | Act::OpenNote(_) => vec![open, delete],
         Act::OpenLink(_) => vec![open, edit, delete],
-        Act::ToggleCheck(_) | Act::EditReminder(_) => vec![edit, delete],
+        Act::ToggleCheck(_) | Act::ToggleTask(_) | Act::EditReminder(_) => vec![edit, delete],
         Act::OpenPiece(_) => vec![open, (FOLDER, "Afficher dans le dossier", ic::FOLDER_OPEN), delete],
         Act::Rename => vec![(EDIT, "Renommer", ic::RENAME), (DELETE, "Supprimer le projet", ic::DELETE)],
         _ => return,
@@ -274,6 +304,7 @@ pub fn context(act: Act) {
         EDIT => match act {
             Act::OpenLink(id) => _ = app::with(|a| a.open_form(Some(Form::Link(Some(id))), Some("link_name"))),
             Act::ToggleCheck(id) => _ = app::with(|a| a.open_form(Some(Form::Check(id)), Some("check_edit"))),
+            Act::ToggleTask(id) => _ = app::with(|a| a.open_form(Some(Form::Task(id)), Some("task_edit"))),
             _ => run(act),
         },
         FOLDER => {
@@ -302,6 +333,12 @@ fn delete_item(h: windows_sys::Win32::Foundation::HWND, act: Act) {
     app::with(|a| {
         if let Act::Open(id) = act {
             remove_project(a, id);
+            return;
+        }
+        if let Act::ToggleTask(id) = act {
+            a.data.tasks.retain(|t| t.id != id);
+            a.save();
+            a.open_form(None, None);
             return;
         }
         let Some(pid) = current(a) else { return };

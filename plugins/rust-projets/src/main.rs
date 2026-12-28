@@ -21,7 +21,7 @@ mod system;
 mod views;
 mod web;
 
-use app::{App, T_NOTE, T_TICK, View, WM_ICON, WM_PIECES};
+use app::{App, T_NOTE, T_TICK, View, WM_BACKUP, WM_BLUR, WM_ICON, WM_PIECES, WM_SAVE_FAILED};
 use oxyde_common::{contract, design, style, ui_post, wstr::wide};
 use std::{path::{Path, PathBuf}, ptr::{null, null_mut}};
 use windows_sys::Win32::{
@@ -76,21 +76,40 @@ fn show(search: bool) {
     });
 }
 
-/// Clic sur l'icône : ouvre, ramène devant, ou referme la fenêtre qu'on venait de regarder.
+/// Clic sur l'icône : ouvre la fenêtre, ou la referme.
 fn toggle() {
-    let was_front = app::with(|a| {
+    let open = app::with(|a| {
         // SAFETY: fenêtre du fil.
-        let visible = unsafe { IsWindowVisible(a.hwnd) != 0 };
-        // le clic sur l'icône a déjà désactivé la fenêtre
-        let front = visible && (a.settings.pinned || a.deactivated.elapsed().as_millis() < 600);
-        if front {
+        if unsafe { IsWindowVisible(a.hwnd) != 0 } {
             hide(a);
+            return false;
         }
-        front
+        // appuyer sur l'icône vient de la fermer (clic « ailleurs ») : elle reste fermée
+        a.blurred.take().is_none_or(|t| t.elapsed().as_millis() > 600)
     });
-    if was_front == Some(false) {
+    if open == Some(true) {
         show(false);
     }
+}
+
+/// La fenêtre n'est plus active : sans épingle, elle se ferme. Nos propres boîtes et menus ne comptent pas.
+fn blur(h: HWND) {
+    // SAFETY: simples lectures ; `pid` est rempli par l'appel.
+    let ours = unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &mut pid);
+        pid == std::process::id()
+    };
+    if ours {
+        return;
+    }
+    app::with(|a| {
+        // SAFETY: fenêtre du fil.
+        if !a.settings.pinned && !a.preview && unsafe { IsWindowVisible(h) != 0 } {
+            hide(a);
+            a.blurred = Some(std::time::Instant::now());
+        }
+    });
 }
 
 fn point(lp: LPARAM) -> (i32, i32) {
@@ -223,6 +242,29 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             p.ptMinTrackSize = POINT { x: design::gab::G380 * s / 96, y: design::gab::G420 * s / 96 };
             0
         }
+        WM_DPICHANGED => {
+            let r = *(lp as *const RECT);
+            SetWindowPos(h, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            app::with(App::rescale);
+            0
+        }
+        WM_SAVE_FAILED => {
+            // SAFETY: lparam vient de `post_lp::<String>`, reçu une seule fois
+            let e = unsafe { ui_post::take::<String>(lp as usize) };
+            actions::alert(&format!("Vos modifications ne sont pas enregistrées : {e}"));
+            0
+        }
+        WM_BACKUP => {
+            // SAFETY: lparam vient de `post_lp::<Option<String>>`, reçu une seule fois
+            let day = unsafe { ui_post::take::<Option<String>>(lp as usize) };
+            app::with(|a| {
+                a.backup_running = false;
+                if let Some(d) = day {
+                    a.backup_day = d;
+                }
+            });
+            0
+        }
         WM_EXITSIZEMOVE => {
             app::with(|a| {
                 let mut r: RECT = std::mem::zeroed();
@@ -234,9 +276,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             0
         }
         WM_ACTIVATE => {
+            // traité après coup : la nouvelle fenêtre active n'est pas encore connue, et l'état peut être emprunté
             if wp & 0xFFFF == 0 {
-                app::with(|a| a.deactivated = std::time::Instant::now());
+                PostMessageW(h, WM_BLUR, 0, 0);
             }
+            0
+        }
+        WM_BLUR => {
+            blur(h);
             0
         }
         WM_CLOSE => {
@@ -410,6 +457,7 @@ fn main() {
             query: String::new(),
             collapsed: [model::State::Termine].into(),
             scroll: 0,
+            tasks_folded: false,
             today,
             month: model::Day { d: 1, ..today },
             picked: None,
@@ -425,7 +473,9 @@ fn main() {
             notified: None,
             tried_icons: Default::default(),
             backup_day: String::new(),
-            deactivated: std::time::Instant::now(),
+            backup_running: false,
+            save_failed: false,
+            blurred: None,
         });
         design::theme_window(h);
         oxyde_common::frame::extend(h);

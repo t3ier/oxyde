@@ -9,6 +9,7 @@ use windows_sys::Win32::{
 pub const LEFT: u32 = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX;
 pub const CENTER: u32 = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX;
 pub const RIGHT: u32 = DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+pub const WRAP: u32 = DT_LEFT | DT_WORDBREAK | DT_EDITCONTROL | DT_NOPREFIX;
 
 thread_local! {
     static FONTS: RefCell<HashMap<(i32, i32, bool), usize>> = RefCell::new(HashMap::new());
@@ -24,6 +25,21 @@ pub fn font(px: i32, weight: i32, icon: bool) -> HFONT {
             unsafe { CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, face.as_ptr()) as usize }
         }) as HFONT
     })
+}
+
+/// Hauteur d'un texte à la ligne dans une largeur donnée (pixels réels).
+pub fn text_height(s: &str, t: Type, dpi: i32, width: i32) -> i32 {
+    let w: Vec<u16> = if s.is_empty() { vec![b' ' as u16] } else { s.encode_utf16().collect() };
+    let mut r = RECT { left: 0, top: 0, right: width, bottom: 0 };
+    // SAFETY: contexte de l'écran rendu aussitôt ; `w` vit pendant l'appel.
+    unsafe {
+        let dc = GetDC(null_mut());
+        let old = SelectObject(dc, font(t.px * dpi / 96, t.weight, false) as _);
+        DrawTextW(dc, w.as_ptr(), w.len() as i32, &mut r, WRAP | DT_CALCRECT);
+        SelectObject(dc, old);
+        ReleaseDC(null_mut(), dc);
+    }
+    r.bottom
 }
 
 pub struct Canvas {

@@ -1,5 +1,5 @@
 //! Mise en page des écrans : la liste des projets, la fiche d'un projet, l'en-tête d'une note.
-use crate::{app::{App, Form, View}, canvas::{CENTER, LEFT, RIGHT}, model::{self, Day, State}, scene::*, store, web};
+use crate::{app::{App, Form, View}, canvas::{self, CENTER, LEFT, RIGHT, WRAP}, model::{self, Day, State}, scene::*, store, web};
 use oxyde_common::design::{self, gab::*, icon as ic};
 use windows_sys::Win32::Foundation::RECT;
 
@@ -72,7 +72,7 @@ fn list(b: &mut Builder, app: &App) {
         b.field(b.x, b.w, "name", "Nom du projet, puis Entrée", "");
         b.y += b.sc(design::H_FIELD + G12);
     }
-    let mut shown = 0;
+    let mut shown = tasks(b, app);
     for state in State::LIST {
         let projects = model::group(&app.data, state, &app.query);
         if projects.is_empty() {
@@ -81,12 +81,7 @@ fn list(b: &mut Builder, app: &App) {
         shown += projects.len();
         // une recherche ouvre tous les groupes, archives comprises
         let open = !app.query.is_empty() || !app.collapsed.contains(&state);
-        let head = rect(b.x, b.y, b.w, b.sc(design::H_ROW_S));
-        b.hit(head, Act::Toggle(state), None, None, design::fond_3());
-        b.glyph(rect(b.x, b.y, b.sc(G24), head.bottom - head.top), if open { ic::CHEVRON_DOWN } else { ic::CHEVRON_RIGHT }, design::atone());
-        b.text(RECT { left: b.x + b.sc(G28), ..head }, format!("{}  ·  {}", state.group(), projects.len()), design::CAPTION_STRONG, design::atone(), LEFT);
-        b.y = head.bottom + b.sc(G4);
-        if !open {
+        if !fold_head(b, format!("{}  ·  {}", state.group(), projects.len()), open, Act::Toggle(state)) {
             b.y += b.sc(G4);
             continue;
         }
@@ -128,6 +123,46 @@ fn list(b: &mut Builder, app: &App) {
     }
 }
 
+/// Une rubrique repliable de la liste ; `true` si elle est ouverte.
+fn fold_head(b: &mut Builder, title: String, open: bool, act: Act) -> bool {
+    let head = rect(b.x, b.y, b.w, b.sc(design::H_ROW_S));
+    b.hit(head, act, None, None, design::fond_3());
+    b.glyph(rect(b.x, b.y, b.sc(G24), head.bottom - head.top), if open { ic::CHEVRON_DOWN } else { ic::CHEVRON_RIGHT }, design::atone());
+    b.text(RECT { left: b.x + b.sc(G28), ..head }, title, design::CAPTION_STRONG, design::atone(), LEFT);
+    b.y = head.bottom + b.sc(G4);
+    open
+}
+
+/// La liste de tâches, au-dessus des projets ; rend le nombre de tâches montrées (une recherche la filtre).
+fn tasks(b: &mut Builder, app: &App) -> usize {
+    let query = model::fold(&app.query);
+    let found: Vec<&model::Check> = app.data.tasks.iter().filter(|t| query.split_whitespace().all(|w| model::fold(&t.text).contains(w))).collect();
+    if !app.query.is_empty() && found.is_empty() {
+        return 0;
+    }
+    let left = app.data.tasks.iter().filter(|t| !t.done).count();
+    if !fold_head(b, format!("Tâches  ·  {left}"), !app.query.is_empty() || !app.tasks_folded, Act::ToggleTasks) {
+        b.y += b.sc(G8);
+        return found.len();
+    }
+    for t in &found {
+        if app.form == Some(Form::Task(t.id)) {
+            b.field(b.x, b.w, "task_edit", "Texte de la tâche, puis Entrée", &t.text);
+            b.y += b.sc(design::H_FIELD + G2);
+            continue;
+        }
+        let (g, color) = if t.done { (ic::CHECKBOX_DONE, design::texte()) } else { (ic::CHECKBOX, design::atone()) };
+        wrapped_row(b, Act::ToggleTask(t.id), (g, color), &t.text, if t.done { design::atone() } else { design::texte() }, 0);
+    }
+    if app.query.is_empty() {
+        b.y += b.sc(G4);
+        b.field(b.x, b.w, "task", "Ajouter une tâche, puis Entrée", "");
+        b.y += b.sc(design::H_FIELD);
+    }
+    b.y += b.sc(G12);
+    found.len()
+}
+
 /// Titre de section, avec son bouton « + » à droite.
 fn section(b: &mut Builder, title: &str, add: Option<Act>, extra: Option<(&str, Act)>) {
     b.y += b.sc(G12);
@@ -154,6 +189,22 @@ fn row(b: &mut Builder, act: Act, glyph: Option<(&'static str, u32)>, height: i3
     }
     b.y = r.bottom + b.sc(G2);
     RECT { left: r.left + b.sc(G36), right: r.right - b.sc(G8), ..r }
+}
+
+/// Une ligne dont le texte passe à la ligne ; `aside` est la place gardée à droite. Rend le rectangle de la première ligne.
+fn wrapped_row(b: &mut Builder, act: Act, glyph: (&'static str, u32), text: &str, color: u32, aside: i32) -> RECT {
+    let width = b.w - b.sc(G36) - b.sc(G8) - aside;
+    let th = canvas::text_height(text, design::BODY, b.dpi, width);
+    let h = (th + b.sc(G12)).max(b.sc(G32));
+    let r = rect(b.x, b.y, b.w, h);
+    b.hit(r, act, None, None, design::fond_3());
+    // l'icône et la colonne de droite restent en face de la première ligne
+    let line = canvas::text_height("", design::BODY, b.dpi, width);
+    let top = r.top + if th > line { b.sc(G6) } else { (h - th) / 2 };
+    b.glyph(rect(r.left + b.sc(G6), top, b.sc(G20), line), glyph.0, glyph.1);
+    b.text(rect(r.left + b.sc(G36), top, width, th), text, design::BODY, color, WRAP);
+    b.y = r.bottom + b.sc(G2);
+    rect(r.right - b.sc(G8) - aside, top, aside, line)
 }
 
 fn form_buttons(b: &mut Builder) {
@@ -240,8 +291,7 @@ fn checks(b: &mut Builder, app: &App, p: &model::Project) {
             continue;
         }
         let (g, color) = if c.done { (ic::CHECKBOX_DONE, design::texte()) } else { (ic::CHECKBOX, design::atone()) };
-        let t = row(b, Act::ToggleCheck(c.id), Some((g, color)), G32);
-        b.text(t, &c.text, design::BODY, if c.done { design::atone() } else { design::texte() }, LEFT);
+        wrapped_row(b, Act::ToggleCheck(c.id), (g, color), &c.text, if c.done { design::atone() } else { design::texte() }, 0);
     }
     b.y += b.sc(G4);
     b.field(b.x, b.w, "check", "Ajouter une case, puis Entrée", "");
@@ -268,10 +318,9 @@ fn reminders(b: &mut Builder, app: &App, p: &model::Project) {
     sorted.sort_by(|a, b| (a.notified, &a.at).cmp(&(b.notified, &b.at)));
     for r in &sorted {
         let (g, color) = if r.notified { (ic::CHECK, design::discret()) } else { (ic::BELL, design::texte()) };
-        let t = row(b, Act::EditReminder(r.id), Some((g, color)), G32);
         let when = b.sc(G140);
-        b.text(RECT { right: t.right - when, ..t }, &r.text, design::BODY, if r.notified { design::atone() } else { design::texte() }, LEFT);
-        b.text(RECT { left: t.right - when, ..t }, model::when_fr(&r.at), design::CAPTION, design::atone(), RIGHT);
+        let side = wrapped_row(b, Act::EditReminder(r.id), (g, color), &r.text, if r.notified { design::atone() } else { design::texte() }, when);
+        b.text(side, model::when_fr(&r.at), design::CAPTION, design::atone(), RIGHT);
     }
     if let Some(Form::Reminder(edit)) = app.form {
         let old = edit.and_then(|i| p.reminders.iter().find(|r| r.id == i));
