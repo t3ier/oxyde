@@ -279,6 +279,16 @@ fn capture_icon_is_its_own() {
     assert_eq!(capture, read("assets/brand/app-capture.ico"), "plugins/rust-capture/app.ico doit être assets/brand/app-capture.ico (python assets/brand/generer-ico-capture.py)");
 }
 
+/// L'icône de la gestion de projets est la sienne (assets/brand/generer-ico-projets.py).
+#[test]
+fn projects_icon_is_its_own() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |p: &str| fs::read(root.join(p)).unwrap_or_default();
+    let own = read("plugins/rust-projets/app.ico");
+    assert!(!own.is_empty() && own != read("assets/brand/app.ico"), "l'icône de la gestion de projets est la sienne");
+    assert_eq!(own, read("assets/brand/app-projets.ico"), "plugins/rust-projets/app.ico doit être assets/brand/app-projets.ico");
+}
+
 /// Maintenance : aucun fichier source du dépôt ne dépasse 800 lignes, sans exception (on découpe par responsabilité).
 #[test]
 fn no_source_file_is_longer_than_800_lines() {

@@ -107,6 +107,35 @@ pub(crate) fn cap_uninstall() -> Result<(), String> {
     Ok(())
 }
 
+// ---------- projets: the project folders, resident in the notification area; the user's data stays when it is removed ----------
+
+pub(crate) fn pj_dir() -> PathBuf {
+    program_files().join("projets")
+}
+
+pub(crate) fn pj_install() -> Result<(), String> {
+    progress::plan(&["Extraction des fichiers", "Copie de projets.exe et raccourci du menu Démarrer", "Démarrage avec Windows", "Démarrage en arrière-plan"]);
+    progress::step("Copie de projets.exe et raccourci du menu Démarrer");
+    tool_install(oxyde_common::contract::PROJECTS_EXE, &pj_dir(), Some("Gestion de projets"))?;
+    let dst = pj_dir().join(oxyde_common::contract::PROJECTS_EXE);
+    progress::step("Démarrage avec Windows");
+    if !logon_task_args("oxyde-projets", &dst, "--background") {
+        soft("démarrage automatique de la gestion de projets", run("reg", &["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "oxyde-projets", "/t", "REG_SZ", "/d", &format!("\"{}\" --background", dst.display()), "/f"]));
+    }
+    progress::step("Démarrage en arrière-plan");
+    let _ = oxyde_common::launch::command_line(&format!("\"{}\" --background", dst.display()));
+    Ok(())
+}
+
+pub(crate) fn pj_uninstall() -> Result<(), String> {
+    progress::plan(&["Arrêt et suppression des fichiers"]);
+    progress::step("Arrêt et suppression des fichiers");
+    let _ = run("schtasks", &["/delete", "/tn", "oxyde-projets", "/f"]);
+    let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "oxyde-projets", "/f"]);
+    tool_remove(oxyde_common::contract::PROJECTS_EXE, &pj_dir(), Some("Gestion de projets"));
+    Ok(())
+}
+
 // ---------- cleanup: a stand-alone tool, nothing is replaced and nothing runs in the background ----------
 
 pub(crate) fn cl_dir() -> PathBuf {

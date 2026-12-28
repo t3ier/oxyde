@@ -2,7 +2,7 @@
 
 **Oxyde reprend de Windows 11 la typographie et les métriques** (applications natives Win32, GDI / GDI+) ; codes de règles : PRI, COU, TYP, ESP, FOR, OMB, HAU, ANI, ICO, ETA, composants. Polices, tailles,
 graisses, hauteurs et rayons sont ceux des applications Windows natives (Segoe UI Variable, rampe typographique officielle).
-**Cette charte est la référence visuelle** : police, tailles, graisses, hauteurs de ligne et en-têtes de colonnes ont été validés ; tous les modules (gestionnaire des tâches, photos, capture), l'application Oxyde et l'installeur s'y alignent, et un écart se corrige dans le module, pas dans la charte. Ce document ne dit que ce qui est propre à Oxyde. L'écran est **majoritairement noir et blanc** : la couleur ne sert qu'à dire un état
+**Cette charte est la référence visuelle** : police, tailles, graisses, hauteurs de ligne et en-têtes de colonnes ont été validés ; tous les modules (gestionnaire des tâches, photos, capture, gestion de projets), l'application Oxyde et l'installeur s'y alignent, et un écart se corrige dans le module, pas dans la charte. Ce document ne dit que ce qui est propre à Oxyde. L'écran est **majoritairement noir et blanc** : la couleur ne sert qu'à dire un état
 (succès, alerte, erreur, information), à distinguer des séries dans un graphique, et à teinter légèrement les **icônes** et quelques autres
 éléments clés listés en COL-1 (les symboles du clic droit, par exemple). Cette liste est fermée : ce qui n'y figure pas reste noir, blanc ou gris.
 
@@ -198,7 +198,7 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 - **NAV-1** Le menu latéral de l'application Oxyde : **Accueil** (ou Modules), puis **un menu par module** : un lien par module, icône + nom, **ordre alphabétique**, pastille d'état « Activé » à droite ; **« Réglages »** épinglé en bas (thème, retour à Windows, suppression).
 - **NAV-2 Les réglages d'un module se trouvent dans la page de ce module.** Jamais une icône engrenage, jamais une fenêtre de réglages séparée : un module n'a pas de programme « paramètres » à part. Le thème est le seul réglage central (voir plus bas).
 - **NAV-3** Une page = un fil d'Ariane en pilule (« Accueil / Module »), ses cartes de réglages (`card()`, titre `SECTION`, lignes `H_ROW`), son action principale en bouton primaire.
-- **NAV-4** Un module avec sa propre fenêtre (gestionnaire des tâches, photos, capture) suit les mêmes jetons ; ses options vivent dans la page du module dans l'application Oxyde, ou dans un panneau de sa fenêtre s'il n'a pas de page.
+- **NAV-4** Un module avec sa propre fenêtre (gestionnaire des tâches, photos, capture, gestion de projets) suit les mêmes jetons ; ses options vivent dans la page du module dans l'application Oxyde, ou dans un panneau de sa fenêtre s'il n'a pas de page.
 
 ## 5. Nouveau module : liste de contrôle
 

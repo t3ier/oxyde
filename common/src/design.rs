@@ -585,6 +585,15 @@ pub mod icon {
     pub const FULLSCREEN: &str = "\u{E740}";
     pub const ZOOM_IN: &str = "\u{E8A3}";
     pub const ZOOM_OUT: &str = "\u{E71F}";
+    pub const BOLD: &str = "\u{E8DD}";
+    pub const ITALIC: &str = "\u{E8DB}";
+    pub const UNDERLINE: &str = "\u{E8DC}";
+    pub const STRIKETHROUGH: &str = "\u{EDE0}";
+    pub const BULLETS: &str = "\u{E8FD}";
+    pub const BELL: &str = "\u{EA8F}";
+    pub const ATTACH: &str = "\u{E723}";
+    pub const CHECKBOX: &str = "\u{E739}";
+    pub const CHECKBOX_DONE: &str = "\u{E73A}";
 }
 
 /// Mélange de deux couleurs (réexporté pour que les modules n'importent qu'un chemin).

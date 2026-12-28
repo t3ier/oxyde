@@ -5,3 +5,4 @@ debloat.exe = target/release/debloat.exe
 rust-photos.exe = target/release/rust-photos.exe
 cleanup.exe = target/release/cleanup.exe
 capture.exe = target/release/capture.exe
+projets.exe = target/release/projets.exe

@@ -9,6 +9,12 @@ pub const CAPTURE_EXE: &str = "capture.exe";
 pub const CAPTURE_HOST_CLASS: &str = "OxydeCaptureHost";
 pub const WM_CAPTURE_TRIGGER: u32 = 0x8000 + 2; // WM_APP + 2
 
+pub const PROJECTS_EXE: &str = "projets.exe";
+/// Fenêtre de « Gestion de projets » : l'application racine lui envoie ces messages (l'ouvrir, relire son raccourci clavier).
+pub const PROJECTS_HOST_CLASS: &str = "OxydeProjetsHost";
+pub const WM_PROJECTS_SHOW: u32 = 0x8000 + 2; // WM_APP + 2
+pub const WM_PROJECTS_SETTINGS: u32 = 0x8000 + 3; // WM_APP + 3
+
 /// Arguments de `debloat.exe`.
 pub const DEBLOAT_APPLY: &str = "--apply";
 pub const DEBLOAT_UNDO: &str = "--undo";
@@ -21,7 +27,7 @@ mod tests {
 
     #[test]
     fn executables_are_exe_files_and_the_trigger_is_in_the_app_range() {
-        for e in [TASKMGR_EXE, DEBLOAT_EXE, CAPTURE_EXE] {
+        for e in [TASKMGR_EXE, DEBLOAT_EXE, CAPTURE_EXE, PROJECTS_EXE] {
             assert!(e.ends_with(".exe"), "{e}");
         }
         assert!(WM_CAPTURE_TRIGGER >= 0x8000, "WM_APP + n");

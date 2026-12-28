@@ -1,0 +1,396 @@
+//! L'état du programme et la fenêtre : mise en page, champs de saisie, dessin.
+use crate::{canvas::{self, Canvas}, model::{Data, Day, State}, note::Editor, scene::*, store::{self, Settings}, system, views, web};
+use oxyde_common::{design::{self, gab::*}, guard::ResultExt, style, ui_post, wstr::wide};
+use std::{cell::RefCell, collections::{HashMap, HashSet}, path::PathBuf, ptr::{null, null_mut}};
+use windows_sys::Win32::{
+    Foundation::*,
+    Graphics::Gdi::*,
+    System::LibraryLoader::GetModuleHandleW,
+    UI::{Controls::EM_SETCUEBANNER, HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::SetFocus, WindowsAndMessaging::*},
+};
+
+pub const WM_PIECES: u32 = WM_APP + 4;
+pub const WM_ICON: u32 = WM_APP + 5;
+pub const T_TICK: usize = 1;
+pub const T_NOTE: usize = 2;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum View {
+    List,
+    Project(u64),
+    Note(u64, u64),
+}
+
+/// La saisie ouverte dans l'écran (une seule à la fois).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Form {
+    NewProject,
+    Rename,
+    Link(Option<u64>),
+    Check(u64),
+    Reminder(Option<u64>),
+}
+
+pub struct App {
+    pub hwnd: HWND,
+    pub dir: PathBuf,
+    /// Aperçu pour les captures : données inventées, ni icône, ni notification, ni réseau.
+    pub preview: bool,
+    pub data: Data,
+    pub settings: Settings,
+    pub view: View,
+    pub form: Option<Form>,
+    pub query: String,
+    pub collapsed: HashSet<State>,
+    pub scroll: i32,
+    pub today: Day,
+    pub month: Day,
+    pub picked: Option<Day>,
+    pub scene: Scene,
+    pub fields: HashMap<&'static str, HWND>,
+    /// Le champ à prendre le clavier après la prochaine mise en page.
+    pub want_focus: Option<&'static str>,
+    pub editor: Option<Editor>,
+    pub note_dirty: bool,
+    pub hover: Option<usize>,
+    pub focus: Option<usize>,
+    /// Bouton enfoncé : élément et point de départ.
+    pub press: Option<(usize, i32, i32)>,
+    pub dragging: bool,
+    /// Projet à ouvrir au clic sur la dernière notification.
+    pub notified: Option<u64>,
+    pub tried_icons: HashSet<PathBuf>,
+    pub backup_day: String,
+    pub deactivated: std::time::Instant,
+}
+
+thread_local! {
+    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+}
+
+pub fn install(app: App) {
+    APP.set(Some(app));
+}
+
+/// Accès à l'état ; `None` pendant qu'il est déjà emprunté (message reçu au milieu d'un autre traitement). Jamais de menu ni de
+/// boîte de dialogue à l'intérieur : leur boucle de messages a besoin de l'état.
+pub fn with<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
+    APP.with(|a| a.try_borrow_mut().ok().and_then(|mut a| a.as_mut().map(f)))
+}
+
+pub fn window_text(h: HWND) -> String {
+    // SAFETY: le tampon a la longueur annoncée plus le zéro final.
+    unsafe {
+        let n = GetWindowTextLengthW(h);
+        let mut b = vec![0u16; n as usize + 1];
+        let got = GetWindowTextW(h, b.as_mut_ptr(), b.len() as i32);
+        String::from_utf16_lossy(&b[..got as usize])
+    }
+}
+
+impl App {
+    pub fn dpi(&self) -> i32 {
+        // SAFETY: fenêtre du fil.
+        match unsafe { GetDpiForWindow(self.hwnd) } {
+            0 => 96,
+            d => d as i32,
+        }
+    }
+
+    pub fn sc(&self, v: i32) -> i32 {
+        v * self.dpi() / 96
+    }
+
+    pub fn client(&self) -> RECT {
+        // SAFETY: `r` est rempli par l'appel.
+        unsafe {
+            let mut r = std::mem::zeroed();
+            GetClientRect(self.hwnd, &mut r);
+            r
+        }
+    }
+
+    pub fn header(&self) -> i32 {
+        self.sc(views::header_height(&self.view))
+    }
+
+    pub fn save(&mut self) {
+        if !self.preview {
+            store::save(&self.dir, &self.data).log_err("projets", "enregistrement des projets");
+        }
+    }
+
+    pub fn field_text(&self, key: &str) -> String {
+        self.fields.get(key).map_or_else(String::new, |h| window_text(*h))
+    }
+
+    pub fn set_field(&self, key: &str, text: &str) {
+        if let Some(h) = self.fields.get(key) {
+            // SAFETY: champ enfant vivant.
+            unsafe { SetWindowTextW(*h, wide(text).as_ptr()) };
+        }
+    }
+
+    pub fn close_fields(&mut self) {
+        for (_, h) in self.fields.drain() {
+            // SAFETY: champ enfant créé par `sync`.
+            unsafe { DestroyWindow(h) };
+        }
+    }
+
+    /// Change d'écran : la note en cours est enregistrée, les champs et la saisie disparaissent.
+    pub fn go(&mut self, view: View) {
+        self.flush_note();
+        self.close_fields();
+        self.editor = None;
+        self.view = view;
+        self.form = None;
+        self.scroll = 0;
+        self.focus = None;
+        self.hover = None;
+        if view == View::List {
+            self.want_focus = Some("search");
+        }
+        self.relayout();
+        if let View::Note(p, n) = view {
+            let rtf = self.data.project(p).and_then(|p| p.notes.iter().find(|x| x.id == n)).map_or(String::new(), |n| n.rtf.clone());
+            self.editor = Editor::new(self.hwnd, &rtf);
+            self.place_editor();
+        }
+        if let View::Project(p) = view {
+            self.refresh_icons(p);
+        }
+    }
+
+    pub fn open_form(&mut self, form: Option<Form>, focus: Option<&'static str>) {
+        self.close_fields();
+        self.form = form;
+        self.want_focus = focus;
+        self.relayout();
+    }
+
+    pub fn relayout(&mut self) {
+        let width = self.client().right;
+        self.scene = views::build(self, self.dpi(), width);
+        let max = (self.scene.height - self.client().bottom).max(0);
+        self.scroll = self.scroll.clamp(0, max);
+        self.sync_fields();
+        if let Some(key) = self.want_focus.take()
+            && let Some(h) = self.fields.get(key).copied()
+        {
+            self.reveal_field(key);
+            // SAFETY: champ enfant vivant.
+            unsafe { SetFocus(h) };
+        }
+        self.repaint();
+    }
+
+    pub fn repaint(&self) {
+        // SAFETY: fenêtre du fil.
+        unsafe { InvalidateRect(self.hwnd, null(), 0) };
+    }
+
+    fn reveal_field(&mut self, key: &str) {
+        let Some(f) = self.scene.fields.iter().find(|f| f.key == key && f.scroll) else { return };
+        let below = f.r.bottom + self.sc(G60) - self.client().bottom;
+        if below > self.scroll {
+            self.scroll = below.min((self.scene.height - self.client().bottom).max(0));
+            self.sync_fields();
+        }
+    }
+
+    fn sync_fields(&mut self) {
+        let wanted: HashSet<&str> = self.scene.fields.iter().map(|f| f.key).collect();
+        self.fields.retain(|k, h| {
+            let keep = wanted.contains(k);
+            if !keep {
+                // SAFETY: champ enfant créé ici.
+                unsafe { DestroyWindow(*h) };
+            }
+            keep
+        });
+        let font = canvas::font(self.sc(design::BODY.px), design::BODY.weight, false);
+        let header = self.header();
+        for f in &self.scene.fields {
+            let h = *self.fields.entry(f.key).or_insert_with(|| {
+                // SAFETY: les chaînes vivent pendant les appels ; le champ appartient à la fenêtre.
+                unsafe {
+                    let h = CreateWindowExW(0, wide("EDIT").as_ptr(), wide(&f.initial).as_ptr(), WS_CHILD | ES_AUTOHSCROLL as u32, 0, 0, 0, 0, self.hwnd, null_mut(), GetModuleHandleW(null()), null());
+                    SendMessageW(h, WM_SETFONT, font as usize, 0);
+                    SendMessageW(h, EM_SETCUEBANNER, 1, wide(f.hint).as_ptr() as isize);
+                    h
+                }
+            });
+            let y = f.r.top - if f.scroll { self.scroll } else { 0 };
+            let show = !f.scroll || y >= header;
+            // SAFETY: champ enfant vivant.
+            unsafe {
+                SetWindowPos(h, null_mut(), f.r.left, y, f.r.right - f.r.left, f.r.bottom - f.r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+                ShowWindow(h, if show { SW_SHOWNA } else { SW_HIDE });
+            }
+        }
+    }
+
+    pub fn place_editor(&self) {
+        if let Some(e) = &self.editor {
+            let c = self.client();
+            let m = self.sc(G16);
+            e.place(RECT { left: m, top: self.header() + self.sc(G8), right: c.right - m, bottom: c.bottom - m });
+        }
+    }
+
+    pub fn note_changed(&mut self) {
+        self.note_dirty = true;
+        // SAFETY: minuterie de la fenêtre.
+        unsafe { SetTimer(self.hwnd, T_NOTE, 400, None) };
+    }
+
+    pub fn flush_note(&mut self) {
+        if !std::mem::take(&mut self.note_dirty) {
+            return;
+        }
+        let View::Note(p, n) = self.view else { return };
+        let title = self.fields.contains_key("note_title").then(|| self.field_text("note_title"));
+        let content = self.editor.as_ref().map(|e| (e.rtf(), e.text()));
+        if let Some(note) = self.data.project_mut(p).and_then(|p| p.notes.iter_mut().find(|x| x.id == n)) {
+            if let Some(t) = title {
+                note.title = t;
+            }
+            if let Some((rtf, text)) = content {
+                note.rtf = rtf;
+                note.text = text;
+            }
+            self.save();
+        }
+    }
+
+    pub fn refresh_icons(&mut self, project: u64) {
+        if self.preview {
+            return;
+        }
+        let urls: Vec<String> = self.data.project(project).map_or(vec![], |p| p.links.iter().map(|l| l.url.clone()).collect());
+        for url in urls {
+            let path = web::icon_path(&self.dir, &url);
+            if !web::is_stale(&path) || !self.tried_icons.insert(path) {
+                continue;
+            }
+            let (dir, hwnd) = (self.dir.clone(), self.hwnd as isize);
+            oxyde_common::guard::spawn("projets", "icone", move || {
+                if let Some(tmp) = web::fetch(&dir, &url) {
+                    ui_post::post_lp(hwnd as HWND, WM_ICON, tmp);
+                }
+            })
+            .log_err("projets", "fil d'icône");
+        }
+    }
+
+    pub fn attach(&mut self, project: u64, files: Vec<PathBuf>, remove_after: bool) {
+        let (dir, hwnd) = (self.dir.clone(), self.hwnd as isize);
+        oxyde_common::guard::spawn("projets", "pieces", move || {
+            let errors: Vec<String> = files.iter().filter_map(|f| store::add_piece(&dir, project, f).err()).collect();
+            if remove_after {
+                for f in &files {
+                    let _ = std::fs::remove_file(f);
+                }
+            }
+            ui_post::post_lp(hwnd as HWND, WM_PIECES, errors);
+        })
+        .log_err("projets", "fil des pièces jointes");
+    }
+
+    /// Notifie les rappels arrivés et fait la sauvegarde du jour.
+    pub fn tick(&mut self) {
+        let (today, time) = system::now();
+        self.today = today;
+        if self.preview {
+            return;
+        }
+        let due = crate::model::take_due(&mut self.data, &format!("{} {time}", today.iso()));
+        if !due.is_empty() {
+            let same = due.iter().all(|d| d.project == due[0].project);
+            let (title, text) = if due.len() == 1 {
+                (due[0].name.clone(), due[0].text.clone())
+            } else {
+                (format!("{} rappels", due.len()), due.iter().map(|d| format!("{} : {}", d.name, d.text)).collect::<Vec<_>>().join("\n"))
+            };
+            if system::notify(self.hwnd, &title, &text) {
+                self.notified = same.then(|| due[0].project);
+                self.save();
+            } else {
+                // la notification n'est pas partie : elle sera retentée
+                if let Ok(data) = store::load(&self.dir) {
+                    self.data = data;
+                }
+            }
+            self.relayout();
+        }
+        if self.backup_day != today.iso() {
+            self.backup_day = today.iso();
+            let (dir, day) = (self.dir.clone(), self.backup_day.clone());
+            oxyde_common::guard::spawn("projets", "sauvegarde", move || {
+                store::backup(&dir, &day).log_err("projets", "sauvegarde quotidienne");
+            })
+            .log_err("projets", "fil de sauvegarde");
+        }
+    }
+
+    pub fn paint(&self) {
+        // SAFETY: paire BeginPaint / EndPaint ; le tampon et son bitmap sont libérés.
+        unsafe {
+            let mut ps: PAINTSTRUCT = std::mem::zeroed();
+            let dc = BeginPaint(self.hwnd, &mut ps);
+            let c = self.client();
+            let mem = CreateCompatibleDC(dc);
+            let bmp = CreateCompatibleBitmap(dc, c.right, c.bottom);
+            let old = SelectObject(mem, bmp as _);
+            self.draw(&Canvas { dc: mem, dpi: self.dpi() }, c);
+            oxyde_common::frame::paint_buttons(self.hwnd, mem);
+            BitBlt(dc, 0, 0, c.right, c.bottom, mem, 0, 0, SRCCOPY);
+            SelectObject(mem, old);
+            DeleteObject(bmp as _);
+            DeleteDC(mem);
+            EndPaint(self.hwnd, &ps);
+        }
+    }
+
+    /// Le rectangle à l'écran d'un élément, défilement compris.
+    pub fn on_screen(&self, i: &Item) -> RECT {
+        let dy = if i.scroll { self.scroll } else { 0 };
+        RECT { top: i.r.top - dy, bottom: i.r.bottom - dy, ..i.r }
+    }
+
+    fn draw(&self, g: &Canvas, c: RECT) {
+        g.fill(RECT { left: -G4, top: -G4, right: c.right + G4, bottom: c.bottom + G4 }, style::pal().bg, 0, None);
+        let header = self.header();
+        // deux passes : le corps (rogné sous l'en-tête), puis l'en-tête
+        for scroll in [true, false] {
+            // SAFETY: rognage du tampon courant.
+            unsafe {
+                SelectClipRgn(g.dc, null_mut());
+                if scroll {
+                    IntersectClipRect(g.dc, 0, header, c.right, c.bottom);
+                }
+            }
+            // le fond au survol couvre le fond de l'élément, pas le texte posé dessus
+            for (n, i) in self.scene.items.iter().enumerate().filter(|(_, i)| i.scroll == scroll) {
+                let r = self.on_screen(i);
+                let hovered = self.hover == Some(n);
+                match &i.draw {
+                    Draw::Fill { color, radius, border } => g.fill(r, if hovered { i.hover.unwrap_or(*color) } else { *color }, *radius, border.map(|b| (b, 1))),
+                    Draw::Nothing if hovered => g.fill(r, i.hover.unwrap_or_else(design::fond_3), design::R_CONTROL, None),
+                    Draw::Nothing => {}
+                    Draw::Text { s, t, color, flags } => g.text(s, r, *t, *color, *flags),
+                    Draw::Glyph { g: glyph, px, color } => g.glyph(glyph, r, *px, *color),
+                    Draw::SiteIcon(path) => {
+                        if !g.image(path, r) {
+                            g.glyph(design::icon::LINK, r, design::ICON_S, design::atone());
+                        }
+                    }
+                }
+                if self.focus == Some(n) {
+                    g.outline(r, design::orange(), design::R_CONTROL);
+                }
+            }
+        }
+    }
+}

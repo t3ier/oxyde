@@ -140,6 +140,23 @@ const PLUGINS: &[Plugin] = &[
         glyph: icon::CAMERA,
     },
     Plugin {
+        name: "rust-projets",
+        label: "Gestion de projets",
+        slug: "projets",
+        desc: "Projets avec liens, notes, rappels et pièces jointes, à côté de l'horloge.",
+        info: Info {
+            brings: &["Des projets avec leurs liens, cases à cocher, notes, rappels et pièces jointes", "Tous les sites d'un projet ouverts d'un coup en onglets dans Edge", "Les données restent sur le PC, sauvegardées chaque jour (7 conservées)"],
+            enables: &["Une icône dans la zone de notification : un clic ouvre la fenêtre en bas à droite", "Ctrl+H, depuis n'importe quel programme, pour chercher un projet", "Démarrage avec Windows, en arrière-plan"],
+            replaces: &["Rien : aucune application de Windows n'est remplacée"],
+            cautions: &["Ctrl+H ne sert plus à l'Historique ni à Remplacer ailleurs (désactivable)", "Le programme contacte les sites de vos liens pour afficher leur icône", "Après « Quitter », aucun rappel jusqu'à la prochaine ouverture de session"],
+            undo: &["Désactiver le module retire le programme et le raccourci", "Vos projets et leurs sauvegardes sont conservés"],
+        },
+        installed: || pj_dir().join(oxyde_common::contract::PROJECTS_EXE).is_file(),
+        actions: Some((pj_install, pj_uninstall)),
+        bulk: false, // an extra: never part of "Tout activer"
+        glyph: icon::FOLDER,
+    },
+    Plugin {
         name: "rust-photos",
         label: "Photos",
         slug: "photos",

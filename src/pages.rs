@@ -36,6 +36,7 @@ pub(crate) fn module_cards(s: &Snap, name: &str) -> Cards {
         "debloat" => debloat(),
         "rust-photos" => photos(),
         "rust-capture" => capture(),
+        "rust-projets" => projects(),
         _ => vec![],
     }
 }
@@ -245,3 +246,56 @@ fn debloat() -> Cards {
     vec![("Annuler ce qui a été appliqué".into(), rows)]
 }
 
+/// Le dossier des données de la gestion de projets (le même que celui du programme).
+fn projects_dir() -> std::path::PathBuf {
+    oxyde_common::paths::local_appdata("rust-projets").unwrap_or_default()
+}
+
+/// Envoie un message à la gestion de projets si elle tourne.
+fn projects_post(msg: u32) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW};
+    let class = oxyde_common::wstr::wide(oxyde_common::contract::PROJECTS_HOST_CLASS);
+    // SAFETY: `class` vit pendant l'appel ; le message ne porte aucune donnée.
+    unsafe {
+        let h = FindWindowW(class.as_ptr(), std::ptr::null());
+        !h.is_null() && PostMessageW(h, msg, 0, 0) != 0
+    }
+}
+
+fn projects() -> Cards {
+    let exe = crate::install::pj_dir().join(oxyde_common::contract::PROJECTS_EXE);
+    let on = exe.is_file() || PREVIEW.load(Relaxed);
+    let flag = projects_dir().join("raccourci.txt");
+    let hotkey = std::fs::read_to_string(&flag).map_or(true, |t| t.trim() != "0");
+    let open_folder = |d: std::path::PathBuf| move || {
+        std::fs::create_dir_all(&d).log_err("oxyde", "dossier de la gestion de projets");
+        let _ = oxyde_common::launch::program(&d.to_string_lossy());
+    };
+    let backups = projects_dir().with_file_name("rust-projets-sauvegardes");
+    vec![
+        (
+            "Fenêtre".into(),
+            vec![
+                Row::button("Mes projets", "Ouvrir", Btn::Primary, move || {
+                    if !projects_post(oxyde_common::contract::WM_PROJECTS_SHOW) {
+                        let _ = oxyde_common::launch::program(&exe.to_string_lossy());
+                    }
+                })
+                .enabled(on),
+                Row::new("Raccourci Ctrl+H", Ctl::Switch(hotkey), move |_| {
+                    oxyde_common::atomic::save(&flag, if hotkey { "0" } else { "1" }).log_err("oxyde", "raccourci de la gestion de projets");
+                    projects_post(oxyde_common::contract::WM_PROJECTS_SETTINGS);
+                    changed();
+                })
+                .hint("Ouvre la recherche depuis n'importe quel programme."),
+            ],
+        ),
+        (
+            "Données".into(),
+            vec![
+                Row::button("Projets et pièces jointes", "Ouvrir le dossier", Btn::Secondary, open_folder(projects_dir())),
+                Row::button("Sauvegardes quotidiennes", "Ouvrir le dossier", Btn::Secondary, open_folder(backups)).hint("7 conservées. Pour restaurer : quitter le programme, puis recopier une sauvegarde dans le dossier des projets."),
+            ],
+        ),
+    ]
+}
