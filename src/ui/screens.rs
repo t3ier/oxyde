@@ -5,29 +5,17 @@ pub(super) unsafe fn page_home(f: &mut Frame, x0: f32, x1: f32, mut y: f32) -> f
     let ui = f.ui;
     y = msg_banner(f, x0, x1, y);
     title_row(f, x0, x1 - 340.0, y, "Accueil");
-    let can_on = ready().any(|i| !INSTALLED[i].load(Relaxed));
     let can_off = rows().any(|i| INSTALLED[i].load(Relaxed));
-    let (wo, wf) = (f.btn_w("Tout activer", false), f.btn_w("Tout désactiver", false));
+    let wf = f.btn_w("Tout désactiver", false);
     let by = y - 3.0;
-    f.button([x1 - wo, by, x1, by + BTN_H], "Tout activer", Btn::Primary, false, can_on, Rc::new(|_| all_on()));
-    f.button([x1 - wo - 8.0 - wf, by, x1 - wo - 8.0, by + BTN_H], "Tout désactiver", Btn::Secondary, false, can_off, Rc::new(|_| all_off()));
+    f.button([x1 - wf, by, x1, by + BTN_H], "Tout désactiver", Btn::Secondary, false, can_off, Rc::new(|_| all_off()));
     y += 34.0;
     let (n_on, n_all) = (rows().filter(|&i| INSTALLED[i].load(Relaxed)).count(), rows().count());
     ui.text(&format!("{n_on} module{} activé{} sur {n_all}.", if n_on > 1 { "s" } else { "" }, if n_on > 1 { "s" } else { "" }), [x0, y, x1, y + 20.0], BODY, design::texte_2(), T_L);
     y += 20.0 + 20.0;
-    let cols = menu();
-    let (bulk, extra): (Vec<usize>, Vec<usize>) = cols.into_iter().partition(|&i| PLUGINS[i].bulk);
     ui.text("Modules", [x0, y, x1, y + 20.0], BODY_LARGE, design::texte(), T_L);
     y += 28.0;
-    y = module_grid(f, x0, x1, y, &bulk);
-    if !extra.is_empty() {
-        y += 12.0;
-        ui.text("Sur demande", [x0, y, x1, y + 20.0], BODY_LARGE, design::texte(), T_L);
-        ui.text("Jamais inclus dans « Tout activer »", [x0, y, x1, y + 20.0], CAPTION, design::atone(), T_R);
-        y += 28.0;
-        y = module_grid(f, x0, x1, y, &extra);
-    }
-    y
+    module_grid(f, x0, x1, y, &menu())
 }
 
 pub(super) const ROW_H: f32 = 68.0; // un module par ligne : pastille d'icône, nom, description sur une ligne, état, interrupteur
@@ -200,11 +188,6 @@ pub(super) fn set_theme(k: usize) {
     invalidate();
 }
 
-pub(super) fn all_on() {
-    sync_selection();
-    ready().for_each(|i| SELECTED[i].store(true, Relaxed));
-    unsafe { ask_plan(main_hwnd()) };
-}
 pub(super) fn all_off() {
     sync_selection();
     rows().for_each(|i| SELECTED[i].store(false, Relaxed));

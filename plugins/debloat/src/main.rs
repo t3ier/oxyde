@@ -1,7 +1,7 @@
 // debloat                      show what would change (nothing is modified)
 // debloat --apply              apply (admin); the old state of every change is written to the journal BEFORE the change
 // debloat --undo               put every value, service and task back exactly as it was
-// debloat <cmd> <group>        the same for one optional group, each with its own journal (rtaskmgr's Speed page uses them):
+// debloat <cmd> <group>        the same for one optional group, each with its own journal (the Accélération Windows page uses them):
 //   updaters   third-party updater services and tasks off (browsers keep theirs). `--with-winget` (opt-in, off by default)
 //              also creates one weekly `winget upgrade --all` task (Highest): without it nothing updates those apps by itself
 //   background Store apps kept out of the background, no peer-to-peer update sharing

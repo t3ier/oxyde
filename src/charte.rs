@@ -233,7 +233,7 @@ fn icons_keep_their_tint() {
         assert!(glyphe_teinte(g).is_some(), "icon::{name} n'a plus de teinte (COL-2)");
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for f in ["common/src/cmenu.rs", "plugins/rtaskmgr-win32/src/draw/paint.rs"] {
+    for f in ["common/src/cmenu.rs"] {
         let s = fs::read_to_string(root.join(f)).unwrap_or_default();
         assert!(s.contains("glyphe_teinte"), "{f} ne teinte plus ses icônes (COL-1 : éléments clés colorés)");
     }

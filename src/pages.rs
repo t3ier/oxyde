@@ -5,7 +5,7 @@ use oxyde_common::guard::{LockExt, ResultExt};
 use crate::ui::{changed, open_debloat_group};
 use crate::widgets::*;
 use crate::*;
-use oxyde_common::modcfg::{self, Alert, Paths};
+use oxyde_common::modcfg::Paths;
 
 pub(crate) fn paths() -> Paths {
     Paths::system()
@@ -13,17 +13,14 @@ pub(crate) fn paths() -> Paths {
 
 /// Ce que les pages lisent sur le disque, une fois par changement (jamais à chaque dessin).
 pub(crate) struct Snap {
-    pub tm: modcfg::TaskMgr,
-    pub autostart: bool,
+    /// Les réglages d'accélération appliqués, dans l'ordre de `boost::ALL`.
+    pub boost: [bool; 6],
 }
 
 impl Snap {
     pub(crate) fn load() -> Snap {
-        let p = paths();
-        Snap {
-            tm: modcfg::taskmgr(&p),
-            autostart: modcfg::taskmgr_autostart(),
-        }
+        let preview = PREVIEW.load(Relaxed);
+        Snap { boost: boost::ALL.map(|id| if preview { id == boost::Id::Game } else { boost::applied(id) }) }
     }
 }
 
@@ -32,7 +29,7 @@ type Cards = Vec<(String, Vec<Row>)>;
 /// Les cartes de réglages d'un module (hors carte « État »), dans l'ordre de la page.
 pub(crate) fn module_cards(s: &Snap, name: &str) -> Cards {
     match name {
-        "rtaskmgr-win32" => taskmgr(s),
+        "acceleration" => acceleration(s),
         "debloat" => debloat(),
         "rust-photos" => photos(),
         "rust-capture" => capture(),
@@ -41,61 +38,45 @@ pub(crate) fn module_cards(s: &Snap, name: &str) -> Cards {
     }
 }
 
-/// Écrit les réglages du gestionnaire des tâches (les autres lignes du fichier restent intactes).
-fn tm_set(f: impl Fn(&mut modcfg::TaskMgr) + 'static) -> impl Fn(f32) + 'static {
-    move |v| {
-        let p = paths();
-        let mut t = modcfg::taskmgr(&p);
-        f(&mut t);
-        let _ = v;
-        modcfg::set_taskmgr(&p, &t).log_err("oxyde", "écriture des réglages du gestionnaire des tâches");
-        changed();
+/// Lance un réglage d'accélération hors de la fenêtre, qui se redessine à la fin.
+fn boost_job(title: &'static str, job: impl FnOnce() -> Result<String, String> + Send + 'static) {
+    if PREVIEW.load(Relaxed) || BUSY.swap(true, Relaxed) {
+        return;
     }
+    let hwnd = crate::ui::main_hwnd() as usize;
+    *MSG.lock_safe() = (format!("{title} : en cours…"), true);
+    changed();
+    let _ = oxyde_common::guard::spawn("oxyde", "pages#boost", move || {
+        *MSG.lock_safe() = match job() {
+            Ok(m) => (format!("{title} : {m}."), true),
+            Err(e) => (format!("{title} : {e}"), false),
+        };
+        BUSY.store(false, Relaxed);
+        // SAFETY: simple message à la fenêtre principale, sans donnée.
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(hwnd as HWND, crate::ui::WM_DB, 0, 0) };
+    });
 }
 
-fn taskmgr(s: &Snap) -> Cards {
-    let t = &s.tm;
-    let exe = tm_dir().join(oxyde_common::contract::TASKMGR_EXE);
-    let present = exe.is_file() || PREVIEW.load(Relaxed);
-    let mut window = vec![
-        Row::new("Quitter à la fermeture", Ctl::Switch(t.quit_on_close), tm_set(move |t| t.quit_on_close = !t.quit_on_close)).hint("Désactivé : la croix réduit le gestionnaire dans la zone de notification."),
-        {
-            let exe = exe.clone();
-            let on = s.autostart;
-            Row::switch("Lancer au démarrage de Windows", on, move |v| {
-                if !modcfg::set_taskmgr_autostart(v, &exe) {
-                    *MSG.lock_safe() = ("Le lancement au démarrage n'a pas pu être modifié.".to_string(), false);
-                }
-                changed();
-            })
-            .enabled(present)
-            .hint(if present { "Le gestionnaire démarre dans la zone de notification." } else { "Activez d'abord le module." })
-        },
-        Row::new("Afficher tous les cœurs logiques", Ctl::Switch(t.cores), tm_set(move |t| t.cores = !t.cores)).hint("Page « Performances » : une grille par cœur du processeur."),
-    ];
-    let _ = &mut window;
-    let names = [("processeur", "Processeur"), ("processeur graphique", "Processeur graphique"), ("mémoire", "Mémoire")];
-    let mut alerts = Vec::new();
-    for (k, (what, title)) in names.into_iter().enumerate() {
-        let a: Alert = t.alerts[k];
-        alerts.push(
-            Row::new(format!("Alerter si le {what} est saturé").replace("le mémoire", "la mémoire"), Ctl::Switch(a.on), tm_set(move |t| t.alerts[k].on = !t.alerts[k].on))
-                .hint(if k == 0 { "Au-dessus du seuil pendant 10 secondes, puis une alerte toutes les 5 minutes au plus." } else { "" }),
-        );
-        alerts.push(
-            Row::new(format!("Seuil : {}", title.to_lowercase()), Ctl::Slider((modcfg::ALERT_MIN as f32, modcfg::ALERT_MAX as f32, 5.0), a.pct as f32, " %"), move |v| {
-                let p = paths();
-                let mut t = modcfg::taskmgr(&p);
-                t.alerts[k].pct = (v as u8).clamp(modcfg::ALERT_MIN, modcfg::ALERT_MAX);
-                modcfg::set_taskmgr(&p, &t).log_err("oxyde", "écriture des réglages du gestionnaire des tâches");
-                changed();
-            })
-            .enabled(a.on),
-        );
-    }
-    let sensors = vec![Row::new("Lire la température du processeur graphique en permanence", Ctl::Switch(t.gpu_temp_always), tm_set(move |t| t.gpu_temp_always = !t.gpu_temp_always)).hint("Peut réveiller la carte graphique d'un portable.")];
-    let out: Cards = vec![("Fenêtre".into(), window), ("Alertes de saturation".into(), alerts), ("Capteurs".into(), sensors)];
-    out
+fn acceleration(s: &Snap) -> Cards {
+    let present = boost_dir().join(oxyde_common::contract::DEBLOAT_EXE).is_file() || PREVIEW.load(Relaxed);
+    let free = present && !BUSY.load(Relaxed);
+    let row = |k: usize| {
+        let id = boost::ALL[k];
+        let r = Row::switch(id.title(), s.boost[k], move |on| {
+            let agreed = !on || id.warning().is_none_or(|w| oxyde_common::dialog::confirm(crate::ui::main_hwnd(), id.title(), w, "Activer", "Annuler", true));
+            if agreed {
+                boost_job(id.title(), move || boost::run(id, on));
+            }
+        })
+        .hint(id.hint())
+        .enabled(free);
+        if id.warning().is_some() { r.danger() } else { r }
+    };
+    vec![
+        ("Profils".into(), vec![row(0), row(1)]),
+        ("Réglages".into(), (2..boost::ALL.len()).map(row).collect()),
+        ("Mémoire".into(), vec![Row::button("Cache mémoire", "Vider maintenant", Btn::Secondary, || boost_job("Cache mémoire", boost::purge_memory)).hint("Libère la mémoire gardée en cache. Rien n'est fermé ni perdu.").enabled(free)]),
+    ]
 }
 
 /// Dit au programme de capture (le démarre au besoin) ce qu'il doit faire : 0 zone, 1 écran, 2 fenêtre, 3 dossier des captures.

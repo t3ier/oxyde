@@ -1,8 +1,33 @@
-//! debloat, capture and cleanup: small stand-alone tools, one exe each in its own Program Files folder.
+//! acceleration, debloat, capture and cleanup: small stand-alone tools, one exe each in its own Program Files folder.
 use crate::*;
 
 pub(crate) fn db_dir() -> PathBuf {
     program_files().join("debloat")
+}
+
+pub(crate) fn boost_dir() -> PathBuf {
+    program_files().join("acceleration")
+}
+
+/// Rien n'est appliqué à l'activation : la page du module propose les réglages. `debloat.exe` porte quatre d'entre eux.
+pub(crate) fn boost_install() -> Result<(), String> {
+    progress::plan(&["Extraction des fichiers"]);
+    tool_install(oxyde_common::contract::DEBLOAT_EXE, &boost_dir(), None)
+}
+
+pub(crate) fn boost_uninstall() -> Result<(), String> {
+    progress::plan(&["Annulation des réglages", "Suppression des fichiers"]);
+    progress::step("Annulation des réglages");
+    boost::profile_off()?;
+    // avec le Débloat installé, les groupes restent : ils se règlent aussi depuis sa page
+    if !db_dir().join(oxyde_common::contract::DEBLOAT_EXE).is_file() {
+        for id in boost::ALL.into_iter().filter(|&id| !matches!(id, boost::Id::Game | boost::Id::Work) && boost::applied(id)) {
+            boost::run(id, false)?;
+        }
+    }
+    progress::step("Suppression des fichiers");
+    let _ = fs::remove_dir_all(boost_dir());
+    Ok(())
 }
 
 /// Copies `exe` out of the payload into `dir` (an update: the running copy is killed first) and adds the Start Menu shortcut `lnk`.

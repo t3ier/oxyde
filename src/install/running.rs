@@ -11,7 +11,7 @@ pub(crate) struct Running {
 
 /// Les dossiers d'installation des modules (sous Program Files).
 fn module_dirs() -> Vec<PathBuf> {
-    vec![rx_dir(), search_dir(), tm_dir(), db_dir(), cap_dir(), pj_dir(), cl_dir(), files_dir(), photos_dir()]
+    vec![rx_dir(), search_dir(), tm_dir(), boost_dir(), db_dir(), cap_dir(), pj_dir(), cl_dir(), files_dir(), photos_dir()]
 }
 
 /// `image` est-elle un fichier d'un de ces dossiers ? (comparaison sans casse, sur des composants entiers)
@@ -23,7 +23,7 @@ pub(crate) fn is_under(dirs: &[PathBuf], image: &Path) -> bool {
 
 /// Programmes à rouvrir après la mise à jour : ceux qu'un utilisateur attend (zone de notification, fenêtres). Les outils lancés
 /// pour une opération (debloat…) ne sont pas relancés.
-const RESTART: [&str; 5] = [oxyde_common::contract::TASKMGR_EXE, oxyde_common::contract::CAPTURE_EXE, oxyde_common::contract::PROJECTS_EXE, "oxyde-photos.exe", "cleanup.exe"];
+const RESTART: [&str; 4] = [oxyde_common::contract::CAPTURE_EXE, oxyde_common::contract::PROJECTS_EXE, "oxyde-photos.exe", "cleanup.exe"];
 
 fn wanted_again(exe: &Path) -> bool {
     exe.file_name().is_some_and(|n| RESTART.iter().any(|r| n.eq_ignore_ascii_case(r)))
@@ -50,7 +50,7 @@ pub(crate) fn stop_modules() -> Vec<Running> {
 }
 
 /// Relance ce qui a été arrêté et ne tourne pas déjà (l'installation d'un module peut l'avoir redémarré), avec le jeton normal de
-/// l'utilisateur. Le gestionnaire des tâches repasse par sa tâche planifiée, qui le lance avec les droits qu'il attend.
+/// l'utilisateur.
 pub(crate) fn restart_modules(list: &[Running]) {
     let mut done: Vec<String> = Vec::new();
     for r in list.iter().filter(|r| wanted_again(&r.exe) && r.exe.is_file()) {
@@ -59,9 +59,7 @@ pub(crate) fn restart_modules(list: &[Running]) {
             continue;
         }
         done.push(name.clone());
-        if name == oxyde_common::contract::TASKMGR_EXE {
-            soft("le gestionnaire des tâches n'a pas été relancé", run("schtasks", &["/run", "/tn", "rtaskmgr-boot"]));
-        } else if !oxyde_common::launch::command_line(&restart_cmdline(&r.exe, if name == oxyde_common::contract::PROJECTS_EXE { "" } else { &r.cmdline })) {
+        if !oxyde_common::launch::command_line(&restart_cmdline(&r.exe, if name == oxyde_common::contract::PROJECTS_EXE { "" } else { &r.cmdline })) {
             soft(&format!("{name} n'a pas été relancé"), Err("démarrage impossible".into()));
         }
     }

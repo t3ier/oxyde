@@ -97,14 +97,14 @@ impl Offer {
 pub(crate) enum StartPage {
     Home,
     Settings,
-    /// A module's page, by its slug (`debloat`, `taches`, `photos`, `nettoyage`, `capture`).
+    /// A module's page, by its slug (`debloat`, `acceleration`, `photos`, `nettoyage`, `capture`).
     Module(&'static str),
 }
 
 /// Every module page: its slug and the other names it answers to (the program names, for the programs that call Oxyde).
 pub(crate) const MODULE_PAGES: [(&str, &[&str]); 6] = [
     ("debloat", &["debloat", "débloat"]),
-    ("taches", &["rtaskmgr-win32", "rtaskmgr", "taskmgr", "gestionnaire"]),
+    ("acceleration", &["accélération", "accélération windows", "vitesse"]),
     ("photos", &["rust-photos", "visionneuse", "images"]),
     ("nettoyage", &["rust-cleanup", "cleanup", "nettoyer"]),
     ("projets", &["rust-projets", "gestion de projets", "gestion-projets"]),
@@ -129,7 +129,7 @@ pub(crate) fn start_page(args: &[String]) -> Option<StartPage> {
     }
 }
 
-/// A word without accents and in lower case: the sort key of the menu (Débloat sits between Capture and Gestionnaire).
+/// A word without accents and in lower case: the sort key of the menu (Débloat sits between Capture and Gestion).
 pub(crate) fn fold(s: &str) -> String {
     s.chars()
         .map(|c| match c.to_lowercase().next().unwrap_or(c) {
@@ -149,11 +149,6 @@ pub(crate) fn alphabetical(labels: &[&str]) -> Vec<usize> {
     let mut idx: Vec<usize> = (0..labels.len()).collect();
     idx.sort_by_key(|&i| fold(labels[i]));
     idx
-}
-
-/// A slider value snapped to its step and bounds (the window turns a mouse position into one of these).
-pub(crate) fn snap(v: f32, min: f32, max: f32, step: f32) -> f32 {
-    (((v - min) / step).round() * step + min).clamp(min, max)
 }
 
 /// What the window's button does with the switches: (to remove, to install). A switch says "I want this installed", so
@@ -192,7 +187,7 @@ mod tests {
         assert_eq!(start_page(&a(&["--page", "modules"])), Some(StartPage::Home));
         assert_eq!(start_page(&a(&["--page", "accueil"])), Some(StartPage::Home));
         assert_eq!(start_page(&a(&["--page", "barre"])), None);
-        assert_eq!(start_page(&a(&["--page", "rtaskmgr-win32"])), Some(StartPage::Module("taches")));
+        assert_eq!(start_page(&a(&["--page", "vitesse"])), Some(StartPage::Module("acceleration")));
         assert_eq!(start_page(&a(&["--page", "autre"])), None);
         assert_eq!(start_page(&a(&["--page"])), None);
         assert_eq!(start_page(&a(&["list"])), None);
@@ -207,15 +202,6 @@ mod tests {
         let order: Vec<&str> = alphabetical(&labels).into_iter().map(|i| labels[i]).collect();
         assert_eq!(order, ["Capture d'écran", "Débloat", "Gestionnaire des tâches", "Nettoyage", "Photos"]);
         assert_eq!(fold("Éléphant"), "elephant");
-    }
-
-    #[test]
-    fn sliders_snap_to_their_step() {
-        assert_eq!(snap(47.0, 50.0, 100.0, 10.0), 50.0);
-        assert_eq!(snap(64.0, 50.0, 100.0, 10.0), 60.0);
-        assert_eq!(snap(66.0, 50.0, 100.0, 10.0), 70.0);
-        assert_eq!(snap(999.0, 30.0, 100.0, 5.0), 100.0);
-        assert_eq!(snap(87.0, 30.0, 100.0, 5.0), 85.0);
     }
 
     #[test]

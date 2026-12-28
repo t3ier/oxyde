@@ -4,7 +4,7 @@ use crate::*;
 //   oxyde list
 //   oxyde setup                   (copies Oxyde into Program Files, registers it, starts it: what the welcome window does;
 //                                  already installed = updates it from this exe; refuses an older version)
-//   oxyde install <plugin>... --yes   (several names, or `all` for the defaults; without --yes it only prints warnings)
+//   oxyde install <plugin>... --yes   (several names; without --yes it only prints warnings)
 //   oxyde uninstall <plugin>...   (several: removed in reverse install order)
 //   oxyde rollback --yes
 // Exit code 0 = done, 1 = failed, 2 = bad arguments or --yes missing. Run it from an elevated terminal: the manifest
@@ -39,7 +39,7 @@ pub(crate) fn cli(args: &[String]) -> i32 {
         }
     }
     let find = |n: &str| PLUGINS.iter().position(|p| p.name == n);
-    let usage = "utilisation : oxyde list | install <plugin>...|all --yes | update <plugin>|all | uninstall <plugin> | rollback --yes | setup";
+    let usage = "utilisation : oxyde list | install <plugin>... --yes | update <plugin>|all | uninstall <plugin> | rollback --yes | setup";
     let result = match words.as_slice() {
         ["list"] => {
             for p in PLUGINS {
@@ -51,7 +51,6 @@ pub(crate) fn cli(args: &[String]) -> i32 {
             let mut idx = Vec::new();
             for n in names {
                 match *n {
-                    "all" => idx.extend(ready()),
                     n => match find(n) {
                         Some(i) => idx.push(i),
                         None => return { say(&format!("plugin inconnu : {n}")); 2 },

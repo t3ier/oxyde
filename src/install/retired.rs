@@ -9,6 +9,8 @@ use windows_sys::Win32::System::Registry::{
 
 mod dword_snapshot;
 mod folder_backup;
+mod taskmgr;
+pub(crate) use taskmgr::tm_dir;
 mod service_control;
 mod service_state;
 use dword_snapshot::{Dword, restore};
@@ -351,7 +353,7 @@ fn retire_search() -> Result<(), String> {
 
 /// Y a-t-il encore un module abandonné sur ce PC ?
 pub(crate) fn retired_present() -> bool {
-    rx_present() || files_dir().is_dir() || search_dir().is_dir()
+    rx_present() || files_dir().is_dir() || search_dir().is_dir() || taskmgr::present()
 }
 
 /// Ne fait rien quand rien n'est là ; après un échec, ce qui reste est retenté à l'appel suivant.
@@ -360,14 +362,14 @@ pub(crate) fn retire_modules() -> Result<(), String> {
         return Ok(());
     }
     init()?;
-    let errors: Vec<String> = [retire_explorer(), retire_files(), retire_search()].into_iter().filter_map(Result::err).collect();
+    let errors: Vec<String> = [taskmgr::retire(), retire_explorer(), retire_files(), retire_search()].into_iter().filter_map(Result::err).collect();
     if !rx_present() && !files_dir().is_dir() {
         let _ = fs::remove_file(start_lnk("Oxyde Explorer"));
         if let Some(d) = oxyde_common::paths::local_appdata(r"Oxyde\vignettes") {
             let _ = fs::remove_dir_all(d);
         }
     }
-    log(&format!("retrait de l'explorateur de fichiers : {}", if errors.is_empty() { "ok".into() } else { errors.join(" ; ") }));
+    log(&format!("retrait des modules abandonnés : {}", if errors.is_empty() { "ok".into() } else { errors.join(" ; ") }));
     if errors.is_empty() { Ok(()) } else { Err(errors.join(" ; ")) }
 }
 

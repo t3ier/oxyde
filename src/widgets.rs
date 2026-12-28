@@ -207,8 +207,6 @@ pub(crate) struct Hit {
     pub r: Box4,
     pub rad: f32,
     pub act: Act,
-    /// Curseur : (x0, x1, min, max, pas, valeur) en px logiques pour un curseur qui se tire, `None` sinon.
-    pub slider: Option<(f32, f32, f32, f32, f32, f32)>,
     pub hand: bool,
     /// Navigation ou ouverture d'une confirmation : agit même en aperçu (rien d'autre n'y agit).
     pub nav: bool,
@@ -273,12 +271,12 @@ impl<'a> Frame<'a> {
 
     /// Enregistre une zone et dit si elle est survolée (le premier : `hot`).
     pub(crate) fn add(&mut self, r: Box4, rad: f32, act: Act) -> bool {
-        self.add_full(r, rad, act, None, true)
+        self.add_full(r, rad, act, true)
     }
-    pub(crate) fn add_full(&mut self, r: Box4, rad: f32, act: Act, slider: Option<(f32, f32, f32, f32, f32, f32)>, hand: bool) -> bool {
+    pub(crate) fn add_full(&mut self, r: Box4, rad: f32, act: Act, hand: bool) -> bool {
         let i = self.hits.len();
         let clipped = if self.modal_from.is_some() { r } else { intersect(r, self.vp) };
-        self.hits.push(Hit { r: clipped, rad, act, slider, hand, nav: false });
+        self.hits.push(Hit { r: clipped, rad, act, hand, nav: false });
         self.hover == Some(i)
     }
     /// La dernière zone enregistrée est une navigation : elle répond aussi en aperçu.
@@ -289,7 +287,7 @@ impl<'a> Frame<'a> {
     }
     /// Une zone qui ne fait rien (elle bloque seulement ce qui est dessous : la boîte de confirmation).
     pub(crate) fn block(&mut self, r: Box4) {
-        self.hits.push(Hit { r, rad: 0.0, act: Rc::new(|_| {}), slider: None, hand: false, nav: false });
+        self.hits.push(Hit { r, rad: 0.0, act: Rc::new(|_| {}), hand: false, nav: false });
     }
     /// Ce qui suit est au premier plan : seules ces zones reçoivent la souris.
     pub(crate) fn begin_modal(&mut self) {
@@ -381,26 +379,6 @@ impl<'a> Frame<'a> {
         }
     }
 
-    /// Un curseur de `w` px, alignement à droite sur `right`, suivi de sa valeur (`unit` après le nombre). Il se tire :
-    /// la zone enregistre ses bornes, la fenêtre convertit la souris en valeur (`step` : pas).
-    pub(crate) unsafe fn slider(&mut self, right: f32, y_mid: f32, (min, max, step): (f32, f32, f32), val: f32, unit: &str, enabled: bool, act: Act) {
-        let ui = self.ui;
-        let vw = 48.0;
-        ui.text(&format!("{}{unit}", val as i32), [right - vw, y_mid - 10.0, right, y_mid + 10.0], BODY, if enabled { design::texte_2() } else { faded(design::texte_2(), self.surface()) }, T_R);
-        let (x0, x1) = (right - vw - 8.0 - 168.0 + 8.0, right - vw - 8.0 - 8.0);
-        let t = ((val - min) / (max - min)).clamp(0.0, 1.0);
-        let tx = x0 + (x1 - x0) * t;
-        let bg = self.surface();
-        let (track, fill, thumb) = if enabled { (design::bord(), design::anthracite(), design::anthracite()) } else { (design::bord(), faded(design::anthracite(), bg), faded(design::anthracite(), bg)) };
-        ui.round([x0, y_mid - 2.0, x1, y_mid + 2.0], 2.0, track, track);
-        ui.round([x0, y_mid - 2.0, tx, y_mid + 2.0], 2.0, fill, fill);
-        let zone = [x0 - 8.0, y_mid - 12.0, x1 + 8.0, y_mid + 12.0];
-        let hot = enabled && self.add_full(zone, R_PILL as f32, act, Some((x0, x1, min, max, step, val)), true);
-        ui.disc(tx, y_mid, 8.0, bg);
-        ui.disc(tx, y_mid, if hot { 8.0 } else { 7.0 }, thumb);
-        ui.disc(tx, y_mid, 3.0, if enabled { design::sur_anthracite() } else { faded(design::sur_anthracite(), bg) });
-    }
-
     /// Le fond d'une carte (PAN-3) : rayon 8 (R_CARD), bordure `bord()`, `card()`, aucune ombre.
     pub(crate) unsafe fn card_bg(&self, b: Box4) {
         self.ui.round(b, R_CARD as f32, self.surface(), design::bord());
@@ -420,7 +398,6 @@ pub(crate) enum Ctl {
     Switch(bool),
     Seg(Vec<String>, Option<usize>),
     /// (min, max, pas), valeur, unité.
-    Slider((f32, f32, f32), f32, &'static str),
     /// Des boutons alignés à droite.
     Buttons(Vec<(String, Btn, Act)>),
     /// Une valeur en lecture seule (version, raccourci).
@@ -472,7 +449,6 @@ unsafe fn ctl_w(f: &Frame, c: &Ctl) -> f32 {
         Ctl::None => 0.0,
         Ctl::Switch(_) => SWITCH_W as f32,
         Ctl::Seg(l, _) => f.seg_w(l),
-        Ctl::Slider(..) => 168.0 + 48.0 + 8.0,
         Ctl::Buttons(b) => b.iter().map(|(l, ..)| f.btn_w(l, false) + 8.0).sum::<f32>() - 8.0,
         Ctl::Value(v) => f.ui.text_w(v, BODY).min(320.0),
     }
@@ -551,7 +527,6 @@ unsafe fn draw_row(f: &mut Frame, b: Box4, r: Row) {
         Ctl::None => {}
         Ctl::Switch(on) => f.switch(right - SWITCH_W as f32, mid, on, en, act),
         Ctl::Seg(l, cur) => f.segments(right, mid, &l, cur, en, act),
-        Ctl::Slider(range, v, unit) => f.slider(right, mid, range, v, unit, en, act),
         Ctl::Buttons(btns) => {
             let mut x = right;
             for (label, kind, a) in btns.into_iter().rev() {

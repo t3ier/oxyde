@@ -1,6 +1,6 @@
 [package]
 name = "oxyde"
-version = "0.9.50"
+version = "0.9.51"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
@@ -36,7 +36,6 @@ embed-resource = "3"
 [workspace]
 members = [
     "common",
-    "plugins/rtaskmgr-win32",
     "plugins/rust-photos",
     "plugins/debloat",
     "plugins/cleanup",

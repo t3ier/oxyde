@@ -1,11 +1,6 @@
 //! Souris, clavier, fenêtre (procédure de la fenêtre).
 use super::*;
 
-pub(super) fn slider_value(h: &Hit, x: f32) -> Option<f32> {
-    let (x0, x1, min, max, step, _) = h.slider?;
-    Some(snap(min + (x - x0) / (x1 - x0) * (max - min), min, max, step))
-}
-
 pub(super) fn activate(i: usize) {
     let act = HITS.with_borrow(|h| h.get(i).map(|x| x.act.clone()));
     let nav = HITS.with_borrow(|h| h.get(i).is_some_and(|x| x.nav));
@@ -85,16 +80,6 @@ pub(crate) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
                 sb_set(hwnd, y);
                 return 0;
             }
-            if let Some(i) = DRAG.get() {
-                let hit = HITS.with_borrow(|h| h.get(i).map(|hh| (slider_value(hh, x), hh.slider.map(|s| s.5), hh.act.clone())));
-                if let Some((Some(v), Some(old), act)) = hit
-                    && v != old && !PREVIEW.load(Relaxed) {
-                        act(v);
-                        // le curseur suit la souris tout de suite : la valeur est relue au prochain dessin
-                    }
-                InvalidateRect(hwnd, null(), 0);
-                return 0;
-            }
             let h = hit_at(x, y);
             let before = HOVER.get();
             if h != before {
@@ -129,33 +114,16 @@ pub(crate) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
             }
             let h = hit_at(x, y);
             DOWN.set(h);
-            if let Some(i) = h {
-                let slider = HITS.with_borrow(|hs| hs.get(i).map(|hh| (slider_value(hh, x), hh.act.clone())));
-                if let Some((Some(v), act)) = slider {
-                    DRAG.set(Some(i));
-                    SetCapture(hwnd);
-                    if !PREVIEW.load(Relaxed) {
-                        act(v);
-                    }
-                    InvalidateRect(hwnd, null(), 0);
-                }
-            }
         }
         WM_LBUTTONUP => {
             if SBDRAG.replace(false) {
                 ReleaseCapture();
                 return 0;
             }
-            if DRAG.take().is_some() {
-                ReleaseCapture();
-                DOWN.set(None);
-                InvalidateRect(hwnd, null(), 0);
-            } else {
-                let (x, y) = mouse_xy(lp);
-                let h = hit_at(x, y);
-                if let Some(i) = h && h == DOWN.take() {
-                    activate(i);
-                }
+            let (x, y) = mouse_xy(lp);
+            let h = hit_at(x, y);
+            if let Some(i) = h && h == DOWN.take() {
+                activate(i);
             }
         }
         WM_KEYDOWN => {
@@ -168,17 +136,6 @@ pub(crate) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
                 Key::CloseDialog(ok) => close_dialog(hwnd, ok),
                 Key::MoveFocus(back) => move_focus(back),
                 Key::Activate(i) => activate(i),
-                Key::Nudge(i, back) => {
-                    let sl = HITS.with_borrow(|h| h.get(i).and_then(|x| x.slider.map(|s| (s, x.act.clone()))));
-                    if let Some(((_, _, min, max, step, val), act)) = sl {
-                        let v = snap(val + if back { -step } else { step }, min, max, step);
-                        if !PREVIEW.load(Relaxed) {
-                            act(v);
-                        }
-                    } else {
-                        move_focus(back);
-                    }
-                }
                 Key::Scroll(step) => {
                     if dialog {
                         DSCROLL.set((DSCROLL.get() + step).clamp(0.0, DMAX.get()));

@@ -2,7 +2,7 @@
 
 Source : lecture du code (aucune mesure). **Retour arrière** : OUI = valeur d'origine sauvegardée (journal `Program Files\Oxyde\journal`) avant le changement et restaurée ; PARTIEL = fragile ou incomplet ; NON = définitif. **Risque** : stabilité / sécurité de Windows.
 
-Aucun module n'est activé avant le choix de l'utilisateur. Les modules d'une même ligne « sur demande » ne sont jamais inclus dans « Tout activer ».
+Aucun module n'est activé avant le choix de l'utilisateur.
 
 ## A. Oxyde lui-même (`src/`)
 
@@ -15,19 +15,19 @@ Aucun module n'est activé avant le choix de l'utilisateur. Les modules d'une m�
 | A4 | « Supprimer Oxyde » / `rollback --yes` : désinstalle tous les modules dans l'ordre inverse puis Oxyde (entrée, raccourci, dossier) ; retire aussi l'ancienne tâche `Oxyde-update` si elle existe | OUI (bloque si un journal est corrompu) | faible |
 | A5 | Ligne de commande : `list`, `install`, `update`, `uninstall`, `rollback`, `setup` | — | — |
 
-## B. Modules retirés (gestionnaire de fichiers, index de recherche)
+## B. Modules retirés (gestionnaire de fichiers, index de recherche, gestionnaire des tâches)
 
-Les modules « Explorateur » et « Fichiers » et l'index `rs.exe` n'existent plus. Sur un PC où ils étaient activés, la mise à jour (et « Supprimer Oxyde ») les retire (`src/install/retired.rs`) : tâches `oxyde-explorer-guard` et `rs-search-*`, verbes de dossiers et `App Paths`, services et `SvcHostSplitThresholdInKB` rétablis depuis leurs sauvegardes, puis les programmes. Un verbe de dossier repris depuis par un autre programme n'est pas touché. En cas d'échec, les sauvegardes restent et le retrait est retenté au démarrage suivant.
+« Explorateur », « Fichiers », l'index `rs.exe` et le gestionnaire des tâches `rtaskmgr-win32` n'existent plus. Sur un PC où ils étaient activés, la mise à jour (et « Supprimer Oxyde ») les retire (`src/install/retired.rs`) : tâches `oxyde-explorer-guard`, `rs-search-*` et `rtaskmgr*`, verbes de dossiers et `App Paths`, services et `SvcHostSplitThresholdInKB` rétablis depuis leurs sauvegardes, valeur `Debugger` de `taskmgr.exe` rendue à Windows (ou au remplaçant précédent), profil « Jeu » ou « Travail » annulé, puis les programmes. Un verbe de dossier repris depuis par un autre programme n'est pas touché. En cas d'échec, les sauvegardes restent et le retrait est retenté au démarrage suivant.
 
-## C. rtaskmgr-win32 (gestionnaire des tâches)
+## C. acceleration (Accélération Windows)
 
 | Id | Ce que ça fait | Retour arrière | Risque |
 |---|---|---|---|
-| C1 | Remplace `taskmgr.exe` via IFEO (`Debugger`) ; processus, services, démarrage, performances (CPU, mémoire, disque, GPU, réseau), matériel | OUI (ancien `Debugger` sauvegardé) | moyen-élevé : si l'exe disparaît alors que l'IFEO reste, le gestionnaire ne démarre plus |
-| C2 | Tâche planifiée `rtaskmgr` (RunLevel Highest, sans UAC) et raccourci du menu Démarrer | OUI | moyen |
-| C3 | Page « Accélération » : profils « Jeu » / « Travail » (EcoQoS, services et programmes arrêtés, blocs de processus shell), groupes de débloat optionnels | OUI via `--undo-speed` | moyen-élevé |
+| C1 | Profils « Jeu » / « Travail » : arrête des services en marche, jamais les programmes ; chaque arrêt est d'abord écrit au journal | OUI | moyen |
+| C2 | Groupes de `debloat.exe` : mises à jour tierces, arrière-plan, exclusions Defender et VBS (les deux derniers après confirmation) | OUI | moyen-élevé |
+| C3 | Vide le cache mémoire (liste standby) à la demande | sans objet | faible |
 
-## D. Débloat (`debloat`, sur demande) — journal d'annulation par groupe
+## D. Débloat (`debloat`) — journal d'annulation par groupe
 
 Principe : chaque changement est consigné avant d'être appliqué ; `--undo` rejoue à l'envers ; simulation par défaut.
 
@@ -39,7 +39,7 @@ Principe : chaque changement est consigné avant d'être appliqué ; `--undo` re
 | D4 | `defender` : exclusions d'analyse (caches de build, jeux) | PARTIEL (Tamper Protection) | **élevé** (sécurité) |
 | D5 | `vbs` : désactive VBS et l'intégrité de la mémoire | PARTIEL (verrou UEFI possible) | **élevé** (sécurité) |
 
-## G2. rust-photos (Oxyde Photos, sur demande)
+## G2. rust-photos (Oxyde Photos)
 
 | Id | Ce que ça fait | Retour arrière | Risque |
 |---|---|---|---|
@@ -47,9 +47,9 @@ Principe : chaque changement est consigné avant d'être appliqué ; `--undo` re
 | G2-2 | Inscription par utilisateur (HKCU) comme programme d'ouverture des images : `Applications\oxyde-photos.exe`, ProgID `OxydePhotos.Image`, `Software\Oxyde\Photos\Capabilities`, valeur `OxydePhotos` sous `RegisteredApplications`, valeur `OxydePhotos.Image` sous `.ext\OpenWithProgids` | OUI (clés à nous supprimées en entier ; dans les clés partagées, seule notre valeur) | faible |
 | G2-3 | **Aucun changement de l'application par défaut** : Windows 11 protège ce choix (UserChoice signé par un hachage). La page du module ouvre `ms-settings:defaultapps?registeredAppUser=OxydePhotos` | — | — |
 
-## G3. rust-cleanup (Nettoyage, sur demande)
+## G3. rust-cleanup (Nettoyage)
 
-Un programme `cleanup.exe` copié dans `Program Files\cleanup`, sans raccourci, sans service ni tâche planifiée : il ne tourne que lorsque la page « Nettoyage » de l'application le lance (`--items` pour mesurer, `--clean <id>…` pour supprimer). Ne fait jamais partie de « Tout activer ».
+Un programme `cleanup.exe` copié dans `Program Files\cleanup`, sans raccourci, sans service ni tâche planifiée : il ne tourne que lorsque la page « Nettoyage » de l'application le lance (`--items` pour mesurer, `--clean <id>…` pour supprimer).
 
 **Le nettoyage est DÉFINITIF** : rien n'est sauvegardé ni envoyé à la Corbeille, la confirmation le dit. Seule la désactivation du module (suppression du programme) est annulable. Garde-fous : le dossier racine est conservé ; liens symboliques et jonctions ne sont ni suivis ni supprimés ; un fichier utilisé est laissé ; chaque racine est calculée depuis l'environnement et refusée si elle est trop haute (`C:\`, `C:\Windows`) ; les dossiers temporaires gardent ce qui a changé depuis moins de 24 h.
 

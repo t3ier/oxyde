@@ -9,6 +9,7 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 extern crate oxyde_common;
 use oxyde_common as i18n;
+mod boost;
 mod cli;
 mod install;
 mod pages;
@@ -67,25 +68,23 @@ struct Plugin {
     info: Info,
     installed: fn() -> bool,
     actions: Option<(fn() -> Result<(), String>, fn() -> Result<(), String>)>, // (install, uninstall); None = stub
-    bulk: bool, // eligible for "Tout activer"; false = on request only (its own group in the window)
     glyph: &'static str, // Segoe Fluent Icons (design::icon)
 }
 const PLUGINS: &[Plugin] = &[
     Plugin {
-        name: "rtaskmgr-win32",
-        label: "Gestionnaire des tâches",
-        slug: "taches",
-        desc: "Remplace le Gestionnaire des tâches de Windows (Ctrl+Maj+Échap).",
+        name: "acceleration",
+        label: "Accélération Windows",
+        slug: "acceleration",
+        desc: "Profils Jeu et Travail, réglages de vitesse et cache mémoire.",
         info: Info {
-            brings: &["Processus, performances, démarrage, services et détails dans une fenêtre", "Page « Accélération » : réglages d'optimisation facultatifs"],
-            enables: &["Un raccourci « Task manager » dans le menu Démarrer", "Une tâche planifiée : lancement en administrateur sans invite UAC"],
-            replaces: &["Chaque lancement du Gestionnaire des tâches de Windows ouvre celui d'Oxyde"],
-            cautions: &["Un autre remplaçant déjà en place (Process Explorer) est sauvegardé puis rétabli"],
-            undo: &["Désactiver le module rend le Gestionnaire des tâches d'origine", "Le fichier de Windows n'est jamais modifié ni supprimé"],
+            brings: &["Profils « Jeu » et « Travail » : des services arrêtés le temps voulu", "Réglages facultatifs : mises à jour tierces, arrière-plan, Defender, VBS", "Vider le cache mémoire d'un clic"],
+            enables: &["Rien à l'activation : chaque réglage se choisit dans la page du module"],
+            replaces: &["Rien : aucune application de Windows n'est remplacée"],
+            cautions: &["Les exclusions Defender et la désactivation de VBS réduisent la sécurité"],
+            undo: &["Désactiver le module rétablit les services et les réglages appliqués", "Avec le Débloat activé, ses groupes restent appliqués"],
         },
-        installed: tm_installed,
-        actions: Some((tm_install, tm_uninstall)),
-        bulk: true,
+        installed: || boost_dir().join(oxyde_common::contract::DEBLOAT_EXE).is_file(),
+        actions: Some((boost_install, boost_uninstall)),
         glyph: icon::DIAGNOSTIC,
     },
     Plugin {
@@ -102,7 +101,6 @@ const PLUGINS: &[Plugin] = &[
         },
         installed: || db_dir().join(oxyde_common::contract::DEBLOAT_EXE).is_file(),
         actions: Some((db_install, db_uninstall)),
-        bulk: false, // changes system behaviour: only on request, never as part of "Tout activer"
         glyph: icon::SHIELD,
     },
     Plugin {
@@ -119,7 +117,6 @@ const PLUGINS: &[Plugin] = &[
         },
         installed: || cl_dir().join("cleanup.exe").is_file(),
         actions: Some((cl_install, cl_uninstall)),
-        bulk: false, // deletes files for good: only on request, never as part of "Tout activer"
         glyph: icon::DELETE,
     },
     Plugin {
@@ -136,7 +133,6 @@ const PLUGINS: &[Plugin] = &[
         },
         installed: || cap_dir().join(oxyde_common::contract::CAPTURE_EXE).is_file(),
         actions: Some((cap_install, cap_uninstall)),
-        bulk: false, // an extra: never part of "Tout activer"
         glyph: icon::CAMERA,
     },
     Plugin {
@@ -153,7 +149,6 @@ const PLUGINS: &[Plugin] = &[
         },
         installed: || pj_dir().join(oxyde_common::contract::PROJECTS_EXE).is_file(),
         actions: Some((pj_install, pj_uninstall)),
-        bulk: false, // an extra: never part of "Tout activer"
         glyph: icon::FOLDER,
     },
     Plugin {
@@ -170,7 +165,6 @@ const PLUGINS: &[Plugin] = &[
         },
         installed: || photos_dir().join("oxyde-photos.exe").is_file(),
         actions: Some((photos_install, photos_uninstall)),
-        bulk: false, // an extra: never part of "Tout activer"
         glyph: icon::PICTURE,
     },
 ];
@@ -189,8 +183,7 @@ static SELECTED: [AtomicBool; PLUGINS.len()] = [const { AtomicBool::new(false) }
 static MSG: Mutex<(String, bool)> = Mutex::new((String::new(), true));
 
 /// Preview (OXYDE_PREVIEW_APP): every setting file is read from and written to a scratch folder (OXYDE_CFG_DIR, else a folder in
-/// %TEMP%), never to the real %ProgramData%\\Oxyde or %APPDATA%. The folder is seeded with a few non-default values, so the
-/// captures show both states of the controls. Runs before anything reads a setting.
+/// %TEMP%), never to the real %ProgramData%\\Oxyde or %APPDATA%. Runs before anything reads a setting.
 fn redirect_config() {
     let dir = env::var_os("OXYDE_CFG_DIR").map(PathBuf::from).unwrap_or_else(|| env::temp_dir().join("oxyde-preview-cfg"));
     let _ = fs::remove_dir_all(&dir);
@@ -200,11 +193,6 @@ fn redirect_config() {
         env::set_var("ProgramData", &pd);
         env::set_var("APPDATA", &ad);
     }
-    let put = |p: PathBuf, text: &str| {
-        let _ = fs::create_dir_all(p.parent().unwrap());
-        let _ = fs::write(p, text);
-    };
-    put(ad.join("rtaskmgr").join("settings.ini"), "view=1\nquit_on_close=1\nalert_cpu=1|80\nalert_gpu=0|90\nalert_ram=1|95\n");
 }
 
 fn main() {
@@ -287,29 +275,13 @@ mod tests {
         }
     }
 
-    /// "Tout activer" on a bare system: every bulk module is added, and once the switches match what is installed there is nothing
-    /// left to do (the window must then show them all active).
-    #[test]
-    fn enable_all_adds_the_bulk_modules_then_nothing() {
-        let rows: Vec<usize> = ui::rows().collect();
-        let name = |n: &str| PLUGINS.iter().position(|p| p.name == n).unwrap();
-        let bulk = |i: usize| PLUGINS[i].bulk;
-        let (rm, add) = plan(&rows, |_| false, bulk);
-        assert!(rm.is_empty());
-        assert!(add.contains(&name("rtaskmgr-win32")), "le gestionnaire des tâches fait partie de « Tout activer »");
-        assert!(!add.contains(&name("debloat")) && !add.contains(&name("rust-photos")), "les modules sur demande en sont exclus");
-        // once installed, the plan is empty
-        let (rm2, add2) = plan(&rows, bulk, bulk);
-        assert!(rm2.is_empty() && add2.is_empty());
-    }
-
     #[test]
     fn confirmation_sections_are_never_empty() {
         let name = |n: &str| PLUGINS.iter().position(|p| p.name == n).unwrap();
-        let single = ui::plan_groups(&[], &[name("rtaskmgr-win32")]);
+        let single = ui::plan_groups(&[], &[name("acceleration")]);
         let secs: Vec<_> = single.iter().filter_map(|g| if let ui::Group::Card { sec, .. } = g { Some(*sec) } else { None }).collect();
         assert_eq!(secs, vec![ui::Sec::Brings, ui::Sec::Enables, ui::Sec::Replaces, ui::Sec::Caution, ui::Sec::Undo]);
-        let multi = ui::plan_groups(&[name("debloat")], &[name("rtaskmgr-win32"), name("rust-photos")]);
+        let multi = ui::plan_groups(&[name("debloat")], &[name("acceleration"), name("rust-photos")]);
         assert!(multi.iter().filter(|g| matches!(g, ui::Group::Module(..))).count() == 3);
         for g in single.iter().chain(&multi) {
             if let ui::Group::Card { items, .. } = g {

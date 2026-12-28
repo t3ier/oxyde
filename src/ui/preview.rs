@@ -23,28 +23,28 @@ pub(super) fn demo_journal(running: bool, fail: bool) {
     };
     let apply = "Application des réglages (services, stratégies)";
     debloat.steps.push(if running { step(apply, St::Run, 2_300, 0) } else { done(apply, 1_400) });
-    let mut taskmgr = ModRec { idx: 0, enable: true, st: St::Todo, steps: vec![], t0: None, dur: None, error: None };
+    let mut boost_row = ModRec { idx: 0, enable: true, st: St::Todo, steps: vec![], t0: None, dur: None, error: None };
     if !running {
-        taskmgr.st = St::Done;
-        taskmgr.dur = Some(D::from_millis(11_800));
-        taskmgr.steps = vec![done("Extraction des fichiers", 700), done("Copie du gestionnaire des tâches", 1_100), done("Création de la tâche planifiée", 600)];
+        boost_row.st = St::Done;
+        boost_row.dur = Some(D::from_millis(11_800));
+        boost_row.steps = vec![done("Extraction des fichiers", 700), done("Copie des fichiers", 1_100), done("Réglages", 600)];
     }
     if fail {
-        taskmgr.st = St::Fail;
-        taskmgr.error = Some("schtasks /create : Accès refusé. (retour arrière automatique terminé)".to_string());
-        if let Some(l) = taskmgr.steps.last_mut() {
+        boost_row.st = St::Fail;
+        boost_row.error = Some("Copie impossible : accès refusé. (retour arrière automatique terminé)".to_string());
+        if let Some(l) = boost_row.steps.last_mut() {
             l.st = St::Fail;
         }
     }
-    *progress::PROGRESS.lock_safe() = vec![debloat, taskmgr];
+    *progress::PROGRESS.lock_safe() = vec![debloat, boost_row];
 }
 
-/// Met la fenêtre sur la page de OXYDE_PREVIEW_PAGE (accueil, restauration, debloat, nettoyage, confirm-nettoyage, taches, reglages,
+/// Met la fenêtre sur la page de OXYDE_PREVIEW_PAGE (accueil, restauration, debloat, nettoyage, confirm-nettoyage, acceleration, reglages,
 /// confirm, confirm-one, confirm-multi, confirm-off, confirm-rollback, progress, done, done-error, remove-progress,
 /// remove-done, setup, setup-update, drop) avec des modules simulés. OXYDE_PREVIEW_ON (liste de pages) choisit les modules
 /// activés ; OXYDE_PREVIEW_SCROLL, _HOVER et _FOCUS posent un défilement, un survol et un focus clavier. Ne lit que l'état du système, n'écrit rien.
 pub(crate) unsafe fn preview_setup(hwnd: HWND) {
-    let on = env::var("OXYDE_PREVIEW_ON").unwrap_or_else(|_| "taches".to_string());
+    let on = env::var("OXYDE_PREVIEW_ON").unwrap_or_else(|_| "acceleration".to_string());
     for (i, f) in INSTALLED.iter().enumerate() {
         f.store(on == "all" || on.split(',').any(|s| s.trim() == PLUGINS[i].slug), Relaxed);
     }
@@ -114,18 +114,18 @@ pub(crate) unsafe fn preview_setup(hwnd: HWND) {
         }
         "confirm-one" => {
             sync_selection();
-            SELECTED[pos("rtaskmgr-win32")].store(true, Relaxed);
+            SELECTED[pos("rboost_row-win32")].store(true, Relaxed);
             ask_plan(hwnd);
         }
         "confirm-multi" => {
             INSTALLED.iter().for_each(|f| f.store(false, Relaxed));
             sync_selection();
-            ready().for_each(|i| SELECTED[i].store(true, Relaxed));
+            rows().for_each(|i| SELECTED[i].store(true, Relaxed));
             ask_plan(hwnd);
         }
         "confirm-off" => {
             sync_selection();
-            SELECTED[pos("rtaskmgr-win32")].store(false, Relaxed);
+            SELECTED[pos("rboost_row-win32")].store(false, Relaxed);
             ask_plan(hwnd);
         }
         "confirm-rollback" => dialog_remove(),
@@ -155,7 +155,7 @@ pub(crate) unsafe fn preview_setup(hwnd: HWND) {
             demo_journal(false, fail);
             REMOVING_ALL.set(page == "remove-done");
             *MSG.lock_safe() = if fail {
-                ("Erreur : Gestionnaire des tâches: schtasks /create : Accès refusé. Activé : Débloat.".to_string(), false)
+                ("Erreur : Gestionnaire des tâches: Copie impossible : accès refusé. Activé : Débloat.".to_string(), false)
             } else if page == "remove-done" {
                 ("Oxyde a été supprimé.".to_string(), true)
             } else {

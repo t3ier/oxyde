@@ -109,7 +109,7 @@ fn update_self() -> Result<String, String> {
         }
     }
     if let Err(e) = retire_modules() {
-        errs.push(format!("explorateur de fichiers : {e}"));
+        errs.push(format!("modules abandonnés : {e}"));
     }
     restart_modules(&stopped);
     if errs.is_empty() {
@@ -151,7 +151,7 @@ pub(crate) fn sync_modules() {
             }
         }
         if let Err(e) = retire_modules() {
-            errs.push(format!("explorateur de fichiers : {e}"));
+            errs.push(format!("modules abandonnés : {e}"));
         }
         restart_modules(&stopped);
         log(&format!("modules remis à jour au démarrage ({}) : {}", current(), if errs.is_empty() { "ok".into() } else { errs.join(" ; ") }));

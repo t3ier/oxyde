@@ -11,10 +11,9 @@ pub(crate) mod restore;
 mod retired;
 mod session;
 mod swap;
-mod taskmgr;
 mod tools;
 pub(crate) mod update;
-pub(crate) use {running::*, retired::*, home::*, photos::*, session::*, taskmgr::*, tools::*};
+pub(crate) use {running::*, retired::*, home::*, photos::*, session::*, tools::*};
 
 pub(crate) fn out(prog: &str, args: &[&str]) -> Result<String, String> {
     // reg.exe: HKCU means the signed-in user's, not the elevated account's (see session.rs)
@@ -213,7 +212,7 @@ pub(crate) fn rollback() -> Result<String, String> {
     progress::queue(&rows);
     let mut errs = Vec::new();
     if let Err(e) = retire_modules() {
-        errs.push(format!("explorateur de fichiers : {e}"));
+        errs.push(format!("modules abandonnés : {e}"));
     }
     for i in todo {
         progress::begin(i, false);

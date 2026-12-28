@@ -73,7 +73,6 @@ thread_local! {
     static KEYS: Cell<bool> = const { Cell::new(false) }; // la dernière entrée était une touche : l'anneau de focus se voit
     static MOUSE: Cell<(f32, f32)> = const { Cell::new((-1.0, -1.0)) };
     static DOWN: Cell<Option<usize>> = const { Cell::new(None) };
-    static DRAG: Cell<Option<usize>> = const { Cell::new(None) };
     static SNAP: RefCell<Option<Rc<Snap>>> = const { RefCell::new(None) };
 }
 
@@ -122,16 +121,9 @@ pub(crate) fn set_start_page(p: StartPage) {
     });
 }
 
-/// Les modules avec un interrupteur, dans l'ordre d'installation.
-pub(crate) fn ready() -> impl Iterator<Item = usize> {
-    (0..PLUGINS.len()).filter(|&i| PLUGINS[i].actions.is_some() && PLUGINS[i].bulk)
-}
-/// Le second groupe : sur demande seulement (débloat, nettoyage, capture, photos).
-pub(crate) fn extras() -> impl Iterator<Item = usize> {
-    (0..PLUGINS.len()).filter(|&i| PLUGINS[i].actions.is_some() && !PLUGINS[i].bulk)
-}
+/// Les modules avec un interrupteur.
 pub(crate) fn rows() -> impl Iterator<Item = usize> {
-    ready().chain(extras())
+    (0..PLUGINS.len()).filter(|&i| PLUGINS[i].actions.is_some())
 }
 
 /// Les modules du menu : l'ordre alphabétique des noms affichés.

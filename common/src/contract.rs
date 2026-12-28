@@ -1,7 +1,6 @@
 //! Ce que l'application racine et les plugins se doivent l'un à l'autre : noms de fichiers, de classes de fenêtre, de
 //! messages et d'arguments. Un seul endroit, pour qu'un renommage casse la compilation plutôt que l'installateur.
 
-pub const TASKMGR_EXE: &str = "rtaskmgr-win32.exe";
 pub const DEBLOAT_EXE: &str = "debloat.exe";
 pub const CAPTURE_EXE: &str = "capture.exe";
 
@@ -27,7 +26,7 @@ mod tests {
 
     #[test]
     fn executables_are_exe_files_and_the_trigger_is_in_the_app_range() {
-        for e in [TASKMGR_EXE, DEBLOAT_EXE, CAPTURE_EXE, PROJECTS_EXE] {
+        for e in [DEBLOAT_EXE, CAPTURE_EXE, PROJECTS_EXE] {
             assert!(e.ends_with(".exe"), "{e}");
         }
         assert!(WM_CAPTURE_TRIGGER >= 0x8000, "WM_APP + n");

@@ -7,8 +7,6 @@ pub(crate) enum Key {
     CloseDialog(bool),
     MoveFocus(bool),
     Activate(usize),
-    /// Flèche gauche/droite sur l'élément qui a le focus : règle un curseur, sinon déplace le focus.
-    Nudge(usize, bool),
     Scroll(f32),
     Ignore,
 }
@@ -20,7 +18,7 @@ pub(crate) fn key_action(vk: u16, shift: bool, dialog: bool, confirmable: bool, 
         (VK_TAB, _) => Key::MoveFocus(shift),
         (VK_RETURN | VK_SPACE, Some(i)) => Key::Activate(i),
         (VK_RETURN, _) if confirmable => Key::CloseDialog(true),
-        (VK_LEFT | VK_RIGHT, Some(i)) => Key::Nudge(i, vk == VK_LEFT),
+        (VK_LEFT | VK_RIGHT, Some(_)) => Key::MoveFocus(vk == VK_LEFT),
         (VK_UP | VK_DOWN, Some(_)) if !dialog => Key::MoveFocus(vk == VK_UP),
         (VK_UP, _) => Key::Scroll(-32.0),
         (VK_DOWN, _) => Key::Scroll(32.0),
@@ -48,7 +46,7 @@ mod key_tests {
         assert_eq!(key_action(VK_DOWN, false, false, false, Some(0)), Key::MoveFocus(false));
         assert_eq!(key_action(VK_DOWN, false, true, false, Some(0)), Key::Scroll(32.0));
         assert_eq!(key_action(VK_UP, false, false, false, None), Key::Scroll(-32.0));
-        assert_eq!(key_action(VK_LEFT, false, false, false, Some(2)), Key::Nudge(2, true));
+        assert_eq!(key_action(VK_LEFT, false, false, false, Some(2)), Key::MoveFocus(true));
         assert_eq!(key_action(VK_LEFT, false, false, false, None), Key::Ignore);
     }
 
