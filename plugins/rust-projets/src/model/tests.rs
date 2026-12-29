@@ -77,3 +77,12 @@ fn ids_are_unique_and_an_import_can_run_twice() {
     assert_eq!((d.tasks.len(), d.new_id()), (1, 96));
     assert_eq!(base64_decode("YWJjZA==").unwrap(), b"abcd");
 }
+
+#[test]
+fn the_client_is_split_from_the_title_once() {
+    let mut d = Data { projects: vec![Project { id: 1, name: "ACME – Migration".into(), ..Default::default() }, Project { id: 2, client: Some(String::new()), name: "A – B".into(), ..Default::default() }, Project { id: 3, name: "Sans client".into(), ..Default::default() }], ..Default::default() };
+    d.split_clients();
+    let got: Vec<(&str, &str)> = d.projects.iter().map(|p| (p.client(), p.name.as_str())).collect();
+    assert_eq!(got, [("ACME", "Migration"), ("", "A – B"), ("", "Sans client")]);
+    assert_eq!(d.projects[0].label(), "ACME – Migration");
+}

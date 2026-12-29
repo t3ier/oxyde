@@ -29,7 +29,10 @@ pub fn load(dir: &Path) -> Result<Data, String> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Data::default()),
         Err(e) => return Err(format!("{} : {e}", f.display())),
     };
-    serde_json::from_slice(&bytes).map_err(|e| {
+    serde_json::from_slice(&bytes).map(|mut d: Data| {
+        d.split_clients();
+        d
+    }).map_err(|e| {
         let aside = dir.join("projets-illisible.json");
         match fs::rename(&f, &aside) {
             Ok(()) => format!("Le fichier des projets est illisible ({e}). Il a été mis de côté : {}", aside.display()),

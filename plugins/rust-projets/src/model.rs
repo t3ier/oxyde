@@ -1,5 +1,6 @@
 //! Données des projets et logique pure (dates, rappels, recherche, adresses). Aucun accès au disque ni à Windows.
 use serde::{Deserialize, Serialize};
+use oxyde_common::design::{self, icon as ic, Teinte};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -13,10 +14,21 @@ pub enum State {
 }
 
 impl State {
+    /// Le symbole de l'état et sa couleur, les mêmes partout.
+    pub fn symbol(self) -> (&'static str, u32) {
+        match self {
+            State::PasCommence => (ic::RING, design::atone()),
+            State::Planifie => (ic::CALENDAR, design::teinte(Teinte::Violet)),
+            State::EnCours => (ic::PLAY, design::teinte(Teinte::Bleu)),
+            State::EnAttente => (ic::PAUSE, design::teinte(Teinte::Orange)),
+            State::Termine => (ic::COMPLETED, design::teinte(Teinte::Vert)),
+        }
+    }
+
     /// Ordre d'affichage de la liste ; « Terminé » forme les archives, en bas.
     pub const LIST: [State; 5] = [State::EnCours, State::Planifie, State::EnAttente, State::PasCommence, State::Termine];
-    /// Les états proposés sur la fiche (« Terminer » a son bouton).
-    pub const CHOICES: [State; 4] = [State::PasCommence, State::Planifie, State::EnCours, State::EnAttente];
+    /// Les états proposés sur la fiche, du début à la fin.
+    pub const CHOICES: [State; 5] = [State::PasCommence, State::Planifie, State::EnCours, State::EnAttente, State::Termine];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -85,6 +97,9 @@ pub struct Reminder {
 #[serde(default)]
 pub struct Project {
     pub id: u64,
+    /// Absent : fichier d'avant ce champ, le nom « CLIENT – Titre » est alors séparé à la lecture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
     pub name: String,
     pub state: State,
     /// « AAAA-MM-JJ » ou vide.
@@ -105,7 +120,29 @@ pub struct Data {
     pub projects: Vec<Project>,
 }
 
+impl Project {
+    pub fn client(&self) -> &str {
+        self.client.as_deref().unwrap_or("")
+    }
+
+    /// « Client – Titre », pour les notifications.
+    pub fn label(&self) -> String {
+        if self.client().is_empty() { self.name.clone() } else { format!("{} – {}", self.client(), self.name) }
+    }
+}
+
 impl Data {
+    /// Sépare le client du titre dans les projets qui n'ont pas encore le champ.
+    pub fn split_clients(&mut self) {
+        for p in self.projects.iter_mut().filter(|p| p.client.is_none()) {
+            let split = p.name.split_once(" – ").map(|(c, n)| (c.trim().to_string(), n.trim().to_string()));
+            match split {
+                Some((c, n)) if !c.is_empty() && !n.is_empty() => (p.client, p.name) = (Some(c), n),
+                _ => p.client = Some(String::new()),
+            }
+        }
+    }
+
     /// Identifiant unique dans tout le fichier.
     pub fn new_id(&mut self) -> u64 {
         let max = self.projects.iter().flat_map(|p| {
@@ -160,7 +197,7 @@ pub fn fold(s: &str) -> String {
 
 /// Chaque mot cherché doit se trouver quelque part dans le projet (nom, liens, cases, notes, rappels).
 pub fn matches(p: &Project, query: &str) -> bool {
-    let mut all = fold(&p.name);
+    let mut all = fold(&p.label());
     let parts = p
         .links
         .iter()
@@ -180,7 +217,7 @@ pub fn group<'a>(d: &'a Data, s: State, query: &str) -> Vec<&'a Project> {
     let mut v: Vec<&Project> = d.projects.iter().filter(|p| p.state == s && matches(p, query)).collect();
     v.sort_by_key(|p| {
         let date = if s.date_label().is_some() && !p.date.is_empty() { p.date.clone() } else { "9999".into() };
-        (date, fold(&p.name))
+        (date, fold(p.client()), fold(&p.name))
     });
     v
 }
@@ -337,9 +374,10 @@ const DATE_HOUR: &str = "09:00";
 pub fn take_due(d: &mut Data, now: &str) -> Vec<Due> {
     let mut out = vec![];
     for p in d.projects.iter_mut().filter(|p| p.state != State::Termine) {
+        let name = p.label();
         for r in p.reminders.iter_mut().filter(|r| !r.notified && r.at.as_str() <= now) {
             r.notified = true;
-            out.push(Due { project: p.id, name: p.name.clone(), text: r.text.clone() });
+            out.push(Due { project: p.id, name: name.clone(), text: r.text.clone() });
         }
         if let Some(label) = p.state.date_label()
             && !p.date.is_empty()
@@ -347,7 +385,7 @@ pub fn take_due(d: &mut Data, now: &str) -> Vec<Due> {
             && format!("{} {DATE_HOUR}", p.date).as_str() <= now
         {
             p.date_notified = true;
-            out.push(Due { project: p.id, name: p.name.clone(), text: format!("{label} : {}", Day::parse_iso(&p.date).map_or(p.date.clone(), Day::fr)) });
+            out.push(Due { project: p.id, name: name.clone(), text: format!("{label} : {}", Day::parse_iso(&p.date).map_or(p.date.clone(), Day::fr)) });
         }
     }
     out

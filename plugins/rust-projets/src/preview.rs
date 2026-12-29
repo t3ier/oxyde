@@ -1,5 +1,5 @@
 //! Aperçu (`OXYDE_PREVIEW=1`) pour les captures : des projets inventés, dans un dossier temporaire.
-//! `OXYDE_PROJETS_VIEW` = `liste` (défaut), `projet`, `rappel` ou `note`.
+//! `OXYDE_PROJETS_VIEW` = `liste` (défaut), `projet`, `rappel`, `note`, `ajout` ou `etats`.
 use crate::{app::{self, Form, View}, model::*};
 use std::path::PathBuf;
 use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
@@ -12,11 +12,11 @@ pub fn dir() -> PathBuf {
 
 fn demo(today: Day) -> Data {
     let mut d = Data::default();
-    let names = [("Rénovation du bureau", State::EnCours), ("Voyage à Lisbonne", State::Planifie), ("Site de l'association", State::EnAttente), ("Déclaration annuelle", State::PasCommence), ("Déménagement", State::Termine)];
-    for (name, state) in names {
+    let names = [("Mairie des Tilleuls", "Rénovation du bureau", State::EnCours), ("Famille Martin", "Voyage à Lisbonne", State::Planifie), ("Club de voile", "Site de l'association", State::EnAttente), ("", "Déclaration annuelle", State::PasCommence), ("Famille Martin", "Déménagement", State::Termine)];
+    for (client, name, state) in names {
         let id = d.new_id();
         let date = if state.date_label().is_some() { today.plus(12).iso() } else { String::new() };
-        d.projects.push(Project { id, name: name.into(), state, date, ..Default::default() });
+        d.projects.push(Project { id, client: Some(client.into()), name: name.into(), state, date, ..Default::default() });
     }
     d.tasks = vec![Check { id: 50, text: "Rappeler le plombier".into(), done: false }, Check { id: 51, text: "Acheter des ampoules".into(), done: true }];
     let link = |id, name: &str, url: &str| Link { id, name: name.into(), url: url.into(), ..Default::default() };
@@ -53,6 +53,11 @@ pub fn start(h: HWND) {
                 a.open_form(Some(Form::Reminder(None)), Some("rem_text"));
             }
             "note" => a.go(View::Note(p, 30)),
+            "ajout" => a.open_form(Some(Form::AddMenu), None),
+            "etats" => {
+                a.go(View::Project(p));
+                a.open_form(Some(Form::StateMenu), None);
+            }
             _ => a.relayout(),
         }
     });

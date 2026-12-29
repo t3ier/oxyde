@@ -35,7 +35,14 @@ fn perform(a: &mut App, act: Act) -> Option<String> {
             a.relayout();
         }
         Act::Back => back(a),
-        Act::NewProject => a.open_form(Some(Form::NewProject), Some("name")),
+        Act::Add => a.open_form((a.form != Some(Form::AddMenu)).then_some(Form::AddMenu), None),
+        Act::NewProject => a.open_form(Some(Form::NewProject), Some("client")),
+        Act::NewTask => {
+            a.tasks_folded = false;
+            a.scroll = 0;
+            a.open_form(None, Some("task"));
+        }
+        Act::StateMenu => a.open_form((a.form != Some(Form::StateMenu)).then_some(Form::StateMenu), None),
         Act::Toggle(s) => {
             if !a.collapsed.remove(&s) {
                 a.collapsed.insert(s);
@@ -55,8 +62,6 @@ fn perform(a: &mut App, act: Act) -> Option<String> {
         }
         Act::Rename => a.open_form(Some(Form::Rename), Some("name")),
         Act::SetState(s) => set_state(a, project?, s),
-        Act::Finish => set_state(a, project?, State::Termine),
-        Act::Reopen => set_state(a, project?, State::EnCours),
         Act::AddLink => a.open_form(Some(Form::Link(None)), Some("link_name")),
         Act::OpenLink(id) => {
             let url = a.data.project(project?)?.links.iter().find(|l| l.id == id)?.url.clone();
@@ -204,21 +209,33 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
         a.open_form(None, None);
         return None;
     }
+    // Entrée dans le client d'un projet encore sans titre : passer au titre
+    if key == "client" && a.field_text("name").trim().is_empty() {
+        if let Some(h) = a.fields.get("name") {
+            // SAFETY: champ enfant vivant.
+            unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus(*h) };
+        }
+        return None;
+    }
     match a.form? {
+        Form::AddMenu | Form::StateMenu => {}
         Form::NewProject => {
             let name = a.field_text("name").trim().to_string();
             if name.is_empty() {
                 return None;
             }
             let id = a.data.new_id();
-            a.data.projects.push(model::Project { id, name, ..Default::default() });
+            let client = Some(a.field_text("client").trim().to_string());
+            a.data.projects.push(model::Project { id, client, name, ..Default::default() });
             a.save();
             a.go(View::Project(id));
         }
         Form::Rename => {
             let name = a.field_text("name").trim().to_string();
             if !name.is_empty() {
-                a.data.project_mut(project?)?.name = name;
+                let client = a.field_text("client").trim().to_string();
+                let p = a.data.project_mut(project?)?;
+                (p.client, p.name) = (Some(client), name);
                 a.save();
             }
             a.open_form(None, None);

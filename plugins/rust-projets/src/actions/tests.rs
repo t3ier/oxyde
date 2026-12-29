@@ -108,9 +108,9 @@ fn a_project_is_created_filled_and_searched() {
     assert_eq!(submit(&mut a, "search"), None);
     assert_eq!(a.view, View::Project(id), "Entrée ouvre le premier résultat");
 
-    perform(&mut a, Act::Finish);
+    perform(&mut a, Act::SetState(State::Termine));
     assert_eq!(a.data.projects[0].state, State::Termine);
-    perform(&mut a, Act::Reopen);
+    perform(&mut a, Act::SetState(State::EnCours));
     assert_eq!(a.data.projects[0].state, State::EnCours);
     // SAFETY: fenêtre créée par ce test.
     unsafe { DestroyWindow(h) };

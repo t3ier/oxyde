@@ -27,6 +27,10 @@ pub enum View {
 /// La saisie ouverte dans l'écran (une seule à la fois).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Form {
+    /// Le menu du bouton « + » : projet ou tâche.
+    AddMenu,
+    /// La liste des états, sous le bouton d'état.
+    StateMenu,
     NewProject,
     Rename,
     Link(Option<u64>),
