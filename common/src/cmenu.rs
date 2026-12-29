@@ -18,7 +18,6 @@ thread_local! {
     static SCALE: Cell<f32> = const { Cell::new(1.0) };
     static FONTS: RefCell<Vec<(dz::Type, usize)>> = const { RefCell::new(Vec::new()) };
     static GLYPHS: RefCell<Vec<(u32, &'static str)>> = const { RefCell::new(Vec::new()) };
-    static COLORS: RefCell<Vec<(u32, u32)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn sc(v: i32) -> i32 { (v as f32 * SCALE.get()).round() as i32 }
@@ -136,9 +135,6 @@ thread_local! {
 
 /// Icons for the next menu's entries by command id (a plain menu has no room for an image): `(id, glyph)`.
 pub fn glyphs(v: &[(u32, &'static str)]) { GLYPHS.with_borrow_mut(|g| *g = v.to_vec()); }
-
-/// Icon colours for the next menu, by command id: `(id, colour)`; the others keep the charter's tint.
-pub fn colors(v: &[(u32, u32)]) { COLORS.with_borrow_mut(|c| *c = v.to_vec()); }
 
 // (label, exact, icon); the longest matching label wins.
 use dz::icon as ic;
@@ -460,7 +456,7 @@ unsafe fn paint(hwnd: HWND, owner: Owner) {
                 draw_bitmap(dc, it.bmp, icon_box, it.disabled);
             } else if !it.glyph.is_empty() && !it.checked {
                 SelectObject(dc, f_glyph as _);
-                text(dc, it.glyph, icon_box, if it.disabled { dz::discret() } else { COLORS.with_borrow(|c| c.iter().find(|x| x.0 == it.id).map(|x| x.1)).or_else(|| dz::glyphe_teinte(it.glyph)).unwrap_or(dz::atone()) }, DT_CENTER);
+                text(dc, it.glyph, icon_box, if it.disabled { dz::discret() } else { dz::glyphe_teinte(it.glyph).unwrap_or(dz::atone()) }, DT_CENTER);
             } else if it.checked {
                 SelectObject(dc, f_glyph as _);
                 text(dc, dz::icon::CHECK, icon_box, ink, DT_CENTER);
@@ -624,6 +620,5 @@ pub unsafe fn track(parent: HWND, hm: HMENU, pt: POINT, owner: Owner) -> i32 {
     OWNER.set(None);
     free_fonts();
     GLYPHS.with_borrow_mut(|g| g.clear());
-    COLORS.with_borrow_mut(|c| c.clear());
     DONE.take().unwrap_or(0)
 }

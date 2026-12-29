@@ -1,5 +1,5 @@
 //! Ce que font les clics, le clavier et les menus.
-use crate::{app::{self, current, App, Form, View}, model::{self, Day, State}, scene::Act, store, system, web};
+use crate::{app::{self, current, App, Form, View}, model::{self, Day, State}, scene::Act, status::{self, Mark}, store, system, web};
 use windows_sys::Win32::{Foundation::POINT, Graphics::Gdi::ClientToScreen};
 use oxyde_common::{design::{self, icon as ic}, dialog};
 
@@ -158,10 +158,10 @@ fn dropdown(act: Act) {
         }
         return;
     }
-    let items: Vec<(u32, &str, &'static str)> = State::CHOICES.iter().enumerate().map(|(n, s)| (n as u32 + 1, s.label(), s.symbol().0)).collect();
-    let colors: Vec<(u32, u32)> = State::CHOICES.iter().enumerate().map(|(n, s)| (n as u32 + 1, s.symbol().1)).collect();
+    let items: Vec<(u32, &str, &'static str)> = State::CHOICES.iter().enumerate().map(|(n, s)| (n as u32 + 1, s.label(), "")).collect();
+    let images: Vec<_> = State::CHOICES.iter().enumerate().map(|(n, s)| (n as u32 + 1, status::bitmap(Mark::State(*s)))).collect();
     let marked = State::CHOICES.iter().position(|s| Some(*s) == current).map_or(0, |n| n as u32 + 1);
-    let picked = system::menu_at(h, &items, pt, &colors, marked);
+    let picked = system::menu_at(h, &items, pt, &images, marked);
     if let Some(s) = State::CHOICES.get((picked as usize).wrapping_sub(1)) {
         run(Act::SetState(*s));
     }

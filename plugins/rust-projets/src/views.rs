@@ -1,5 +1,5 @@
 //! Mise en page des écrans : la liste des projets, la fiche d'un projet, l'en-tête d'une note.
-use crate::{app::{App, Form, View}, canvas::{self, CENTER, LEFT, RIGHT, WRAP}, model::{self, Day, State}, scene::*, store, web};
+use crate::{app::{App, Form, View}, canvas::{self, CENTER, LEFT, RIGHT, WRAP}, model::{self, Day, State}, scene::*, status::Mark, store, web};
 use oxyde_common::design::{self, gab::*, icon as ic};
 use windows_sys::Win32::Foundation::RECT;
 
@@ -78,45 +78,28 @@ fn list(b: &mut Builder, app: &App) {
         shown += projects.len();
         // une recherche ouvre tous les groupes, archives comprises
         let open = !app.query.is_empty() || !app.collapsed.contains(&state);
-        if !fold_head(b, Some(state.symbol()), format!("{}  ·  {}", state.group(), projects.len()), open, Act::Toggle(state)) {
+        if !fold_head(b, Some(state), format!("{}  ·  {}", state.group(), projects.len()), open, Act::Toggle(state)) {
             b.y += b.sc(G4);
             continue;
         }
         for p in projects {
-            let mut info = vec![];
-            if let (Some(label), Some(day)) = (p.state.date_label(), Day::parse_iso(&p.date)) {
-                info.push(format!("{label} {}", day.fr()));
-            }
-            if let Some(r) = p.reminders.iter().filter(|r| !r.notified).min_by(|a, b| a.at.cmp(&b.at)) {
-                info.push(format!("Rappel {}", model::when_fr(&r.at)));
-            }
-            let done = p.checks.iter().filter(|c| c.done).count();
-            if !p.checks.is_empty() {
-                info.push(format!("{done}/{} cases", p.checks.len()));
-            }
-            // client sur la première ligne, titre dessous, puis les dates
+            // client sur la première ligne, titre dessous
             let mut lines = vec![];
             if !p.client().is_empty() {
-                lines.push((p.client().to_string(), design::BODY_STRONG, design::texte()));
-                lines.push((p.name.clone(), design::BODY, design::texte_2()));
+                lines.push((p.client(), design::BODY_STRONG, design::texte()));
+                lines.push((p.name.as_str(), design::BODY, design::texte_2()));
             } else {
-                lines.push((p.name.clone(), design::BODY_STRONG, design::texte()));
-            }
-            if !info.is_empty() {
-                lines.push((info.join("  ·  "), design::CAPTION, design::atone()));
+                lines.push((p.name.as_str(), design::BODY_STRONG, design::texte()));
             }
             let line = b.sc(G18);
-            let row = rect(b.x, b.y, b.w, (lines.len() as i32 * line + b.sc(G20)).max(b.sc(G48)));
+            let row = rect(b.x, b.y, b.w, (lines.len() as i32 * line + b.sc(G20)).max(b.sc(G44)));
             b.hit(row, Act::Open(p.id), Some(oxyde_common::style::card()), Some(design::bord()), design::fond_3());
             let mut y = row.top + (row.bottom - row.top - lines.len() as i32 * line) / 2;
-            let (g, color) = state.symbol();
-            b.glyph(rect(row.left + b.sc(G10), y, b.sc(G20), line), g, color);
-            let tx = row.left + b.sc(G40);
             for (text, t, color) in lines {
-                b.text(rect(tx, y, row.right - tx - b.sc(G10), line), text, t, color, LEFT);
+                b.text(rect(row.left + b.sc(G12), y, b.w - b.sc(G24), line), text, t, color, LEFT);
                 y += line;
             }
-            b.y = row.bottom + b.sc(G8);
+            b.y = row.bottom + b.sc(G6);
         }
         b.y += b.sc(G8);
     }
@@ -132,13 +115,13 @@ fn list(b: &mut Builder, app: &App) {
 }
 
 /// Une rubrique repliable de la liste ; `true` si elle est ouverte.
-fn fold_head(b: &mut Builder, symbol: Option<(&'static str, u32)>, title: String, open: bool, act: Act) -> bool {
+fn fold_head(b: &mut Builder, state: Option<State>, title: String, open: bool, act: Act) -> bool {
     let head = rect(b.x, b.y, b.w, b.sc(design::H_ROW_S));
     b.hit(head, act, None, None, design::fond_3());
     b.glyph(rect(b.x, b.y, b.sc(G24), head.bottom - head.top), if open { ic::CHEVRON_DOWN } else { ic::CHEVRON_RIGHT }, design::atone());
     let mut left = b.x + b.sc(G28);
-    if let Some((g, color)) = symbol {
-        b.glyph(rect(left, b.y, b.sc(G20), head.bottom - head.top), g, color);
+    if let Some(state) = state {
+        b.push(rect(left, b.y, b.sc(G20), head.bottom - head.top), Draw::Mark(Mark::State(state)));
         left += b.sc(G26);
     }
     b.text(RECT { left, ..head }, title, design::CAPTION_STRONG, design::texte_2(), LEFT);
@@ -159,15 +142,7 @@ fn tasks(b: &mut Builder, app: &App) -> usize {
         b.y += b.sc(G8);
         return found.len();
     }
-    for t in &found {
-        if app.form == Some(Form::Task(t.id)) {
-            b.field(b.x, b.w, "task_edit", "Texte de la tâche, puis Entrée", &t.text);
-            b.y += b.sc(design::H_FIELD + G2);
-            continue;
-        }
-        let (g, color) = if t.done { (ic::CHECKBOX_DONE, design::texte()) } else { (ic::CHECKBOX, design::atone()) };
-        wrapped_row(b, Act::ToggleTask(t.id), (g, color), &t.text, if t.done { design::atone() } else { design::texte() }, 0);
-    }
+    task_card(b, app, &found);
     if adding {
         b.y += b.sc(G4);
         b.field(b.x, b.w, "task", "Nouvelle tâche, puis Entrée", "");
@@ -178,8 +153,37 @@ fn tasks(b: &mut Builder, app: &App) -> usize {
 }
 
 /// Titre de section, avec son bouton « + » à droite.
+/// Les tâches dans une carte : case ronde, texte à la ligne, filet entre deux.
+fn task_card(b: &mut Builder, app: &App, tasks: &[&model::Check]) {
+    if tasks.is_empty() {
+        return;
+    }
+    let (side, pad) = (b.sc(G40), b.sc(G12));
+    let width = b.w - side - pad;
+    let heights: Vec<i32> = tasks.iter().map(|t| if app.form == Some(Form::Task(t.id)) { b.sc(design::H_FIELD + G8) } else { (canvas::text_height(&t.text, design::BODY, b.dpi, width) + b.sc(G18)).max(b.sc(G40)) }).collect();
+    b.push(rect(b.x, b.y, b.w, heights.iter().sum()), Draw::Fill { color: oxyde_common::style::card(), radius: design::R_CARD, border: Some(design::bord()) });
+    for (i, (t, h)) in tasks.iter().zip(heights).enumerate() {
+        if i > 0 {
+            b.push(rect(b.x + side, b.y, b.w - side - 1, 1), Draw::Fill { color: design::divider(), radius: 0, border: None });
+        }
+        if app.form == Some(Form::Task(t.id)) {
+            b.y += b.sc(G4);
+            b.field(b.x + b.sc(G4), b.w - b.sc(G8), "task_edit", "Texte de la tâche, puis Entrée", &t.text);
+            b.y += h - b.sc(G4);
+            continue;
+        }
+        b.hit(rect(b.x + 1, b.y + 1, b.w - 2, h - 2), Act::ToggleTask(t.id), None, None, design::fond_3());
+        let line = canvas::text_height("", design::BODY, b.dpi, width);
+        let th = canvas::text_height(&t.text, design::BODY, b.dpi, width);
+        let top = b.y + (h - th) / 2;
+        b.push(rect(b.x, top, side, line), Draw::Mark(Mark::Task(t.done)));
+        b.text(rect(b.x + side, top, width, th), t.text.as_str(), design::BODY, if t.done { design::atone() } else { design::texte() }, WRAP);
+        b.y += h;
+    }
+}
+
 /// Titre de section repliable, avec ses boutons à droite ; `true` si elle est dépliée.
-fn section(b: &mut Builder, app: &App, title: &'static str, add: Option<Act>, extra: Option<(&str, Act)>) -> bool {
+fn section(b: &mut Builder, app: &App, title: &'static str, add: Option<Act>, open_all: Option<Act>) -> bool {
     let open = !app.folded.contains(title);
     b.y += b.sc(G12);
     let h = b.sc(design::H_CONTROL_S);
@@ -191,9 +195,9 @@ fn section(b: &mut Builder, app: &App, title: &'static str, add: Option<Act>, ex
         right -= h;
         b.button(rect(right, b.y, h, h), Some(ic::ADD), "", Kind::Quiet, act);
     }
-    if let Some((label, act)) = extra {
-        let w = b.sc(G110 + G10);
-        b.button(rect(right - w - b.sc(G8), b.y, w, h), Some(ic::NEW_WINDOW), label, Kind::Secondary, act);
+    if let Some(act) = open_all {
+        b.scene.tips.push((act.clone(), "Tout ouvrir".into()));
+        b.button(rect(right - h - b.sc(G4), b.y, h, h), Some(ic::NEW_WINDOW), "", Kind::Quiet, act);
     }
     b.y += h + b.sc(G6);
     open
@@ -250,8 +254,7 @@ fn project(b: &mut Builder, app: &App, id: u64) {
     // un seul bouton : l'état courant ; au clic, la liste de tous les états
     let r = rect(b.x, b.y, b.sc(G200), h);
     b.hit(r, Act::StateMenu, Some(oxyde_common::style::card()), Some(design::bord()), design::fond_3());
-    let (g, color) = p.state.symbol();
-    b.glyph(rect(r.left + b.sc(G10), r.top, b.sc(G20), h), g, color);
+    b.push(rect(r.left + b.sc(G10), r.top, b.sc(G20), h), Draw::Mark(Mark::State(p.state)));
     b.text(RECT { left: r.left + b.sc(G40), right: r.right - b.sc(G28), ..r }, p.state.label(), design::BODY_STRONG, design::texte(), LEFT);
     b.glyph(rect(r.right - b.sc(G28), r.top, b.sc(G20), h), ic::CHEVRON_DOWN, design::atone());
     b.y += h + b.sc(G8);
@@ -270,7 +273,7 @@ fn project(b: &mut Builder, app: &App, id: u64) {
 }
 
 fn links(b: &mut Builder, app: &App, p: &model::Project) {
-    let all = (p.links.len() > 1).then_some(("Tout ouvrir", Act::OpenAll));
+    let all = (p.links.len() > 1).then_some(Act::OpenAll);
     if !section(b, app, "Liens", Some(Act::AddLink), all) {
         return;
     }

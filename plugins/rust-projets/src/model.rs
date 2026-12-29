@@ -1,6 +1,6 @@
 //! Données des projets et logique pure (dates, rappels, recherche, adresses). Aucun accès au disque ni à Windows.
 use serde::{Deserialize, Serialize};
-use oxyde_common::design::{self, icon as ic, Teinte};
+use oxyde_common::design::{self, Teinte};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -14,14 +14,14 @@ pub enum State {
 }
 
 impl State {
-    /// Le symbole de l'état et sa couleur, les mêmes partout.
-    pub fn symbol(self) -> (&'static str, u32) {
+    /// La couleur de l'état, la même partout.
+    pub fn color(self) -> u32 {
         match self {
-            State::PasCommence => (ic::RING, design::atone()),
-            State::Planifie => (ic::CALENDAR, design::teinte(Teinte::Violet)),
-            State::EnCours => (ic::PLAY, design::teinte(Teinte::Bleu)),
-            State::EnAttente => (ic::PAUSE, design::teinte(Teinte::Orange)),
-            State::Termine => (ic::COMPLETED, design::teinte(Teinte::Vert)),
+            State::PasCommence => design::atone(),
+            State::Planifie => design::teinte(Teinte::Violet),
+            State::EnCours => design::teinte(Teinte::Bleu),
+            State::EnAttente => design::teinte(Teinte::Orange),
+            State::Termine => design::teinte(Teinte::Vert),
         }
     }
 

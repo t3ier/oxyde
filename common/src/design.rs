@@ -474,11 +474,6 @@ pub fn glyphe_teinte(glyph: &str) -> Option<u32> {
 pub mod icon {
     // navigation et fenêtre
     pub const CLOSE: &str = "\u{E711}";
-    // états d'un projet
-    pub const RING: &str = "\u{EA3A}";
-    pub const CALENDAR: &str = "\u{E787}";
-    pub const PAUSE: &str = "\u{E769}";
-    pub const COMPLETED: &str = "\u{E930}";
     pub const SAVE: &str = "\u{E74E}";
     pub const CAMERA: &str = "\u{E722}";
     pub const MINIMIZE: &str = "\u{E921}";

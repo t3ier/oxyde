@@ -1,6 +1,7 @@
 //! Ce qui touche à Windows : icône et notifications à côté de l'horloge, raccourci clavier, presse-papiers, fichiers déposés.
 use oxyde_common::{design::icon as ic, wstr::wide};
 use std::{path::PathBuf, ptr::{null, null_mut}};
+use windows_sys::Win32::Graphics::Gdi::{DeleteObject, HBITMAP};
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, SYSTEMTIME},
     Graphics::GdiPlus::*,
@@ -79,8 +80,8 @@ pub fn menu(h: HWND, items: &[(u32, &str, &'static str)]) -> i32 {
     menu_at(h, items, pt, &[], 0)
 }
 
-/// Le même menu à un point donné de l'écran ; `colors` impose la couleur d'icônes, `current` met un choix en gras.
-pub fn menu_at(h: HWND, items: &[(u32, &str, &'static str)], pt: POINT, colors: &[(u32, u32)], current: u32) -> i32 {
+/// Le même menu à un point donné de l'écran ; `images` remplace des icônes (détruites ici), `current` met un choix en gras.
+pub fn menu_at(h: HWND, items: &[(u32, &str, &'static str)], pt: POINT, images: &[(u32, HBITMAP)], current: u32) -> i32 {
     // SAFETY: le menu est créé, suivi et détruit ici ; `pt` est rempli par l'appel.
     unsafe {
         let m = CreatePopupMenu();
@@ -88,13 +89,22 @@ pub fn menu_at(h: HWND, items: &[(u32, &str, &'static str)], pt: POINT, colors: 
             AppendMenuW(m, MF_STRING, *id as usize, wide(label).as_ptr());
         }
         oxyde_common::cmenu::glyphs(&items.iter().map(|(id, _, g)| (*id, *g)).collect::<Vec<_>>());
-        oxyde_common::cmenu::colors(colors);
+        for (id, image) in images {
+            let mut info: MENUITEMINFOW = std::mem::zeroed();
+            info.cbSize = size_of::<MENUITEMINFOW>() as u32;
+            info.fMask = MIIM_BITMAP;
+            info.hbmpItem = *image;
+            SetMenuItemInfoW(m, *id, 0, &info);
+        }
         if current != 0 {
             SetMenuDefaultItem(m, current, 0);
         }
         SetForegroundWindow(h);
         let id = oxyde_common::cmenu::track(h, m, pt, &|_, _, _| {});
         DestroyMenu(m);
+        for (_, image) in images {
+            DeleteObject(*image as _);
+        }
         id
     }
 }

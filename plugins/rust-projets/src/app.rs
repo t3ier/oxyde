@@ -471,6 +471,7 @@ impl App {
                     Draw::Nothing => {}
                     Draw::Text { s, t, color, flags } => g.text(s, r, *t, *color, *flags),
                     Draw::Glyph { g: glyph, px, color } => g.glyph(glyph, r, *px, *color),
+                    Draw::Mark(mark) => crate::status::draw(g.dc, *mark, r, self.sc(design::ICON_S + G2)),
                     Draw::SiteIcon(path) => {
                         if !g.image(path, r) {
                             g.glyph(design::icon::LINK, r, design::ICON_S, design::atone());

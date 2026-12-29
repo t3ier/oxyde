@@ -16,6 +16,7 @@ mod model;
 mod note;
 mod preview;
 mod scene;
+mod status;
 mod store;
 mod system;
 mod views;

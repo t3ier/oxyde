@@ -1,6 +1,6 @@
 //! Ce qu'un écran montre : une liste d'éléments positionnés, chacun éventuellement cliquable. La mise en page la construit, le
 //! dessin et la souris la relisent.
-use crate::model::State;
+use crate::{model::State, status::Mark};
 use oxyde_common::design::{self, Type, gab::*};
 use std::path::PathBuf;
 use windows_sys::Win32::Foundation::RECT;
@@ -54,6 +54,8 @@ pub enum Draw {
     Glyph { g: &'static str, px: i32, color: u32 },
     /// L'icône mise en cache d'un site, sinon le symbole de lien.
     SiteIcon(PathBuf),
+    /// Une pastille d'état ou de tâche, centrée.
+    Mark(Mark),
 }
 
 pub struct Item {
