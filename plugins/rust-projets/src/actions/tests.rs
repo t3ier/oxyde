@@ -32,6 +32,8 @@ fn app(hwnd: HWND) -> App {
         want_focus: None,
         editor: None,
         note_dirty: false,
+            note: None,
+            folded: Default::default(),
         hover: None,
         focus: None,
         press: None,
@@ -52,6 +54,7 @@ fn a_project_is_created_filled_and_searched() {
     a.relayout();
     assert!(a.fields.contains_key("search"));
 
+    perform(&mut a, Act::NewTask);
     a.set_field("task", "Une tâche");
     assert_eq!(submit(&mut a, "task"), None);
     let task = a.data.tasks[0].id;
@@ -82,6 +85,7 @@ fn a_project_is_created_filled_and_searched() {
     move_link(&mut a, links[1].1, 0);
     assert_eq!(a.data.projects[0].links[0].name, "Second");
 
+    perform(&mut a, Act::AddCheck);
     a.set_field("check", "Une case");
     assert_eq!(submit(&mut a, "check"), None);
     let check = a.data.projects[0].checks[0].id;
@@ -123,8 +127,8 @@ fn a_formatted_note_round_trips_and_an_empty_one_is_dropped() {
     a.data.projects.push(model::Project { id: 1, name: "P".into(), ..Default::default() });
     a.go(View::Project(1));
     perform(&mut a, Act::AddNote);
-    let View::Note(_, note) = a.view else { panic!("la note ne s'ouvre pas") };
-    a.set_field("note_title", "Titre");
+    let note = a.note.expect("la note s'ouvre dans la fiche");
+    a.data.projects[0].notes[0].title = "Titre".into();
     let e = a.editor.as_ref().expect("éditeur RichEdit").hwnd;
     // un fichier lâché sur l'éditeur remonte à la fenêtre : il n'a ni dépôt accepté ni cible OLE à lui
     // SAFETY: fenêtre enfant vivante.
@@ -145,7 +149,7 @@ fn a_formatted_note_round_trips_and_an_empty_one_is_dropped() {
     assert_eq!((n.title.as_str(), n.text.trim()), ("Titre", "Été en gras"));
     assert!(n.rtf.starts_with("{\\rtf") && n.rtf.contains("\\b") && n.rtf.contains("\\pntext"), "{}", n.rtf);
     // relue puis réécrite, la mise en forme reste
-    a.go(View::Note(1, note));
+    a.go(View::Project(1));
     let again = a.editor.as_ref().unwrap().rtf();
     assert!(again.contains("\\b") && again.contains("\\pntext"), "{again}");
 

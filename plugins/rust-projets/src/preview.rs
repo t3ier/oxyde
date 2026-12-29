@@ -1,5 +1,5 @@
 //! Aperçu (`OXYDE_PREVIEW=1`) pour les captures : des projets inventés, dans un dossier temporaire.
-//! `OXYDE_PROJETS_VIEW` = `liste` (défaut), `projet`, `rappel`, `note`, `ajout` ou `etats`.
+//! `OXYDE_PROJETS_VIEW` = `liste` (défaut), `projet` ou `rappel`.
 use crate::{app::{self, Form, View}, model::*};
 use std::path::PathBuf;
 use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
@@ -51,12 +51,6 @@ pub fn start(h: HWND) {
                 a.go(View::Project(p));
                 a.picked = Some(a.today.plus(1));
                 a.open_form(Some(Form::Reminder(None)), Some("rem_text"));
-            }
-            "note" => a.go(View::Note(p, 30)),
-            "ajout" => a.open_form(Some(Form::AddMenu), None),
-            "etats" => {
-                a.go(View::Project(p));
-                a.open_form(Some(Form::StateMenu), None);
             }
             _ => a.relayout(),
         }

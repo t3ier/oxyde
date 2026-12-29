@@ -23,6 +23,9 @@ pub enum Act {
     OpenLink(u64),
     OpenAll,
     ToggleCheck(u64),
+    /// Plier ou déplier une section de la fiche.
+    Fold(&'static str),
+    AddCheck,
     AddNote,
     OpenNote(u64),
     Format(Format),
@@ -77,6 +80,10 @@ pub struct Scene {
     pub items: Vec<Item>,
     pub fields: Vec<Field>,
     pub height: i32,
+    /// Infobulles : l'action de l'élément survolé et le texte à montrer.
+    pub tips: Vec<(Act, String)>,
+    /// La place de l'éditeur de note, en coordonnées de la page.
+    pub editor: Option<RECT>,
 }
 
 /// Construction : coordonnées en pixels réels, `y` descend au fil des ajouts.

@@ -21,16 +21,13 @@ pub const T_NOTE: usize = 2;
 pub enum View {
     List,
     Project(u64),
-    Note(u64, u64),
 }
 
 /// La saisie ouverte dans l'écran (une seule à la fois).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Form {
-    /// Le menu du bouton « + » : projet ou tâche.
-    AddMenu,
-    /// La liste des états, sous le bouton d'état.
-    StateMenu,
+    NewTask,
+    NewCheck,
     NewProject,
     Rename,
     Link(Option<u64>),
@@ -60,6 +57,10 @@ pub struct App {
     /// Le champ à prendre le clavier après la prochaine mise en page.
     pub want_focus: Option<&'static str>,
     pub editor: Option<Editor>,
+    /// La note montrée dans la fiche du projet ouvert.
+    pub note: Option<u64>,
+    /// Les sections de la fiche repliées (toutes dépliées au départ).
+    pub folded: HashSet<&'static str>,
     pub note_dirty: bool,
     pub hover: Option<usize>,
     pub focus: Option<usize>,
@@ -75,6 +76,14 @@ pub struct App {
     pub save_failed: bool,
     /// Quand un clic ailleurs a fermé la fenêtre : le clic sur l'icône qui l'a provoqué ne la rouvre pas.
     pub blurred: Option<std::time::Instant>,
+}
+
+/// Le projet ouvert.
+pub fn current(a: &App) -> Option<u64> {
+    match a.view {
+        View::Project(id) => Some(id),
+        View::List => None,
+    }
 }
 
 thread_local! {
@@ -164,6 +173,7 @@ impl App {
     /// Change d'écran : la note en cours est enregistrée, les champs et la saisie disparaissent.
     pub fn go(&mut self, view: View) {
         self.flush_note();
+        self.drop_empty_notes();
         self.close_fields();
         self.editor = None;
         self.view = view;
@@ -171,25 +181,48 @@ impl App {
         self.scroll = 0;
         self.focus = None;
         self.hover = None;
+        self.note = current(self).and_then(|id| self.data.project(id)?.notes.first().map(|n| n.id));
         if view == View::List {
             self.want_focus = Some("search");
         }
-        // une note neuve commence par son titre
-        let title_first = self.want_focus == Some("note_title");
         self.relayout();
-        if let View::Note(p, n) = view {
-            let rtf = self.data.project(p).and_then(|p| p.notes.iter().find(|x| x.id == n)).map_or(String::new(), |n| n.rtf.clone());
-            self.editor = Editor::new(self.hwnd, &rtf);
-            self.place_editor();
-            let target = if title_first { self.fields.get("note_title").copied() } else { self.editor.as_ref().map(|e| e.hwnd) };
-            if let Some(h) = target {
-                // SAFETY: fenêtre enfant vivante.
-                unsafe { SetFocus(h) };
-            }
-        }
         if let View::Project(p) = view {
             self.refresh_icons(p);
         }
+    }
+
+    /// Montre une autre note de la fiche et lui donne le clavier.
+    pub fn show_note(&mut self, note: Option<u64>) {
+        self.editor = None;
+        self.note = note;
+        self.relayout();
+        if let Some(e) = &self.editor {
+            // SAFETY: fenêtre enfant vivante.
+            unsafe { SetFocus(e.hwnd) };
+        }
+    }
+
+    /// En quittant une fiche : les notes restées vides ne sont pas gardées.
+    fn drop_empty_notes(&mut self) {
+        let Some(p) = current(self).and_then(|id| self.data.project_mut(id)) else { return };
+        let before = p.notes.len();
+        p.notes.retain(|n| !n.text.trim().is_empty() || !n.title.trim().is_empty());
+        if p.notes.len() != before {
+            self.save();
+        }
+    }
+
+    /// Crée, place ou retire l'éditeur selon la page.
+    fn sync_editor(&mut self) {
+        if self.scene.editor.is_none() {
+            self.editor = None;
+            return;
+        }
+        if self.editor.is_none() {
+            let rtf = current(self).and_then(|id| self.data.project(id)?.notes.iter().find(|n| Some(n.id) == self.note)).map_or(String::new(), |n| n.rtf.clone());
+            self.editor = Editor::new(self.hwnd, &rtf);
+        }
+        self.place_editor();
     }
 
     pub fn open_form(&mut self, form: Option<Form>, focus: Option<&'static str>) {
@@ -205,6 +238,7 @@ impl App {
         let max = (self.scene.height - self.client().bottom).max(0);
         self.scroll = self.scroll.clamp(0, max);
         self.sync_fields();
+        self.sync_editor();
         if let Some(key) = self.want_focus.take()
             && let Some(h) = self.fields.get(key).copied()
         {
@@ -276,10 +310,10 @@ impl App {
     }
 
     pub fn place_editor(&self) {
-        if let Some(e) = &self.editor {
-            let c = self.client();
-            let m = self.sc(G16);
-            e.place(RECT { left: m, top: self.header() + self.sc(G8), right: c.right - m, bottom: c.bottom - m });
+        if let (Some(e), Some(r)) = (&self.editor, self.scene.editor) {
+            let r = RECT { top: r.top - self.scroll, bottom: r.bottom - self.scroll, ..r };
+            // la part passée sous la rangée du haut est rognée
+            e.place(r, self.header() - r.top);
         }
     }
 
@@ -293,17 +327,18 @@ impl App {
         if !std::mem::take(&mut self.note_dirty) {
             return;
         }
-        let View::Note(p, n) = self.view else { return };
-        let title = self.fields.contains_key("note_title").then(|| self.field_text("note_title"));
-        let content = self.editor.as_ref().map(|e| (e.rtf(), e.text()));
-        if let Some(note) = self.data.project_mut(p).and_then(|p| p.notes.iter_mut().find(|x| x.id == n)) {
-            if let Some(t) = title {
-                note.title = t;
+        let (Some(id), Some((rtf, text))) = (current(self), self.editor.as_ref().map(|e| (e.rtf(), e.text()))) else { return };
+        // la première frappe dans une fiche sans note en crée une
+        if self.note.is_none() && !text.trim().is_empty() {
+            let new = self.data.new_id();
+            if let Some(p) = self.data.project_mut(id) {
+                p.notes.push(crate::model::Note { id: new, ..Default::default() });
+                self.note = Some(new);
             }
-            if let Some((rtf, text)) = content {
-                note.rtf = rtf;
-                note.text = text;
-            }
+        }
+        let note = self.note;
+        if let Some(n) = self.data.project_mut(id).and_then(|p| p.notes.iter_mut().find(|n| Some(n.id) == note)) {
+            (n.rtf, n.text) = (rtf, text);
             self.save();
         }
     }
@@ -446,6 +481,19 @@ impl App {
                     g.outline(r, design::repere(), design::R_CONTROL);
                 }
             }
+        }
+        // l'infobulle de l'élément survolé, au-dessus de lui, par-dessus tout le reste
+        // SAFETY: rognage du tampon courant.
+        unsafe { SelectClipRgn(g.dc, null_mut()) };
+        if let Some(i) = self.hover.and_then(|n| self.scene.items.get(n))
+            && let Some((_, text)) = self.scene.tips.iter().find(|(act, _)| Some(act) == i.act.as_ref())
+        {
+            let r = self.on_screen(i);
+            let (w, h) = ((g.text_width(text, design::CAPTION) + self.sc(G16)).min(c.right - self.sc(G16)), self.sc(G24));
+            let x = r.left.min(c.right - self.sc(G8) - w);
+            let tip = RECT { left: x, top: r.top - h - self.sc(G4), right: x + w, bottom: r.top - self.sc(G4) };
+            g.fill(tip, design::texte(), 0, None);
+            g.text(text, RECT { left: tip.left + self.sc(G8), right: tip.right - self.sc(G4), ..tip }, design::CAPTION, design::fond(), canvas::LEFT);
         }
     }
 }

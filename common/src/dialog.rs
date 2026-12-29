@@ -2,7 +2,7 @@
 //! `message(parent, titre, texte, boutons, défaut)` → l'index du bouton choisi ; Échap = le dernier bouton ; Entrée = le défaut.
 #![allow(unsafe_op_in_unsafe_fn)]
 use crate::design::gab::*;
-use crate::design::{self, BODY, BODY_STRONG, H_BUTTON, R_CONTROL, R_WINDOW};
+use crate::design::{self, BODY, BODY_STRONG, H_BUTTON, R_CONTROL};
 use crate::style;
 use std::cell::{Cell, RefCell};
 use windows_sys::Win32::{
@@ -160,8 +160,7 @@ pub fn message(parent: HWND, title: &str, text: &str, buttons: &[&str], default:
         let t = w(title);
         let hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, cls.as_ptr(), t.as_ptr(), WS_POPUP | WS_VISIBLE, x, y, cw, ch, parent, std::ptr::null_mut(), hi, std::ptr::null());
         if hwnd.is_null() { return buttons_len_last(); }
-        let rgn = CreateRoundRectRgn(0, 0, cw + 1, ch + 1, sc(s, R_WINDOW) * 2, sc(s, R_WINDOW) * 2);
-        SetWindowRgn(hwnd, rgn, 1);
+        crate::popup::round(hwnd); // contour, coins doux et ombre
         if !parent.is_null() { EnableWindow(parent, 0); }
         SetForegroundWindow(hwnd);
         SetFocus(hwnd);

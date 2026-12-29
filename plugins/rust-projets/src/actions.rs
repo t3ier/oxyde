@@ -1,9 +1,14 @@
 //! Ce que font les clics, le clavier et les menus.
-use crate::{app::{self, App, Form, View}, model::{self, Day, State}, scene::Act, store, system, web};
-use oxyde_common::{design::icon as ic, dialog};
+use crate::{app::{self, current, App, Form, View}, model::{self, Day, State}, scene::Act, store, system, web};
+use windows_sys::Win32::{Foundation::POINT, Graphics::Gdi::ClientToScreen};
+use oxyde_common::{design::{self, icon as ic}, dialog};
 
 /// Exécute un élément cliqué.
 pub fn run(act: Act) {
+    // les listes déroulantes ont leur propre boucle de messages : hors de l'emprunt de l'état
+    if matches!(act, Act::Add | Act::StateMenu) {
+        return dropdown(act);
+    }
     let error = app::with(|a| perform(a, act)).flatten();
     if let Some(e) = error {
         alert(&e);
@@ -13,13 +18,6 @@ pub fn run(act: Act) {
 pub fn alert(text: &str) {
     if let Some(h) = app::with(|a| a.hwnd) {
         dialog::alert(h, "Gestion de projets", text);
-    }
-}
-
-fn current(a: &App) -> Option<u64> {
-    match a.view {
-        View::Project(id) | View::Note(id, _) => Some(id),
-        View::List => None,
     }
 }
 
@@ -35,14 +33,25 @@ fn perform(a: &mut App, act: Act) -> Option<String> {
             a.relayout();
         }
         Act::Back => back(a),
-        Act::Add => a.open_form((a.form != Some(Form::AddMenu)).then_some(Form::AddMenu), None),
+        Act::Add | Act::StateMenu => {}
         Act::NewProject => a.open_form(Some(Form::NewProject), Some("client")),
         Act::NewTask => {
             a.tasks_folded = false;
             a.scroll = 0;
-            a.open_form(None, Some("task"));
+            a.open_form(Some(Form::NewTask), Some("task"));
         }
-        Act::StateMenu => a.open_form((a.form != Some(Form::StateMenu)).then_some(Form::StateMenu), None),
+        Act::Fold(title) => {
+            // la note est enregistrée avant que son éditeur ne disparaisse
+            a.flush_note();
+            if !a.folded.remove(title) {
+                a.folded.insert(title);
+            }
+            a.open_form(None, None);
+        }
+        Act::AddCheck => {
+            a.folded.remove("Cases à cocher");
+            a.open_form(Some(Form::NewCheck), Some("check"));
+        }
         Act::Toggle(s) => {
             if !a.collapsed.remove(&s) {
                 a.collapsed.insert(s);
@@ -62,6 +71,7 @@ fn perform(a: &mut App, act: Act) -> Option<String> {
         }
         Act::Rename => a.open_form(Some(Form::Rename), Some("name")),
         Act::SetState(s) => set_state(a, project?, s),
+        Act::AddLink if a.folded.remove("Liens") => a.open_form(Some(Form::Link(None)), Some("link_name")),
         Act::AddLink => a.open_form(Some(Form::Link(None)), Some("link_name")),
         Act::OpenLink(id) => {
             let url = a.data.project(project?)?.links.iter().find(|l| l.id == id)?.url.clone();
@@ -77,19 +87,25 @@ fn perform(a: &mut App, act: Act) -> Option<String> {
             a.relayout();
         }
         Act::AddNote => {
+            a.folded.remove("Notes");
+            a.flush_note();
             let id = a.data.new_id();
-            let p = project?;
-            a.data.project_mut(p)?.notes.push(model::Note { id, ..Default::default() });
+            a.data.project_mut(project?)?.notes.push(model::Note { id, ..Default::default() });
             a.save();
-            a.want_focus = Some("note_title");
-            a.go(View::Note(p, id));
+            a.show_note(Some(id));
         }
-        Act::OpenNote(id) => a.go(View::Note(project?, id)),
+        Act::OpenNote(id) => {
+            a.flush_note();
+            a.show_note(Some(id));
+        }
         Act::Format(f) => {
             a.editor.as_ref()?.format(f);
             a.note_changed();
         }
-        Act::AddReminder => open_reminder(a, None),
+        Act::AddReminder => {
+            a.folded.remove("Rappels");
+            open_reminder(a, None);
+        }
         Act::EditReminder(id) => open_reminder(a, Some(id)),
         Act::Month(delta) => {
             a.month = a.month.month_shift(delta);
@@ -120,19 +136,39 @@ impl App {
     }
 }
 
-pub fn back(a: &mut App) {
-    match a.view {
-        View::Note(p, n) => {
-            a.flush_note();
-            // une note restée vide n'est pas gardée
-            if let Some(p) = a.data.project_mut(p) {
-                p.notes.retain(|x| x.id != n || !x.title.trim().is_empty() || !x.text.trim().is_empty());
-            }
-            a.save();
-            a.go(View::Project(p));
+/// Le menu déroulé sous le bouton « + » ou sous le bouton d'état : une fenêtre flottante, rien n'est poussé dans la page.
+fn dropdown(act: Act) {
+    let Some(Some((h, pt, current))) = app::with(|a| {
+        let i = a.scene.items.iter().find(|i| i.act.as_ref() == Some(&act))?;
+        let r = a.on_screen(i);
+        let mut pt = POINT { x: r.left, y: r.bottom + a.sc(design::ESP_4) };
+        // SAFETY: fenêtre du fil ; `pt` est converti sur place.
+        unsafe { ClientToScreen(a.hwnd, &mut pt) };
+        let current = crate::app::current(a).and_then(|id| a.data.project(id)).map(|p| p.state);
+        Some((a.hwnd, pt, current))
+    }) else {
+        return;
+    };
+    if act == Act::Add {
+        let items = [(1, "Nouveau projet", ic::FOLDER), (2, "Nouvelle tâche", ic::CHECKBOX_DONE)];
+        match system::menu_at(h, &items, pt, &[], 0) {
+            1 => run(Act::NewProject),
+            2 => run(Act::NewTask),
+            _ => {}
         }
-        _ => a.go(View::List),
+        return;
     }
+    let items: Vec<(u32, &str, &'static str)> = State::CHOICES.iter().enumerate().map(|(n, s)| (n as u32 + 1, s.label(), s.symbol().0)).collect();
+    let colors: Vec<(u32, u32)> = State::CHOICES.iter().enumerate().map(|(n, s)| (n as u32 + 1, s.symbol().1)).collect();
+    let marked = State::CHOICES.iter().position(|s| Some(*s) == current).map_or(0, |n| n as u32 + 1);
+    let picked = system::menu_at(h, &items, pt, &colors, marked);
+    if let Some(s) = State::CHOICES.get((picked as usize).wrapping_sub(1)) {
+        run(Act::SetState(*s));
+    }
+}
+
+pub fn back(a: &mut App) {
+    a.go(View::List);
 }
 
 fn set_state(a: &mut App, id: u64, state: State) {
@@ -165,13 +201,6 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
         a.go(View::Project(first));
         return None;
     }
-    if key == "note_title" {
-        if let Some(e) = &a.editor {
-            // SAFETY: fenêtre enfant vivante.
-            unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus(e.hwnd) };
-        }
-        return None;
-    }
     if key == "check" {
         let text = a.field_text("check").trim().to_string();
         if !text.is_empty() {
@@ -181,6 +210,8 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
             a.set_field("check", "");
             a.want_focus = Some("check");
             a.relayout();
+        } else {
+            a.open_form(None, None);
         }
         return None;
     }
@@ -193,6 +224,8 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
             a.set_field("task", "");
             a.want_focus = Some("task");
             a.relayout();
+        } else {
+            a.open_form(None, None);
         }
         return None;
     }
@@ -218,7 +251,7 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
         return None;
     }
     match a.form? {
-        Form::AddMenu | Form::StateMenu => {}
+        Form::NewTask | Form::NewCheck => {}
         Form::NewProject => {
             let name = a.field_text("name").trim().to_string();
             if name.is_empty() {

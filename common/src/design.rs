@@ -47,7 +47,7 @@ pub const R_CARD: i32 = 0;
 /// Fenêtres flottantes (carte de recherche, volets de la barre) : 8 comme Windows 11.
 pub const R_WINDOW: i32 = 0;
 /// Élément dans une liste ou un menu, action-texte.
-pub const R_ITEM: i32 = 0;
+pub const R_ITEM: i32 = 4;
 /// Piste de progression.
 pub const R_TRACK: i32 = 2;
 /// Pastilles, interrupteurs, champs de recherche, fil d'Ariane : moitié de la hauteur.

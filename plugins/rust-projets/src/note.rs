@@ -5,6 +5,7 @@ use oxyde_common::{design, style, wstr::wide};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, RECT},
+    Graphics::Gdi::{CreateRectRgn, SetWindowRgn},
     System::LibraryLoader::{GetModuleHandleW, LoadLibraryW},
     UI::{Input::KeyboardAndMouse::SetFocus, WindowsAndMessaging::*},
 };
@@ -90,9 +91,15 @@ impl Editor {
         send(self.hwnd, EM_SETCHARFORMAT, SCF_DEFAULT, &f as *const _ as LPARAM);
     }
 
-    pub fn place(&self, r: RECT) {
-        // SAFETY: fenêtre enfant vivante.
-        unsafe { SetWindowPos(self.hwnd, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_SHOWWINDOW | SWP_NOACTIVATE) };
+    /// `hidden` : la hauteur passée sous la rangée du haut, à ne pas dessiner.
+    pub fn place(&self, r: RECT, hidden: i32) {
+        let (w, h) = (r.right - r.left, r.bottom - r.top);
+        // SAFETY: fenêtre enfant vivante ; la région passe à la fenêtre, qui la libère.
+        unsafe {
+            SetWindowPos(self.hwnd, null_mut(), r.left, r.top, w, h, SWP_NOZORDER | SWP_SHOWWINDOW | SWP_NOACTIVATE);
+            let region = if hidden > 0 { CreateRectRgn(0, hidden.min(h), w, h) } else { null_mut() };
+            SetWindowRgn(self.hwnd, region, 1);
+        }
     }
 
     pub fn rtf(&self) -> String {

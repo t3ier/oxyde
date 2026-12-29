@@ -73,6 +73,14 @@ pub fn tray_menu(h: HWND) -> i32 {
 
 /// Menu contextuel à la position de la souris ; 0 si rien n'est choisi.
 pub fn menu(h: HWND, items: &[(u32, &str, &'static str)]) -> i32 {
+    let mut pt = POINT { x: 0, y: 0 };
+    // SAFETY: `pt` est rempli par l'appel.
+    unsafe { GetCursorPos(&mut pt) };
+    menu_at(h, items, pt, &[], 0)
+}
+
+/// Le même menu à un point donné de l'écran ; `colors` impose la couleur d'icônes, `current` met un choix en gras.
+pub fn menu_at(h: HWND, items: &[(u32, &str, &'static str)], pt: POINT, colors: &[(u32, u32)], current: u32) -> i32 {
     // SAFETY: le menu est créé, suivi et détruit ici ; `pt` est rempli par l'appel.
     unsafe {
         let m = CreatePopupMenu();
@@ -80,8 +88,10 @@ pub fn menu(h: HWND, items: &[(u32, &str, &'static str)]) -> i32 {
             AppendMenuW(m, MF_STRING, *id as usize, wide(label).as_ptr());
         }
         oxyde_common::cmenu::glyphs(&items.iter().map(|(id, _, g)| (*id, *g)).collect::<Vec<_>>());
-        let mut pt = POINT { x: 0, y: 0 };
-        GetCursorPos(&mut pt);
+        oxyde_common::cmenu::colors(colors);
+        if current != 0 {
+            SetMenuDefaultItem(m, current, 0);
+        }
         SetForegroundWindow(h);
         let id = oxyde_common::cmenu::track(h, m, pt, &|_, _, _| {});
         DestroyMenu(m);

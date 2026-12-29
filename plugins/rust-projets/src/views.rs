@@ -1,6 +1,6 @@
 //! Mise en page des écrans : la liste des projets, la fiche d'un projet, l'en-tête d'une note.
 use crate::{app::{App, Form, View}, canvas::{self, CENTER, LEFT, RIGHT, WRAP}, model::{self, Day, State}, scene::*, store, web};
-use oxyde_common::design::{self, gab::*, icon as ic, Teinte};
+use oxyde_common::design::{self, gab::*, icon as ic};
 use windows_sys::Win32::Foundation::RECT;
 
 /// La hauteur de la zone fixe du haut (titre, puis barre de la vue).
@@ -8,7 +8,6 @@ pub fn header_height(view: &View) -> i32 {
     match view {
         View::List => G84,
         View::Project(_) => G40,
-        View::Note(..) => G110 + G10,
     }
 }
 
@@ -22,7 +21,6 @@ pub fn build(app: &App, dpi: i32, width: i32) -> Scene {
     match app.view {
         View::List => list(&mut b, app),
         View::Project(id) => project(&mut b, app, id),
-        View::Note(..) => {}
     }
     b.scene.height = b.y + b.sc(G16);
     b.scene
@@ -44,10 +42,10 @@ fn header(b: &mut Builder, app: &App, width: i32) {
             b.text(rect(b.x, 0, title_w - b.x, h), "Gestion de projets", design::APPNAME, design::texte(), LEFT);
             let bw = b.sc(design::H_FIELD);
             b.y = h + b.sc(G8);
-            b.field(b.x, b.w - bw - b.sc(G8), "search", "Rechercher", &app.query);
-            b.button(rect(b.x + b.w - bw, b.y, bw, bw), Some(ic::ADD), "", Kind::Primary, Act::Add);
+            b.button(rect(b.x, b.y, bw, bw), Some(ic::ADD), "", Kind::Primary, Act::Add);
+            b.field(b.x + bw + b.sc(G8), b.w - bw - b.sc(G8), "search", "Rechercher", &app.query);
         }
-        View::Project(id) | View::Note(id, _) => {
+        View::Project(id) => {
             b.button(rect(b.sc(G8), b.sc(G4), b.sc(G32), b.sc(G32)), Some(ic::BACK), "", Kind::Quiet, Act::Back);
             let left = b.sc(G46);
             let (client, name) = app.data.project(id).map_or(("", ""), |p| (p.client(), p.name.as_str()));
@@ -65,23 +63,9 @@ fn header(b: &mut Builder, app: &App, width: i32) {
             }
         }
     }
-    if let View::Note(p, n) = app.view {
-        let title = app.data.project(p).and_then(|p| p.notes.iter().find(|x| x.id == n)).map_or(String::new(), |n| n.title.clone());
-        b.y = h + b.sc(G4);
-        b.field(b.x, b.w, "note_title", "Titre de la note", &title);
-        b.y += b.sc(design::H_FIELD + G8);
-        let tools = [(ic::BOLD, Format::Bold), (ic::ITALIC, Format::Italic), (ic::UNDERLINE, Format::Underline), (ic::STRIKETHROUGH, Format::Strike), (ic::BULLETS, Format::Bullets)];
-        for (i, (g, f)) in tools.into_iter().enumerate() {
-            b.button(rect(b.x + i as i32 * b.sc(G36), b.y, b.sc(G32), b.sc(G32)), Some(g), "", Kind::Quiet, Act::Format(f));
-        }
-    }
 }
 
 fn list(b: &mut Builder, app: &App) {
-    if app.form == Some(Form::AddMenu) {
-        let rows = [(ic::FOLDER, design::teinte(Teinte::Jaune), "Nouveau projet", Act::NewProject, false), (ic::CHECKBOX_DONE, design::teinte(Teinte::Bleu), "Nouvelle tâche", Act::NewTask, false)];
-        menu(b, b.x + b.w - b.sc(G200), b.sc(G200), rows);
-    }
     if app.form == Some(Form::NewProject) {
         identity(b, "", "");
     }
@@ -166,7 +150,8 @@ fn fold_head(b: &mut Builder, symbol: Option<(&'static str, u32)>, title: String
 fn tasks(b: &mut Builder, app: &App) -> usize {
     let query = model::fold(&app.query);
     let found: Vec<&model::Check> = app.data.tasks.iter().filter(|t| query.split_whitespace().all(|w| model::fold(&t.text).contains(w))).collect();
-    if !app.query.is_empty() && found.is_empty() {
+    let adding = app.form == Some(Form::NewTask);
+    if found.is_empty() && !adding {
         return 0;
     }
     let left = app.data.tasks.iter().filter(|t| !t.done).count();
@@ -183,9 +168,9 @@ fn tasks(b: &mut Builder, app: &App) -> usize {
         let (g, color) = if t.done { (ic::CHECKBOX_DONE, design::texte()) } else { (ic::CHECKBOX, design::atone()) };
         wrapped_row(b, Act::ToggleTask(t.id), (g, color), &t.text, if t.done { design::atone() } else { design::texte() }, 0);
     }
-    if app.query.is_empty() {
+    if adding {
         b.y += b.sc(G4);
-        b.field(b.x, b.w, "task", "Ajouter une tâche, puis Entrée", "");
+        b.field(b.x, b.w, "task", "Nouvelle tâche, puis Entrée", "");
         b.y += b.sc(design::H_FIELD);
     }
     b.y += b.sc(G12);
@@ -193,10 +178,14 @@ fn tasks(b: &mut Builder, app: &App) -> usize {
 }
 
 /// Titre de section, avec son bouton « + » à droite.
-fn section(b: &mut Builder, title: &str, add: Option<Act>, extra: Option<(&str, Act)>) {
+/// Titre de section repliable, avec ses boutons à droite ; `true` si elle est dépliée.
+fn section(b: &mut Builder, app: &App, title: &'static str, add: Option<Act>, extra: Option<(&str, Act)>) -> bool {
+    let open = !app.folded.contains(title);
     b.y += b.sc(G12);
     let h = b.sc(design::H_CONTROL_S);
-    b.text(rect(b.x, b.y, b.w, h), title, design::BODY_LARGE, design::texte(), LEFT);
+    b.hit(rect(b.x, b.y, b.sc(G200), h), Act::Fold(title), None, None, design::fond_3());
+    b.glyph(rect(b.x, b.y, b.sc(G20), h), if open { ic::CHEVRON_DOWN } else { ic::CHEVRON_RIGHT }, design::atone());
+    b.text(rect(b.x + b.sc(G26), b.y, b.sc(G200) - b.sc(G26), h), title, design::BODY_LARGE, design::texte(), LEFT);
     let mut right = b.x + b.w;
     if let Some(act) = add {
         right -= h;
@@ -207,6 +196,7 @@ fn section(b: &mut Builder, title: &str, add: Option<Act>, extra: Option<(&str, 
         b.button(rect(right - w - b.sc(G8), b.y, w, h), Some(ic::NEW_WINDOW), label, Kind::Secondary, act);
     }
     b.y += h + b.sc(G6);
+    open
 }
 
 /// Une ligne cliquable : la zone, une icône à gauche, et la place du texte.
@@ -234,21 +224,6 @@ fn wrapped_row(b: &mut Builder, act: Act, glyph: (&'static str, u32), text: &str
     b.text(rect(r.left + b.sc(G36), top, width, th), text, design::BODY, color, WRAP);
     b.y = r.bottom + b.sc(G2);
     rect(r.right - b.sc(G8) - aside, top, aside, line)
-}
-
-/// Une liste déroulée dans la page : symbole coloré puis libellé, l'élément courant sur fond de sélection.
-fn menu<const N: usize>(b: &mut Builder, x: i32, w: i32, rows: [(&'static str, u32, &str, Act, bool); N]) {
-    let (h, pad) = (b.sc(design::H_BUTTON), b.sc(G4));
-    b.push(rect(x, b.y, w, N as i32 * h + 2 * pad), Draw::Fill { color: oxyde_common::style::card(), radius: design::R_CARD, border: Some(design::bord()) });
-    b.y += pad;
-    for (g, color, label, act, current) in rows {
-        let r = rect(x + pad, b.y, w - 2 * pad, h);
-        b.hit(r, act, current.then(design::selected), None, design::fond_3());
-        b.glyph(rect(r.left + b.sc(G6), r.top, b.sc(G20), h), g, color);
-        b.text(RECT { left: r.left + b.sc(G36), ..r }, label, design::BODY, design::texte(), LEFT);
-        b.y += h;
-    }
-    b.y += pad + b.sc(G8);
 }
 
 /// Les champs « client » et « titre » d'un projet.
@@ -280,10 +255,6 @@ fn project(b: &mut Builder, app: &App, id: u64) {
     b.text(RECT { left: r.left + b.sc(G40), right: r.right - b.sc(G28), ..r }, p.state.label(), design::BODY_STRONG, design::texte(), LEFT);
     b.glyph(rect(r.right - b.sc(G28), r.top, b.sc(G20), h), ic::CHEVRON_DOWN, design::atone());
     b.y += h + b.sc(G8);
-    if app.form == Some(Form::StateMenu) {
-        let rows = State::CHOICES.map(|s| (s.symbol().0, s.symbol().1, s.label(), Act::SetState(s), p.state == s));
-        menu(b, b.x, b.sc(G200), rows);
-    }
     if let Some(label) = p.state.date_label() {
         let lw = b.sc(G110);
         b.text(rect(b.x, b.y, lw, b.sc(design::H_FIELD)), label, design::CAPTION_STRONG, design::texte(), LEFT);
@@ -293,20 +264,28 @@ fn project(b: &mut Builder, app: &App, id: u64) {
     }
     links(b, app, p);
     checks(b, app, p);
-    notes(b, p);
+    notes(b, app, p);
     reminders(b, app, p);
     pieces(b, app, id);
 }
 
 fn links(b: &mut Builder, app: &App, p: &model::Project) {
     let all = (p.links.len() > 1).then_some(("Tout ouvrir", Act::OpenAll));
-    section(b, "Liens", Some(Act::AddLink), all);
-    for l in &p.links {
-        let t = row(b, Act::OpenLink(l.id), None, G32);
-        let icon = b.sc(G16);
-        b.push(rect(b.x + b.sc(G8), t.top + (t.bottom - t.top - icon) / 2, icon, icon), Draw::SiteIcon(web::icon_path(&app.dir, &l.url)));
-        b.text(t, if l.name.is_empty() { model::host_of(&l.url) } else { &l.name }, design::BODY, design::texte(), LEFT);
+    if !section(b, app, "Liens", Some(Act::AddLink), all) {
+        return;
     }
+    // les icônes côte à côte, à la ligne quand la place manque ; le titre est en infobulle
+    let (cell, icon, gap) = (b.sc(G36), b.sc(G20), b.sc(G6));
+    let per_row = ((b.w + gap) / (cell + gap)).max(1);
+    for (i, l) in p.links.iter().enumerate() {
+        let (col, line) = (i as i32 % per_row, i as i32 / per_row);
+        let r = rect(b.x + col * (cell + gap), b.y + line * (cell + gap), cell, cell);
+        b.hit(r, Act::OpenLink(l.id), Some(oxyde_common::style::card()), Some(design::bord()), design::fond_3());
+        b.push(rect(r.left + (cell - icon) / 2, r.top + (cell - icon) / 2, icon, icon), Draw::SiteIcon(web::icon_path(&app.dir, &l.url)));
+        let name = if l.name.is_empty() { model::host_of(&l.url) } else { &l.name };
+        b.scene.tips.push((Act::OpenLink(l.id), name.to_string()));
+    }
+    b.y += (p.links.len() as i32 + per_row - 1) / per_row * (cell + gap);
     if let Some(Form::Link(edit)) = app.form {
         let old = edit.and_then(|i| p.links.iter().find(|l| l.id == i));
         b.y += b.sc(G4);
@@ -326,7 +305,9 @@ fn empty(b: &mut Builder, s: &str) {
 }
 
 fn checks(b: &mut Builder, app: &App, p: &model::Project) {
-    section(b, "Cases à cocher", None, None);
+    if !section(b, app, "Cases à cocher", Some(Act::AddCheck), None) {
+        return;
+    }
     for c in &p.checks {
         if app.form == Some(Form::Check(c.id)) {
             b.field(b.x, b.w, "check_edit", "Texte de la case, puis Entrée", &c.text);
@@ -336,27 +317,54 @@ fn checks(b: &mut Builder, app: &App, p: &model::Project) {
         let (g, color) = if c.done { (ic::CHECKBOX_DONE, design::texte()) } else { (ic::CHECKBOX, design::atone()) };
         wrapped_row(b, Act::ToggleCheck(c.id), (g, color), &c.text, if c.done { design::atone() } else { design::texte() }, 0);
     }
-    b.y += b.sc(G4);
-    b.field(b.x, b.w, "check", "Ajouter une case, puis Entrée", "");
-    b.y += b.sc(design::H_FIELD);
+    if app.form == Some(Form::NewCheck) {
+        b.y += b.sc(G4);
+        b.field(b.x, b.w, "check", "Nouvelle case, puis Entrée", "");
+        b.y += b.sc(design::H_FIELD);
+    } else if p.checks.is_empty() {
+        empty(b, "Aucune case.");
+    }
 }
 
-fn notes(b: &mut Builder, p: &model::Project) {
-    section(b, "Notes", Some(Act::AddNote), None);
-    for n in &p.notes {
-        let t = row(b, Act::OpenNote(n.id), Some((ic::PAGE, design::atone())), G42);
-        let title = if n.title.is_empty() { "Sans titre" } else { &n.title };
-        b.text(rect(t.left, t.top + b.sc(G3), t.right - t.left, b.sc(G18)), title, design::BODY, design::texte(), LEFT);
-        let preview: String = n.text.split_whitespace().take(20).collect::<Vec<_>>().join(" ");
-        b.text(rect(t.left, t.top + b.sc(G20), t.right - t.left, b.sc(G18)), preview, design::CAPTION, design::atone(), LEFT);
+/// La note s'écrit dans la page ; avec plusieurs notes, des onglets choisissent celle montrée.
+fn notes(b: &mut Builder, app: &App, p: &model::Project) {
+    if !section(b, app, "Notes", Some(Act::AddNote), None) {
+        return;
     }
-    if p.notes.is_empty() {
-        empty(b, "Aucune note.");
+    if p.notes.len() > 1 {
+        let gap = b.sc(G4);
+        let n = p.notes.len() as i32;
+        let w = ((b.w - (n - 1) * gap) / n).min(b.sc(G140));
+        for (i, note) in p.notes.iter().enumerate() {
+            let first: String = note.text.split_whitespace().take(3).collect::<Vec<_>>().join(" ");
+            let label = [note.title.as_str(), first.as_str(), "Note vide"].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
+            let r = rect(b.x + i as i32 * (w + gap), b.y, w, b.sc(design::H_CONTROL_S));
+            let current = app.note == Some(note.id);
+            b.hit(r, Act::OpenNote(note.id), current.then(design::selected), Some(design::bord()), design::fond_3());
+            if !current {
+                b.push(r, Draw::Fill { color: oxyde_common::style::card(), radius: 0, border: Some(design::bord()) });
+                b.hit(r, Act::OpenNote(note.id), None, None, design::fond_3());
+            }
+            b.text(RECT { left: r.left + b.sc(G8), right: r.right - b.sc(G8), ..r }, label, design::CAPTION, design::texte(), LEFT);
+        }
+        b.y += b.sc(design::H_CONTROL_S + G6);
     }
+    // barre de mise en forme et saisie dans le même cadre
+    let (bar, body, pad) = (b.sc(G36), b.sc(G200), b.sc(G8));
+    b.push(rect(b.x, b.y, b.w, bar + body + pad), Draw::Fill { color: oxyde_common::style::card(), radius: 0, border: Some(design::bord()) });
+    let tools = [(ic::BOLD, Format::Bold), (ic::ITALIC, Format::Italic), (ic::UNDERLINE, Format::Underline), (ic::STRIKETHROUGH, Format::Strike), (ic::BULLETS, Format::Bullets)];
+    for (i, (g, f)) in tools.into_iter().enumerate() {
+        b.button(rect(b.x + b.sc(G2) + i as i32 * b.sc(G36), b.y + b.sc(G2), b.sc(G32), b.sc(G32)), Some(g), "", Kind::Quiet, Act::Format(f));
+    }
+    b.push(rect(b.x + 1, b.y + bar, b.w - 2, 1), Draw::Fill { color: design::bord(), radius: 0, border: None });
+    b.scene.editor = Some(rect(b.x + pad, b.y + bar + pad, b.w - 2 * pad, body - pad));
+    b.y += bar + body + pad;
 }
 
 fn reminders(b: &mut Builder, app: &App, p: &model::Project) {
-    section(b, "Rappels", Some(Act::AddReminder), None);
+    if !section(b, app, "Rappels", Some(Act::AddReminder), None) {
+        return;
+    }
     let mut sorted: Vec<&model::Reminder> = p.reminders.iter().collect();
     sorted.sort_by(|a, b| (a.notified, &a.at).cmp(&(b.notified, &b.at)));
     for r in &sorted {
@@ -410,7 +418,9 @@ fn calendar(b: &mut Builder, app: &App) {
 }
 
 fn pieces(b: &mut Builder, app: &App, id: u64) {
-    section(b, "Pièces jointes", None, None);
+    if !section(b, app, "Pièces jointes", None, None) {
+        return;
+    }
     let files = store::pieces(&app.dir, id);
     for (name, size) in &files {
         let t = row(b, Act::OpenPiece(name.clone()), Some((ic::ATTACH, design::atone())), G32);

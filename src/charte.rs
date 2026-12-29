@@ -42,7 +42,7 @@ fn type_scale_matches_charter() {
         assert!([12, 13, 14, 16, 20, 68].contains(&t.px), "taille {} hors charte", t.px);
     }
     assert_eq!((FILE_TEXT.px, BODY.px, TITLE.px, TITLE_LARGE.px), (12, 13, 16, 20));
-    assert_eq!((R_CONTROL, R_CARD, R_ITEM, R_WINDOW), (0, 0, 0, 0));
+    assert_eq!((R_CONTROL, R_CARD, R_ITEM, R_WINDOW), (0, 0, 4, 0));
 }
 
 fn luminance(c: u32) -> f64 {

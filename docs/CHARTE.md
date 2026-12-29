@@ -107,7 +107,8 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 ### 2.4 Rayons, bordures, ombres
 
 - **FOR-1** Bordure standard 1 px `bord()` ; au survol d'un contrôle encadré `discret()`.
-- **FOR-4 Angles droits** : `R_CONTROL`, `R_CARD`, `R_WINDOW`, `R_ITEM` = 0 (boutons, champs, cartes, menus, fil d'Ariane, fenêtres : `DWMWCP_DONOTROUND`). Seuls arrondis : `R_PILL` (interrupteur, pastille d'état) et `R_TRACK` 2 (progression).
+- **FOR-4 Angles droits dans la page** : `R_CONTROL`, `R_CARD`, `R_WINDOW` = 0 (boutons, champs, cartes, fil d'Ariane). Arrondis : `R_PILL` (interrupteur, pastille d'état), `R_TRACK` 2 (progression), `R_ITEM` 4 (élément survolé d'un menu).
+- **FOR-5 Surfaces flottantes** (menu du clic droit, liste déroulée, boîte de dialogue, fenêtre près de l'horloge) : coins doux du système (`DWMWCP_ROUND`), **ombre** et contour `discret()` (`oxyde_common::popup::round`). Une liste déroulante est un menu flottant : elle ne pousse jamais le contenu de la page.
 - **OMB-1** Pas d'ombre sur une carte, un tableau, une barre ou une page. **OMB-2** Ombre forte (`shadow_*`) pour ce qui flotte : menu, volet, infobulle, fenêtre sans cadre.
 
 ### 2.5 Hauteurs, mouvement

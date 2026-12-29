@@ -27,7 +27,7 @@ pub fn mouse_move(x: i32, y: i32) {
         {
             a.dragging = true;
             // SAFETY: curseur système.
-            unsafe { SetCursor(LoadCursorW(std::ptr::null_mut(), IDC_SIZENS)) };
+            unsafe { SetCursor(LoadCursorW(std::ptr::null_mut(), IDC_SIZEALL)) };
         }
         let h = hit(a, x, y);
         if h != a.hover {
@@ -58,7 +58,7 @@ pub fn mouse_up(x: i32, y: i32) {
             if let Some(Act::OpenLink(id)) = act_of(a, n) {
                 let index = a.scene.items.iter().filter(|i| matches!(i.act, Some(Act::OpenLink(_)))).filter(|i| {
                     let r = a.on_screen(i);
-                    (r.top + r.bottom) / 2 < y
+                    r.bottom <= y || (r.top <= y && (r.left + r.right) / 2 < x)
                 }).count();
                 actions::move_link(a, id, index);
             }
@@ -80,9 +80,6 @@ pub fn right_click(x: i32, y: i32) {
 
 pub fn wheel(delta: i32) {
     app::with(|a| {
-        if a.editor.is_some() {
-            return;
-        }
         let max = (a.scene.height - a.client().bottom).max(0);
         let new = (a.scroll - delta * a.sc(G60) / 120).clamp(0, max);
         if new != a.scroll {
@@ -180,7 +177,6 @@ pub fn key(main: HWND, msg: &MSG) -> bool {
                         match keys.get(i as usize).and_then(|k| a.fields.get(k).copied()) {
                             // SAFETY: champ enfant vivant.
                             Some(h) => unsafe { _ = SetFocus(h) },
-                            None if key == "note_title" => _ = a.editor.as_ref().map(|e| unsafe { SetFocus(e.hwnd) }),
                             None => step_focus(a, forward),
                         }
                     }
@@ -215,7 +211,7 @@ pub fn key(main: HWND, msg: &MSG) -> bool {
 /// Ctrl+V : fichiers et images deviennent des pièces jointes ; un texte suit le collage ordinaire (brut dans une note).
 fn paste(in_editor: bool) -> bool {
     let Some((h, project)) = app::with(|a| (a.hwnd, match a.view {
-        View::Project(p) | View::Note(p, _) => Some(p),
+        View::Project(p) => Some(p),
         View::List => None,
     })) else {
         return false;

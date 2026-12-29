@@ -102,6 +102,19 @@ impl Canvas {
         self.draw(s, r, font(self.sc(t.px), t.weight, false), color, flags);
     }
 
+    /// La largeur d'un texte d'une ligne.
+    pub fn text_width(&self, s: &str, t: Type) -> i32 {
+        let w: Vec<u16> = s.encode_utf16().collect();
+        let mut size = windows_sys::Win32::Foundation::SIZE { cx: 0, cy: 0 };
+        // SAFETY: la police reste sélectionnée le temps de la mesure ; `w` a la longueur annoncée.
+        unsafe {
+            let old = SelectObject(self.dc, font(self.sc(t.px), t.weight, false) as _);
+            GetTextExtentPoint32W(self.dc, w.as_ptr(), w.len() as i32, &mut size);
+            SelectObject(self.dc, old);
+        }
+        size.cx
+    }
+
     pub fn glyph(&self, g: &str, r: RECT, px: i32, color: u32) {
         self.draw(g, r, font(self.sc(px), 400, true), color, CENTER);
     }

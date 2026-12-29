@@ -139,6 +139,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
     if m == style::msg() {
         style::reload();
         design::theme_window(h);
+        oxyde_common::popup::round(h);
         oxyde_common::popup::menu_theme();
         app::with(|a| {
             if let Some(e) = &a.editor {
@@ -211,7 +212,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             if (wp >> 16) as u32 == EN_CHANGE {
                 let from = lp as HWND;
                 app::with(|a| {
-                    if a.editor.as_ref().is_some_and(|e| e.hwnd == from) || a.fields.get("note_title") == Some(&from) {
+                    if a.editor.as_ref().is_some_and(|e| e.hwnd == from) {
                         a.note_changed();
                     } else if a.fields.get("search") == Some(&from) {
                         a.query = a.field_text("search");
@@ -232,7 +233,6 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         WM_SIZE => {
             app::with(|a| {
                 a.relayout();
-                a.place_editor();
             });
             0
         }
@@ -297,7 +297,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             let files = system::dropped(wp as _);
             DragFinish(wp as _);
             app::with(|a| {
-                if let View::Project(p) | View::Note(p, _) = a.view {
+                if let View::Project(p) = a.view {
                     a.attach(p, files, false);
                 }
             });
@@ -466,6 +466,8 @@ fn main() {
             want_focus: Some("search"),
             editor: None,
             note_dirty: false,
+            note: None,
+            folded: Default::default(),
             hover: None,
             focus: None,
             press: None,
@@ -478,6 +480,7 @@ fn main() {
             blurred: None,
         });
         design::theme_window(h);
+        oxyde_common::popup::round(h); // la fenêtre flotte : contour et ombre
         oxyde_common::frame::extend(h);
         oxyde_common::win::set_window_icons(h);
         oxyde_common::popup::install();
