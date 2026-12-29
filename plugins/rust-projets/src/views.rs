@@ -1,16 +1,17 @@
 //! Mise en page des écrans : l'en-tête, la liste des projets et les composants communs (rubrique, carte, ligne, formulaire).
 //! La fiche d'un projet est dans `views/project.rs`.
-use crate::{app::{App, Form, View}, canvas::{self, CENTER, LEFT, WRAP}, model::{self, State}, scene::*, status::Mark};
+use crate::{app::{App, Form, View}, canvas::{self, LEFT, WRAP}, model::{self, State}, scene::*, status::Mark};
 use oxyde_common::design::{self, gab::*, icon as ic};
 use windows_sys::Win32::Foundation::RECT;
 
+mod pages;
 mod project;
 
 /// La hauteur de la zone fixe du haut (titre, puis recherche dans la liste).
 pub fn header_height(view: &View) -> i32 {
     match view {
         View::List => G84,
-        View::Project(_) => G40,
+        _ => G40,
     }
 }
 
@@ -23,9 +24,14 @@ pub fn build(app: &App, dpi: i32, width: i32) -> Scene {
     b.y = b.sc(header_height(&app.view)) + b.sc(G12);
     match app.view {
         View::List => list(&mut b, app),
+        View::Today => pages::today(&mut b, app),
+        View::Trash => pages::bin(&mut b, app),
         View::Project(id) => project::page(&mut b, app, id),
     }
     b.scene.height = b.y + b.sc(G16);
+    if app.menu {
+        pages::drawer(&mut b, app, width);
+    }
     b.scene
 }
 
@@ -40,12 +46,19 @@ fn header(b: &mut Builder, app: &App, width: i32) {
     let (kind, tip) = if app.settings.pinned { (Kind::Selected, "Ne plus garder au premier plan") } else { (Kind::Quiet, "Garder au premier plan") };
     b.scene.tips.push((Act::Pin, tip.into()));
     b.button(pin, Some(ic::PIN), "", kind, Act::Pin);
-    let mut left = b.x;
-    if app.view != View::List {
-        b.icon_button(rect(b.sc(G8), b.sc(G4), side, side), ic::BACK, Act::Back, "Retour à la liste");
-        left = b.sc(G46);
+    let mut left = b.sc(G46);
+    if matches!(app.view, View::Project(_)) {
+        b.icon_button(rect(b.sc(G8), b.sc(G4), side, side), ic::BACK, Act::Back, "Retour");
+    } else {
+        b.icon_button(rect(b.sc(G8), b.sc(G4), side, side), ic::MENU, Act::Menu, "Menu");
     }
-    b.text(rect(left, 0, pin.left - left - b.sc(G8), h), "Gestion de projets", design::APPNAME, design::texte(), LEFT);
+    let title = match app.view {
+        View::Today => "Aujourd'hui",
+        View::Trash => "Corbeille",
+        _ => "Gestion de projets",
+    };
+    left = left.max(b.x);
+    b.text(rect(left, 0, pin.left - left - b.sc(G8), h), title, design::APPNAME, design::texte(), LEFT);
     if app.view != View::List {
         return;
     }
@@ -88,12 +101,7 @@ fn list(b: &mut Builder, app: &App) {
     }
     if shown == 0 && app.form.is_none() {
         let (title, hint) = if app.query.is_empty() { ("Aucun projet", "Créez-en un avec le bouton « + ».") } else { ("Aucun résultat", "Essayez d'autres mots.") };
-        b.y += b.sc(G40);
-        b.push(rect(b.x, b.y, b.w, b.sc(G40)), Draw::Glyph { g: ic::FOLDER, px: design::ICON_XL, color: design::discret() });
-        b.y += b.sc(G48);
-        b.text(rect(b.x, b.y, b.w, b.sc(G20)), title, design::HEADING, design::texte(), CENTER);
-        b.y += b.sc(G22);
-        b.text(rect(b.x, b.y, b.w, b.sc(G20)), hint, design::CAPTION, design::atone(), CENTER);
+        pages::empty(b, ic::FOLDER, title, hint);
     }
 }
 

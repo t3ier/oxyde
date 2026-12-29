@@ -33,16 +33,17 @@ pub fn mouse_move(x: i32, y: i32) {
         let mut track = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: a.hwnd, dwHoverTime: 0 };
         // SAFETY: structure complète, fenêtre du fil.
         unsafe { TrackMouseEvent(&mut track) };
+        a.drag_y = y;
         if let Some((n, px, py)) = a.press
-            && matches!(act_of(a, n), Some(Act::OpenLink(_)))
-            && (x - px).abs().max((y - py).abs()) > a.sc(G6)
+            && matches!(act_of(a, n), Some(Act::OpenLink(_) | Act::ToggleTask(_) | Act::ToggleCheck(_)))
+            && (a.dragging || (x - px).abs().max((y - py).abs()) > a.sc(G6))
         {
             a.dragging = true;
             // SAFETY: curseur système.
             unsafe { SetCursor(LoadCursorW(std::ptr::null_mut(), IDC_SIZEALL)) };
         }
         let h = hit(a, x, y);
-        if h != a.hover {
+        if h != a.hover || a.dragging {
             a.hover = h;
             a.repaint();
         }
@@ -66,13 +67,18 @@ pub fn mouse_up(x: i32, y: i32) {
         // SAFETY: capture prise à l'enfoncement.
         unsafe { ReleaseCapture() };
         let (n, ..) = a.press.take()?;
-        if std::mem::take(&mut a.dragging) {
+        if a.dragging {
+            a.drag_y = y;
+            let target = a.press_drop(n);
+            a.dragging = false;
             if let Some(Act::OpenLink(id)) = act_of(a, n) {
                 let index = a.scene.items.iter().filter(|i| matches!(i.act, Some(Act::OpenLink(_)))).filter(|i| {
                     let r = a.on_screen(i);
                     r.bottom <= y || (r.top <= y && (r.left + r.right) / 2 < x)
                 }).count();
                 actions::move_link(a, id, index);
+            } else if let Some(act) = act_of(a, n) {
+                actions::move_row(a, act, target);
             }
             return None;
         }
@@ -92,6 +98,9 @@ pub fn right_click(x: i32, y: i32) {
 
 pub fn wheel(delta: i32) {
     app::with(|a| {
+        if a.menu {
+            return;
+        }
         let max = (a.scene.height - a.client().bottom).max(0);
         let new = (a.scroll - delta * a.sc(G60) / 120).clamp(0, max);
         if new != a.scroll {
@@ -126,7 +135,9 @@ fn down(vk: VIRTUAL_KEY) -> bool {
 
 /// Déplace le focus clavier (contour orange) sur l'élément cliquable suivant.
 fn step_focus(a: &mut App, forward: bool) {
-    let list: Vec<usize> = (0..a.scene.items.len()).filter(|&n| a.scene.items[n].act.is_some()).collect();
+    // menu ouvert : le clavier reste dans le panneau
+    let from = if a.menu { a.scene.items.iter().position(|i| i.act == Some(Act::CloseMenu)).map_or(0, |n| n + 1) } else { 0 };
+    let list: Vec<usize> = (from..a.scene.items.len()).filter(|&n| a.scene.items[n].act.as_ref().is_some_and(|x| *x != Act::Inert)).collect();
     if list.is_empty() {
         return;
     }
@@ -187,7 +198,10 @@ pub fn key(main: HWND, msg: &MSG) -> bool {
     match vk {
         VK_ESCAPE => {
             app::with(|a| {
-                if a.form.is_some() {
+                if a.menu {
+                    a.menu = false;
+                    a.relayout();
+                } else if a.form.is_some() {
                     a.open_form(None, None);
                 } else if a.view != View::List {
                     actions::back(a);
@@ -244,7 +258,7 @@ pub fn key(main: HWND, msg: &MSG) -> bool {
 fn paste(in_editor: bool) -> bool {
     let Some((h, project)) = app::with(|a| (a.hwnd, match a.view {
         View::Project(p) => Some(p),
-        View::List => None,
+        _ => None,
     })) else {
         return false;
     };

@@ -20,6 +20,8 @@ pub const T_NOTE: usize = 2;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum View {
     List,
+    Today,
+    Trash,
     Project(u64),
 }
 
@@ -44,6 +46,10 @@ pub struct App {
     pub data: Data,
     pub settings: Settings,
     pub view: View,
+    /// La page d'où la fiche a été ouverte : « retour » y ramène.
+    pub origin: View,
+    /// Le menu de gauche est ouvert.
+    pub menu: bool,
     pub form: Option<Form>,
     pub query: String,
     pub collapsed: HashSet<State>,
@@ -67,6 +73,8 @@ pub struct App {
     /// Bouton enfoncé : élément et point de départ.
     pub press: Option<(usize, i32, i32)>,
     pub dragging: bool,
+    /// Pendant un glisser : la hauteur de la souris.
+    pub drag_y: i32,
     /// Projet à ouvrir au clic sur la dernière notification.
     pub notified: Option<u64>,
     pub tried_icons: HashSet<PathBuf>,
@@ -82,7 +90,7 @@ pub struct App {
 pub fn current(a: &App) -> Option<u64> {
     match a.view {
         View::Project(id) => Some(id),
-        View::List => None,
+        _ => None,
     }
 }
 
@@ -140,6 +148,7 @@ impl App {
         if self.preview {
             return;
         }
+        self.badge();
         match store::save(&self.dir, &self.data) {
             Ok(()) => self.save_failed = false,
             Err(e) => {
@@ -149,6 +158,14 @@ impl App {
                     ui_post::post_lp(self.hwnd, WM_SAVE_FAILED, e.to_string());
                 }
             }
+        }
+    }
+
+    /// La pastille de l'icône : quelque chose attend pour aujourd'hui.
+    pub fn badge(&self) {
+        if !self.preview {
+            let (today, time) = system::now();
+            system::tray_badge(self.hwnd, crate::agenda::agenda(&self.data, today, &time).count());
         }
     }
 
@@ -176,6 +193,10 @@ impl App {
         self.drop_empty_notes();
         self.close_fields();
         self.editor = None;
+        if matches!(view, View::Project(_)) && !matches!(self.view, View::Project(_)) {
+            self.origin = self.view;
+        }
+        self.menu = false;
         self.view = view;
         self.form = None;
         self.scroll = 0;
@@ -233,6 +254,8 @@ impl App {
     }
 
     pub fn relayout(&mut self) {
+        // les éléments changent : l'indice survolé et l'infobulle ne valent plus
+        self.hover = None;
         let width = self.client().right;
         self.scene = views::build(self, self.dpi(), width);
         let max = (self.scene.height - self.client().bottom).max(0);
@@ -249,7 +272,22 @@ impl App {
         self.repaint();
     }
 
+    /// Montre l'infobulle de l'élément survolé, ou la retire.
+    fn sync_tip(&self) {
+        let found = self.hover.filter(|_| !self.dragging).and_then(|n| self.scene.items.get(n)).and_then(|i| {
+            let (_, text) = self.scene.tips.iter().find(|(act, _)| Some(act) == i.act.as_ref())?;
+            Some((self.on_screen(i), text))
+        });
+        let Some((mut r, text)) = found else { return crate::tip::hide() };
+        let mut pt = POINT { x: r.left, y: r.top };
+        // SAFETY: fenêtre du fil ; `pt` est converti sur place.
+        unsafe { ClientToScreen(self.hwnd, &mut pt) };
+        r = RECT { left: pt.x, top: pt.y, right: pt.x + (r.right - r.left), bottom: pt.y + (r.bottom - r.top) };
+        crate::tip::show(self.hwnd, r, text, self.dpi());
+    }
+
     pub fn repaint(&self) {
+        self.sync_tip();
         // SAFETY: fenêtre du fil.
         unsafe { InvalidateRect(self.hwnd, null(), 0) };
     }
@@ -294,7 +332,7 @@ impl App {
                 }
             });
             let y = f.r.top - if f.scroll { self.scroll } else { 0 };
-            let show = !f.scroll || y >= header;
+            let show = !self.menu && (!f.scroll || y >= header);
             // SAFETY: champ enfant vivant.
             unsafe {
                 SetWindowPos(h, null_mut(), f.r.left, y, f.r.right - f.r.left, f.r.bottom - f.r.top, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -322,6 +360,10 @@ impl App {
             let r = RECT { top: r.top - self.scroll, bottom: r.bottom - self.scroll, ..r };
             // la part passée sous la rangée du haut est rognée
             e.place(r, self.header() - r.top);
+            if self.menu {
+                // SAFETY: fenêtre enfant vivante.
+                unsafe { ShowWindow(e.hwnd, SW_HIDE) };
+            }
         }
     }
 
@@ -411,7 +453,9 @@ impl App {
             }
             self.relayout();
         }
+        self.badge();
         if new_day {
+            self.relayout();
             // les icônes des sites sont revérifiées chaque jour, même sans relancer le programme
             self.tried_icons.clear();
             if let View::Project(p) = self.view {
@@ -451,6 +495,38 @@ impl App {
         }
     }
 
+    /// Pendant le glisser d'une tâche ou d'une case : le trait d'insertion et la ligne devant laquelle elle irait (`None` : en
+    /// dernier).
+    pub fn drop_target(&self) -> Option<(RECT, Option<u64>)> {
+        if !self.dragging {
+            return None;
+        }
+        let held = self.scene.items.get(self.press?.0)?.act.clone()?;
+        let task = matches!(held, Act::ToggleTask(_));
+        let mut last = None;
+        for i in &self.scene.items {
+            let id = match i.act {
+                Some(Act::ToggleTask(id)) if task => id,
+                Some(Act::ToggleCheck(id)) if matches!(held, Act::ToggleCheck(_)) => id,
+                _ => continue,
+            };
+            let r = self.on_screen(i);
+            if self.drag_y < (r.top + r.bottom) / 2 {
+                return Some((r, Some(id)));
+            }
+            last = Some(r);
+        }
+        last.map(|r| (RECT { top: r.bottom, ..r }, None))
+    }
+
+    /// La cible au relâchement, `press` venant d'être repris.
+    pub fn press_drop(&mut self, held: usize) -> Option<u64> {
+        self.press = Some((held, 0, 0));
+        let target = self.drop_target().and_then(|(_, before)| before);
+        self.press = None;
+        target
+    }
+
     /// Le rectangle à l'écran d'un élément, défilement compris.
     pub fn on_screen(&self, i: &Item) -> RECT {
         let dy = if i.scroll { self.scroll } else { 0 };
@@ -477,6 +553,7 @@ impl App {
                     Draw::Fill { color, radius, border } => g.fill(r, if hovered { i.hover.unwrap_or(*color) } else { *color }, *radius, border.map(|b| (b, 1))),
                     Draw::Nothing if hovered => g.fill(r, i.hover.unwrap_or_else(design::fond_3), design::R_CONTROL, None),
                     Draw::Nothing => {}
+                    Draw::Scrim => canvas::scrim(g.dc, r),
                     Draw::Text { s, t, color, flags } => g.text(s, r, *t, *color, *flags),
                     Draw::Glyph { g: glyph, px, color } => g.glyph(glyph, r, *px, *color),
                     Draw::Mark(mark) => crate::status::draw(g.dc, *mark, r, self.sc(design::ICON_S + G2)),
@@ -493,6 +570,9 @@ impl App {
         }
         // SAFETY: rognage du tampon courant.
         unsafe { SelectClipRgn(g.dc, null_mut()) };
+        if self.menu {
+            return;
+        }
         // la bordure du champ qui a le clavier
         // SAFETY: simple lecture du focus du fil.
         let focused = unsafe { GetFocus() };
@@ -510,19 +590,9 @@ impl App {
             let top = header + self.sc(G4) + (track - thumb) * self.scroll / (content - view);
             g.fill(RECT { left: c.right - self.sc(G6), top, right: c.right - self.sc(G2), bottom: top + thumb }, design::discret(), 0, None);
         }
-        // l'infobulle de l'élément survolé, par-dessus tout le reste
-        if let Some(i) = self.hover.and_then(|n| self.scene.items.get(n))
-            && let Some((_, text)) = self.scene.tips.iter().find(|(act, _)| Some(act) == i.act.as_ref())
-        {
-            let r = self.on_screen(i);
-            let (w, h) = ((g.text_width(text, design::CAPTION) + self.sc(G16)).min(c.right - self.sc(G16)), self.sc(G24));
-            let x = r.left.min(c.right - self.sc(G8) - w);
-            // au-dessus de l'élément, ou dessous quand il touche le haut
-            let above = r.top - h - self.sc(G4);
-            let top = if above < self.sc(G4) { r.bottom + self.sc(G4) } else { above };
-            let tip = RECT { left: x.max(self.sc(G4)), top, right: x.max(self.sc(G4)) + w, bottom: top + h };
-            g.fill(tip, design::texte(), 0, None);
-            g.text(text, RECT { left: tip.left + self.sc(G8), right: tip.right - self.sc(G4), ..tip }, design::CAPTION, design::fond(), canvas::LEFT);
+        // le trait d'insertion pendant qu'on déplace une tâche ou une case
+        if let Some((r, _)) = self.drop_target() {
+            g.fill(RECT { top: r.top - self.sc(G2) / 2, bottom: r.top + self.sc(G2), ..r }, design::principal(), 0, None);
         }
     }
 }

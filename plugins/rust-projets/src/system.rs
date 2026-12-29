@@ -43,6 +43,8 @@ fn copy_into(dst: &mut [u16], s: &str) {
 }
 
 pub fn tray_add(h: HWND) {
+    // l'icône posée est nue : la pastille est à remettre
+    SHOWN.set(0);
     let mut d = tray_data(h);
     d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     d.uCallbackMessage = WM_TRAY;
@@ -50,6 +52,54 @@ pub fn tray_add(h: HWND) {
     copy_into(&mut d.szTip, "Gestion de projets");
     // SAFETY: `d` vit pendant l'appel.
     unsafe { Shell_NotifyIconW(NIM_ADD, &d) };
+}
+
+thread_local! { static SHOWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+
+/// L'icône avec une pastille quand quelque chose attend aujourd'hui.
+pub fn tray_badge(h: HWND, count: usize) {
+    if SHOWN.replace(count) == count {
+        return;
+    }
+    let mut d = tray_data(h);
+    d.uFlags = NIF_ICON | NIF_TIP;
+    d.hIcon = oxyde_common::win::tray_icon();
+    let made = (count > 0).then(|| crate::badge::icon(d.hIcon, oxyde_common::win::tray_icon_size())).flatten();
+    d.hIcon = made.unwrap_or(d.hIcon);
+    let tip = if count > 0 { format!("Gestion de projets · {count} pour aujourd'hui") } else { "Gestion de projets".into() };
+    copy_into(&mut d.szTip, &tip);
+    // SAFETY: `d` vit pendant l'appel ; l'icône fabriquée a été copiée par le shell.
+    unsafe {
+        Shell_NotifyIconW(NIM_MODIFY, &d);
+        if let Some(icon) = made {
+            DestroyIcon(icon);
+        }
+    }
+}
+
+/// Le sélecteur de fichiers de Windows (plusieurs à la fois) ; vide s'il est annulé.
+pub fn pick_files(h: HWND) -> Vec<PathBuf> {
+    use windows_sys::Win32::UI::Controls::Dialogs::*;
+    let filter: Vec<u16> = "Tous les fichiers\0*.*\0\0".encode_utf16().collect();
+    let mut buf = vec![0u16; 32_768];
+    // SAFETY: structure C ; le filtre et le tampon vivent pendant l'appel.
+    let chosen = unsafe {
+        let mut o: OPENFILENAMEW = std::mem::zeroed();
+        o.lStructSize = size_of::<OPENFILENAMEW>() as u32;
+        (o.hwndOwner, o.lpstrFilter, o.lpstrFile, o.nMaxFile) = (h, filter.as_ptr(), buf.as_mut_ptr(), buf.len() as u32);
+        o.Flags = OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+        GetOpenFileNameW(&mut o) != 0
+    };
+    if !chosen {
+        return vec![];
+    }
+    // un fichier : son chemin ; plusieurs : le dossier puis les noms
+    let parts: Vec<String> = buf.split(|&c| c == 0).take_while(|s| !s.is_empty()).map(String::from_utf16_lossy).collect();
+    match parts.split_first() {
+        Some((first, [])) => vec![PathBuf::from(first)],
+        Some((folder, names)) => names.iter().map(|n| PathBuf::from(folder).join(n)).collect(),
+        None => vec![],
+    }
 }
 
 pub fn tray_remove(h: HWND) {
@@ -173,7 +223,7 @@ pub fn pasted(h: HWND, stamp: &str) -> Pasted {
 /// # Safety
 /// `handle` est un bloc `CF_DIB` du presse-papiers ouvert.
 unsafe fn save_dib(handle: *mut core::ffi::c_void, path: &std::path::Path) -> bool {
-    const PNG: windows_sys::core::GUID = windows_sys::core::GUID::from_u128(0x557cf406_1a04_11d3_9a73_0000f81ef31e);
+    const PNG: windows_sys::core::GUID = windows_sys::core::GUID::from_u128(0x557cf406_1a04_11d3_9a73_0000f81ef32e);
     // SAFETY: l'en-tête est au début du bloc ; les pixels le suivent, après les masques ou la palette.
     unsafe {
         let p = GlobalLock(handle) as *const u8;

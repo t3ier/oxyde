@@ -13,7 +13,7 @@ fn scratch(name: &str) -> PathBuf {
 fn data_round_trips_and_a_broken_file_is_set_aside() {
     let d = scratch("load");
     assert_eq!(load(&d).unwrap(), Data::default());
-    let data = Data { next_id: 1, tasks: vec![], projects: vec![Project { id: 1, client: Some(String::new()), name: "Été".into(), ..Default::default() }] };
+    let data = Data { next_id: 1, tasks: vec![], trash: vec![], projects: vec![Project { id: 1, client: Some(String::new()), name: "Été".into(), ..Default::default() }] };
     save(&d, &data).unwrap();
     assert_eq!(load(&d).unwrap(), data);
     fs::write(d.join("projets.json"), "{cassé").unwrap();
@@ -58,9 +58,9 @@ fn one_backup_a_day_and_seven_are_kept() {
 #[test]
 fn window_settings_are_kept_within_bounds() {
     let d = scratch("settings");
-    set_settings(&d, Settings { pinned: true, w: 500, h: 800 }).unwrap();
-    assert_eq!(settings(&d), Settings { pinned: true, w: 500, h: 800 });
+    set_settings(&d, Settings { pinned: true, w: 450, h: 750 }).unwrap();
+    assert_eq!(settings(&d), Settings { pinned: true, w: 450, h: 750 });
     fs::write(d.join("fenetre.ini"), "largeur=5\nhauteur=abc\n").unwrap();
-    assert_eq!(settings(&d), Settings { pinned: false, w: 320, h: 720 });
+    assert_eq!(settings(&d), Settings { pinned: false, w: 400, h: 720 });
     let _ = fs::remove_dir_all(&d);
 }

@@ -86,3 +86,14 @@ fn the_client_is_split_from_the_title_once() {
     assert_eq!(got, [("ACME", "Migration"), ("", "A – B"), ("", "Sans client")]);
     assert_eq!(d.projects[0].label(), "ACME – Migration");
 }
+
+#[test]
+fn move_before_reorders_up_and_down() {
+    let mut v = vec![1u64, 2, 3];
+    assert!(move_before(&mut v, |x| *x, 3, Some(1)));
+    assert_eq!(v, [3, 1, 2]);
+    assert!(move_before(&mut v, |x| *x, 3, None));
+    assert_eq!(v, [1, 2, 3]);
+    assert!(!move_before(&mut v, |x| *x, 2, Some(3)) && !move_before(&mut v, |x| *x, 2, Some(2)));
+    assert_eq!(v, [1, 2, 3]);
+}

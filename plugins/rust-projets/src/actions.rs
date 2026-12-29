@@ -1,13 +1,21 @@
 //! Ce que font les clics, le clavier et les menus.
-use crate::{app::{self, current, App, Form, View}, model::{self, Day, State}, scene::Act, status::{self, Mark}, store, system, web};
+use crate::{app::{self, current, App, Form, View}, model::{self, Day, State}, scene::{Act, Page}, status::{self, Mark}, store, system, trash::{self, Thing, What}, web};
 use windows_sys::Win32::{Foundation::POINT, Graphics::Gdi::ClientToScreen};
 use oxyde_common::{design::{self, icon as ic}, dialog};
 
 /// Exécute un élément cliqué.
 pub fn run(act: Act) {
+    crate::tip::hide();
     // les listes déroulantes ont leur propre boucle de messages : hors de l'emprunt de l'état
     if matches!(act, Act::Add | Act::StateMenu) {
         return dropdown(act);
+    }
+    // le sélecteur de fichiers et les confirmations ont aussi leur boucle de messages
+    match act {
+        Act::AddPiece => return pick_pieces(),
+        Act::Purge(id) => return purge(Some(id)),
+        Act::EmptyTrash => return purge(None),
+        _ => {}
     }
     let error = app::with(|a| perform(a, act)).flatten();
     if let Some(e) = error {
@@ -33,6 +41,26 @@ fn perform(a: &mut App, act: Act) -> Option<String> {
             a.relayout();
         }
         Act::Back => back(a),
+        Act::Menu => {
+            a.menu = !a.menu;
+            // le clavier quitte le champ qui va disparaître
+            // SAFETY: fenêtre du fil.
+            unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus(a.hwnd) };
+            a.relayout();
+        }
+        Act::CloseMenu => {
+            if a.menu {
+                a.menu = false;
+                a.relayout();
+            }
+        }
+        Act::Show(page) => a.go(match page {
+            Page::List => View::List,
+            Page::Today => View::Today,
+            Page::Trash => View::Trash,
+        }),
+        Act::Inert | Act::AddPiece | Act::Purge(_) | Act::EmptyTrash => {}
+        Act::Restore(id) => return restore(a, id),
         Act::ClearSearch => {
             a.query.clear();
             a.set_field("search", "");
@@ -174,7 +202,78 @@ fn dropdown(act: Act) {
 }
 
 pub fn back(a: &mut App) {
-    a.go(View::List);
+    let to = if matches!(a.view, View::Project(_)) { a.origin } else { View::List };
+    a.go(to);
+}
+
+fn pick_pieces() {
+    let Some(Some((h, project))) = app::with(|a| current(a).map(|p| (a.hwnd, p))) else { return };
+    let files = system::pick_files(h);
+    if !files.is_empty() {
+        app::with(|a| {
+            a.folded.remove("Pièces jointes");
+            a.attach(project, files, false);
+        });
+    }
+}
+
+/// Supprime définitivement une entrée de la corbeille, ou toutes (`None`), après confirmation.
+fn purge(id: Option<u64>) {
+    let Some(h) = app::with(|a| a.hwnd) else { return };
+    let question = if id.is_some() { "Supprimer définitivement cet élément ?" } else { "Vider la corbeille ? Son contenu sera supprimé définitivement." };
+    if !dialog::confirm(h, "Gestion de projets", question, "Supprimer", "Annuler", true) {
+        return;
+    }
+    app::with(|a| {
+        let ids: Vec<u64> = id.map_or_else(|| a.data.trash.iter().map(|t| t.id).collect(), |x| vec![x]);
+        let gone: Vec<_> = ids.into_iter().flat_map(|x| trash::purge(&mut a.data, x)).collect();
+        a.save();
+        // les fichiers ne partent qu'une fois les données enregistrées
+        if !a.save_failed {
+            for t in gone {
+                let folder = match t.thing {
+                    Thing::Project(p) => store::pieces_dir(&a.dir, p.id),
+                    Thing::Piece(_) => store::binned_dir(&a.dir, t.id),
+                    _ => continue,
+                };
+                let _ = std::fs::remove_dir_all(folder);
+            }
+        }
+        a.relayout();
+    });
+}
+
+fn restore(a: &mut App, id: u64) -> Option<String> {
+    let (today, time) = system::now();
+    let mut error = None;
+    for t in trash::restore(&mut a.data, id, &format!("{} {time}", today.iso())) {
+        let (Thing::Piece(name), Some(project)) = (&t.thing, t.project) else { continue };
+        let from = store::binned_dir(&a.dir, t.id).join(name);
+        if let Err(e) = store::move_file(&from, &store::pieces_dir(&a.dir, project)) {
+            oxyde_common::guard::crash_log("projets", &format!("restauration d'une pièce jointe : {e}"));
+            error = Some(format!("« {name} » n'a pas pu être restaurée : {e}"));
+            // le fichier est toujours à la corbeille : son entrée y reste
+            a.data.trash.push(t);
+            continue;
+        }
+        let _ = std::fs::remove_dir(store::binned_dir(&a.dir, t.id));
+    }
+    a.save();
+    a.relayout();
+    error
+}
+
+/// Dépose une tâche ou une case devant `before` (`None` : en dernier).
+pub fn move_row(a: &mut App, held: Act, before: Option<u64>) {
+    let moved = match held {
+        Act::ToggleTask(id) => model::move_before(&mut a.data.tasks, |x| x.id, id, before),
+        Act::ToggleCheck(id) => current(a).and_then(|p| a.data.project_mut(p)).is_some_and(|p| model::move_before(&mut p.checks, |x| x.id, id, before)),
+        _ => false,
+    };
+    if moved {
+        a.save();
+    }
+    a.relayout();
 }
 
 fn set_state(a: &mut App, id: u64, state: State) {
@@ -347,6 +446,8 @@ pub fn context(act: Act) {
     let edit = (EDIT, "Modifier", ic::EDIT);
     let delete = (DELETE, "Supprimer", ic::DELETE);
     let items = match act {
+        // dans « Aujourd'hui », la ligne est un rappel ou une date : « Supprimer » viserait tout le projet
+        Act::Open(_) if app::with(|a| a.view == View::Today) == Some(true) => vec![open],
         Act::Open(_) | Act::OpenNote(_) => vec![open, delete],
         Act::OpenLink(_) => vec![open, edit, delete],
         Act::ToggleCheck(_) | Act::ToggleTask(_) | Act::EditReminder(_) => vec![edit, delete],
@@ -355,6 +456,7 @@ pub fn context(act: Act) {
         _ => return,
     };
     let Some(h) = app::with(|a| a.hwnd) else { return };
+    crate::tip::hide();
     match system::menu(h, &items) as u32 {
         OPEN => run(act),
         EDIT => match act {
@@ -375,65 +477,62 @@ pub fn context(act: Act) {
     }
 }
 
+/// Met un élément à la corbeille. Un projet demande confirmation : il quitte l'écran avec tout son contenu.
 fn delete_item(h: windows_sys::Win32::Foundation::HWND, act: Act) {
-    let question = match &act {
-        Act::Open(_) | Act::Rename => Some("Supprimer ce projet, avec ses notes et ses pièces jointes ?"),
-        Act::OpenNote(_) => Some("Supprimer cette note ?"),
-        Act::OpenLink(_) => Some("Supprimer ce lien ?"),
-        Act::OpenPiece(_) => Some("Supprimer cette pièce jointe ?"),
-        _ => None,
-    };
-    if question.is_some_and(|q| !dialog::confirm(h, "Gestion de projets", q, "Supprimer", "Annuler", true)) {
+    if matches!(act, Act::Open(_) | Act::Rename) && !dialog::confirm(h, "Gestion de projets", "Mettre ce projet à la corbeille ?", "Supprimer", "Annuler", true) {
         return;
     }
-    app::with(|a| {
-        if let Act::Open(id) = act {
-            remove_project(a, id);
-            return;
+    let error = app::with(|a| {
+        // la saisie en cours est d'abord enregistrée, sur la note qu'elle concerne
+        a.flush_note();
+        let today = a.today.iso();
+        let pid = current(a);
+        let what = match (&act, pid) {
+            (Act::Open(id), _) => What::Project(*id),
+            (Act::ToggleTask(id), _) => What::Task(*id),
+            (Act::Rename, Some(p)) => What::Project(p),
+            (Act::OpenNote(id), Some(p)) => What::Note(p, *id),
+            (Act::OpenLink(id), Some(p)) => What::Link(p, *id),
+            (Act::ToggleCheck(id), Some(p)) => What::Check(p, *id),
+            (Act::EditReminder(id), Some(p)) => What::Reminder(p, *id),
+            (Act::OpenPiece(name), Some(p)) => return bin_piece(a, p, name),
+            _ => return None,
+        };
+        if trash::bin(&mut a.data, what, &today).is_none() {
+            return None;
         }
-        if let Act::ToggleTask(id) = act {
-            a.data.tasks.retain(|t| t.id != id);
-            a.save();
-            a.open_form(None, None);
-            return;
-        }
-        let Some(pid) = current(a) else { return };
-        match act {
-            Act::Rename => return remove_project(a, pid),
-            Act::OpenPiece(name) => {
-                oxyde_common::guard::ResultExt::log_err(std::fs::remove_file(store::pieces_dir(&a.dir, pid).join(name)), "projets", "suppression d'une pièce jointe");
+        a.save();
+        match what {
+            What::Project(_) if pid.is_some() => {
+                a.go(View::List);
+                return None;
             }
-            other => {
-                // la saisie en cours est d'abord enregistrée, sur la note qu'elle concerne
-                a.flush_note();
-                let deleted_note = matches!(other, Act::OpenNote(_));
-                let Some(p) = a.data.project_mut(pid) else { return };
-                match other {
-                    Act::OpenNote(id) => p.notes.retain(|x| x.id != id),
-                    Act::OpenLink(id) => p.links.retain(|x| x.id != id),
-                    Act::ToggleCheck(id) => p.checks.retain(|x| x.id != id),
-                    Act::EditReminder(id) => p.reminders.retain(|x| x.id != id),
-                    _ => {}
-                }
-                let first = p.notes.first().map(|n| n.id);
-                a.save();
-                if deleted_note {
-                    // l'éditeur ne doit pas rester sur la note supprimée : la saisie suivante serait perdue
-                    a.note = first;
-                    a.editor = None;
-                }
+            What::Note(p, _) => {
+                // l'éditeur ne doit pas rester sur la note supprimée : la saisie suivante serait perdue
+                a.note = a.data.project(p).and_then(|p| p.notes.first()).map(|n| n.id);
+                a.editor = None;
             }
+            _ => {}
         }
         a.open_form(None, None);
+        None
     });
+    if let Some(Some(e)) = error {
+        alert(&e);
+    }
 }
 
-fn remove_project(a: &mut App, id: u64) {
-    a.data.projects.retain(|p| p.id != id);
+fn bin_piece(a: &mut App, project: u64, name: &str) -> Option<String> {
+    let mut error = None;
+    let entry = trash::put(&mut a.data, Some(project), Thing::Piece(name.to_string()), &a.today.iso());
+    if let Err(e) = store::move_file(&store::pieces_dir(&a.dir, project).join(name), &store::binned_dir(&a.dir, entry)) {
+        oxyde_common::guard::crash_log("projets", &format!("pièce jointe à la corbeille : {e}"));
+        error = Some(format!("« {name} » n'a pas pu être supprimée : {e}"));
+        a.data.trash.retain(|t| t.id != entry);
+    }
     a.save();
-    // le dossier peut ne pas exister : un projet sans pièce jointe
-    let _ = std::fs::remove_dir_all(store::pieces_dir(&a.dir, id));
-    a.go(View::List);
+    a.open_form(None, None);
+    error
 }
 
 /// Déplace un lien à la position `index` de la liste (glisser).

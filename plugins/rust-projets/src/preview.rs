@@ -1,6 +1,6 @@
 //! Aperçu (`OXYDE_PREVIEW=1`) pour les captures : des projets inventés, dans un dossier temporaire.
-//! `OXYDE_PROJETS_VIEW` = `liste` (défaut), `projet`, `rappel`, `nouveau`, `lien`, `renommer`, `charge` (bas de page : `OXYDE_PROJETS_BAS=1`) ou `vide`.
-use crate::{app::{self, Form, View}, model::*};
+//! `OXYDE_PROJETS_VIEW` = `liste` (défaut), `projet`, `rappel`, `nouveau`, `lien`, `renommer`, `aujourdhui`, `corbeille`, `menu`, `bulle`, `charge` (bas de page : `OXYDE_PROJETS_BAS=1`) ou `vide`.
+use crate::{app::{self, Form, View}, model::*, trash::What};
 use std::path::PathBuf;
 use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 
@@ -26,6 +26,37 @@ fn demo(today: Day) -> Data {
     p.notes = vec![Note { id: 30, title: "Mesures".into(), text: "Mur nord : 4,20 m. Fenêtre : 1,40 m.".into(), rtf: r"{\rtf1\ansi Mur nord : 4,20 m.\par{\b Fen\'eatre} : 1,40 m.\par}".into() }];
     p.reminders = vec![Reminder { id: 40, text: "Appeler le peintre".into(), at: format!("{} 09:00", today.plus(2).iso()), notified: false }];
     d
+}
+
+unsafe extern "system" fn hover_pin(h: HWND, _: u32, id: usize, _: u32) {
+    // SAFETY: minuterie de la fenêtre.
+    unsafe { KillTimer(h, id) };
+    app::with(|a| {
+        a.hover = a.scene.items.iter().position(|i| i.act == Some(crate::scene::Act::Pin));
+        a.repaint();
+    });
+}
+
+/// L'icône à pastille telle qu'elle part vers Windows, agrandie dans un PNG sur fond gris.
+fn save_badge(file: &std::path::Path) {
+    use windows_sys::Win32::Graphics::GdiPlus::*;
+    const PNG: windows_sys::core::GUID = windows_sys::core::GUID::from_u128(0x557cf406_1a04_11d3_9a73_0000f81ef32e);
+    let size = 32;
+    let Some(mut px) = crate::badge::pixels(oxyde_common::win::app_icon(size), size) else { return };
+    // SAFETY: les pixels vivent jusqu'à la destruction du bitmap ; les objets GDI+ sont détruits ici.
+    unsafe {
+        let (mut src, mut out, mut g): (*mut GpBitmap, *mut GpBitmap, *mut GpGraphics) = (std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        GdipCreateBitmapFromScan0(size, size, size * 4, 0x0026_200A, px.as_mut_ptr() as *mut u8, &mut src);
+        GdipCreateBitmapFromScan0(size * 6, size * 6, 0, 0x0026_200A, std::ptr::null_mut(), &mut out);
+        GdipGetImageGraphicsContext(out as *mut GpImage, &mut g);
+        GdipGraphicsClear(g, 0xFF80_8080);
+        GdipSetInterpolationMode(g, InterpolationModeNearestNeighbor);
+        GdipDrawImageRectI(g, src as *mut GpImage, 0, 0, size * 6, size * 6);
+        GdipSaveImageToFile(out as *mut GpImage, oxyde_common::wstr::wide(&file.to_string_lossy()).as_ptr(), &PNG, std::ptr::null());
+        GdipDeleteGraphics(g);
+        GdipDisposeImage(src as *mut GpImage);
+        GdipDisposeImage(out as *mut GpImage);
+    }
 }
 
 pub fn start(h: HWND) {
@@ -80,6 +111,35 @@ pub fn start(h: HWND) {
                     a.scroll = i32::MAX / 2;
                     a.relayout();
                 }
+            }
+            "aujourdhui" | "corbeille" | "menu" => {
+                let today = a.today;
+                let project = &mut a.data.projects[0];
+                project.reminders.push(Reminder { id: 41, text: "Envoyer le devis signé".into(), at: format!("{} 23:00", today.iso()), notified: false });
+                a.data.projects[2].date = Day { d: 1, ..today }.iso();
+                for what in [What::Task(51), What::Check(p, 20), What::Link(p, 11), What::Project(a.data.projects[4].id)] {
+                    crate::trash::bin(&mut a.data, what, &today.iso());
+                }
+                match view.as_str() {
+                    "aujourdhui" => a.go(View::Today),
+                    "corbeille" => a.go(View::Trash),
+                    _ => {
+                        a.relayout();
+                        a.menu = true;
+                        a.relayout();
+                    }
+                }
+            }
+            // l'infobulle de l'épingle, au-dessus de la recherche
+            // différée : la mise en place de la capture redimensionne la fenêtre, ce qui retire tout survol
+            "bulle" => unsafe {
+                SetTimer(h, 99, 900, Some(hover_pin));
+            },
+            "pastille" => {
+                if let Some(file) = std::env::var_os("OXYDE_PROJETS_PNG") {
+                    save_badge(std::path::Path::new(&file));
+                }
+                a.relayout();
             }
             "vide" => {
                 a.data = Data::default();

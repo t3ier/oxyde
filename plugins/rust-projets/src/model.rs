@@ -118,6 +118,9 @@ pub struct Data {
     /// La liste de tâches, hors de tout projet.
     pub tasks: Vec<Check>,
     pub projects: Vec<Project>,
+    /// Ce qui a été supprimé, restaurable.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub trash: Vec<crate::trash::Trashed>,
 }
 
 impl Project {
@@ -153,7 +156,8 @@ impl Data {
                 .chain(p.reminders.iter().map(|x| x.id))
         });
         let tasks = self.tasks.iter().map(|t| t.id);
-        self.next_id = self.next_id.max(max.chain(tasks).max().unwrap_or(0)) + 1;
+        let binned = self.trash.iter().flat_map(|t| t.ids());
+        self.next_id = self.next_id.max(max.chain(tasks).chain(binned).max().unwrap_or(0)) + 1;
         self.next_id
     }
 
@@ -167,16 +171,28 @@ impl Data {
 
     /// Ajoute les projets et les tâches importés dont l'identifiant n'existe pas encore : un import relancé ne double rien.
     pub fn merge(&mut self, other: Data) -> usize {
-        let new: Vec<Project> = other.projects.into_iter().filter(|p| self.project(p.id).is_none()).collect();
+        let new: Vec<Project> = other.projects.into_iter().filter(|p| self.project(p.id).is_none() && !self.trash.iter().any(|t| t.ids().contains(&p.id))).collect();
         let n = new.len();
         self.projects.extend(new);
         for t in other.tasks {
-            if !self.tasks.iter().any(|x| x.id == t.id) {
+            if !self.tasks.iter().any(|x| x.id == t.id) && !self.trash.iter().any(|x| x.ids().contains(&t.id)) {
                 self.tasks.push(t);
             }
         }
         n
     }
+}
+
+/// Place l'élément `id` juste avant `before` (à la fin si `None`) ; `true` si l'ordre a changé.
+pub fn move_before<T>(list: &mut Vec<T>, key: impl Fn(&T) -> u64, id: u64, before: Option<u64>) -> bool {
+    let Some(from) = list.iter().position(|x| key(x) == id) else { return false };
+    if before == Some(id) {
+        return false;
+    }
+    let item = list.remove(from);
+    let to = before.and_then(|b| list.iter().position(|x| key(x) == b)).unwrap_or(list.len());
+    list.insert(to, item);
+    to != from
 }
 
 /// Minuscules sans accents.

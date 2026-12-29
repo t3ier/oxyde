@@ -9,7 +9,9 @@
 // les HWND sont des poignées que Windows valide lui-même (même choix que `oxyde-common`)
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 mod actions;
+mod agenda;
 mod app;
+mod badge;
 mod canvas;
 mod hint;
 mod input;
@@ -20,11 +22,13 @@ mod scene;
 mod status;
 mod store;
 mod system;
+mod tip;
+mod trash;
 mod views;
 mod web;
 
 use app::{App, T_NOTE, T_TICK, View, WM_BACKUP, WM_BLUR, WM_ICON, WM_PIECES, WM_SAVE_FAILED};
-use oxyde_common::{contract, design, style, ui_post, wstr::wide};
+use oxyde_common::{contract, design::{self, gab::*}, style, ui_post, wstr::wide};
 use std::{path::{Path, PathBuf}, ptr::{null, null_mut}};
 use windows_sys::Win32::{
     Foundation::*,
@@ -45,6 +49,11 @@ pub fn apply_topmost(h: HWND, pinned: bool) {
 
 pub fn hide(a: &mut App) {
     a.flush_note();
+    a.hover = None;
+    tip::hide();
+    if std::mem::take(&mut a.menu) {
+        a.relayout();
+    }
     // SAFETY: fenêtre du fil.
     unsafe { ShowWindow(a.hwnd, SW_HIDE) };
 }
@@ -155,6 +164,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
     use std::sync::atomic::Ordering::Relaxed;
     if m != 0 && m == TASKBAR.load(Relaxed) {
         system::tray_add(h); // l'Explorateur a redémarré : l'icône a disparu
+        app::with(|a| a.badge());
         return 0;
     }
     match m {
@@ -249,7 +259,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         WM_GETMINMAXINFO => {
             let p = &mut *(lp as *mut MINMAXINFO);
             let s = windows_sys::Win32::UI::HiDpi::GetDpiForWindow(h).max(96) as i32;
-            p.ptMinTrackSize = POINT { x: design::gab::G380 * s / 96, y: design::gab::G420 * s / 96 };
+            let px = |v: i32| v * s / 96;
+            // un petit écran peut ne pas contenir la taille minimale
+            let mut area: RECT = std::mem::zeroed();
+            SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut area as *mut _ as *mut _, 0);
+            let (aw, ah) = (area.right - area.left, area.bottom - area.top);
+            p.ptMinTrackSize = POINT { x: px(G400).min(aw), y: px(G660).min(ah) };
+            p.ptMaxTrackSize = POINT { x: px(G460).min(aw), y: px(G780).min(ah) };
             0
         }
         WM_DPICHANGED => {
@@ -464,6 +480,9 @@ fn main() {
             preview,
             data,
             view: View::List,
+            origin: View::List,
+            menu: false,
+            drag_y: 0,
             form: None,
             query: String::new(),
             collapsed: [model::State::Termine].into(),

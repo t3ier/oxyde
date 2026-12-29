@@ -153,3 +153,19 @@ pub fn forget_image(path: &Path) {
         unsafe { GdipDisposeImage(i as *mut GpImage) };
     }
 }
+
+/// Assombrit une zone sans la masquer (GDI+ : GDI ne connaît pas la transparence).
+pub fn scrim(dc: windows_sys::Win32::Graphics::Gdi::HDC, r: windows_sys::Win32::Foundation::RECT) {
+    use windows_sys::Win32::Graphics::GdiPlus::*;
+    // SAFETY: les objets GDI+ sont créés, utilisés et détruits ici, sur un contexte vivant.
+    unsafe {
+        let (mut g, mut brush) = (std::ptr::null_mut::<GpGraphics>(), std::ptr::null_mut::<GpSolidFill>());
+        if GdipCreateFromHDC(dc, &mut g) != Ok {
+            return;
+        }
+        GdipCreateSolidFill(0x5900_0000, &mut brush);
+        GdipFillRectangleI(g, brush as *mut GpBrush, r.left, r.top, r.right - r.left, r.bottom - r.top);
+        GdipDeleteBrush(brush as *mut GpBrush);
+        GdipDeleteGraphics(g);
+    }
+}

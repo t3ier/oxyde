@@ -9,6 +9,15 @@ use windows_sys::Win32::Foundation::RECT;
 pub enum Act {
     Pin,
     Back,
+    Menu,
+    CloseMenu,
+    /// Une surface qui ne fait rien (le fond du menu, une ligne de la corbeille).
+    Inert,
+    Show(Page),
+    AddPiece,
+    Restore(u64),
+    Purge(u64),
+    EmptyTrash,
     ClearSearch,
     Add,
     NewProject,
@@ -39,6 +48,14 @@ pub enum Act {
     Cancel,
 }
 
+/// Les pages du menu de gauche.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Page {
+    List,
+    Today,
+    Trash,
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Format {
     Bold,
@@ -50,6 +67,8 @@ pub enum Format {
 
 pub enum Draw {
     Nothing,
+    /// Le voile posé sur la page quand le menu est ouvert.
+    Scrim,
     Fill { color: u32, radius: i32, border: Option<u32> },
     Text { s: String, t: Type, color: u32, flags: u32 },
     Glyph { g: &'static str, px: i32, color: u32 },

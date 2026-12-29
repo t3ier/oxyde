@@ -19,6 +19,9 @@ fn app(hwnd: HWND) -> App {
         data: Default::default(),
         settings: Default::default(),
         view: View::List,
+        origin: View::List,
+        menu: false,
+        drag_y: 0,
         form: None,
         query: String::new(),
         collapsed: Default::default(),
@@ -158,5 +161,37 @@ fn a_formatted_note_round_trips_and_an_empty_one_is_dropped() {
     back(&mut a);
     assert_eq!(a.data.projects[0].notes.len(), 1, "une note vide n'est pas gardée");
     // SAFETY: fenêtre créée par ce test.
+    unsafe { DestroyWindow(h) };
+}
+
+#[test]
+fn a_piece_goes_to_the_trash_and_back_and_a_failed_move_keeps_it_visible() {
+    let h = host();
+    let mut a = app(h);
+    a.dir = std::env::temp_dir().join(format!("oxyde-projets-corbeille-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&a.dir);
+    a.data.projects.push(model::Project { id: 1, name: "Un".into(), ..Default::default() });
+    let folder = store::pieces_dir(&a.dir, 1);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("devis.pdf"), b"x").unwrap();
+
+    assert_eq!(bin_piece(&mut a, 1, "devis.pdf"), None);
+    let entry = a.data.trash[0].id;
+    assert!(store::binned_dir(&a.dir, entry).join("devis.pdf").is_file() && store::pieces(&a.dir, 1).is_empty());
+
+    // le dossier du projet remplacé par un fichier : le déplacement échoue, l'entrée reste
+    std::fs::remove_dir_all(&folder).unwrap();
+    std::fs::write(&folder, b"").unwrap();
+    assert!(restore(&mut a, entry).is_some());
+    assert_eq!(a.data.trash.len(), 1);
+
+    std::fs::remove_file(&folder).unwrap();
+    assert_eq!(restore(&mut a, entry), None);
+    assert!(a.data.trash.is_empty() && folder.join("devis.pdf").is_file());
+
+    // un fichier absent : rien à la corbeille, et l'utilisateur le sait
+    assert!(bin_piece(&mut a, 1, "absent.pdf").is_some() && a.data.trash.is_empty());
+    let _ = std::fs::remove_dir_all(&a.dir);
+    // SAFETY: fenêtre du test.
     unsafe { DestroyWindow(h) };
 }

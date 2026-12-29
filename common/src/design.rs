@@ -565,6 +565,7 @@ pub mod icon {
     pub const STRIKETHROUGH: &str = "\u{EDE0}";
     pub const BULLETS: &str = "\u{E8FD}";
     pub const BELL: &str = "\u{EA8F}";
+    pub const CALENDAR: &str = "\u{E787}";
     pub const ATTACH: &str = "\u{E723}";
     pub const CHECKBOX: &str = "\u{E739}";
     pub const CHECKBOX_DONE: &str = "\u{E73A}";
@@ -638,4 +639,8 @@ pub mod gab {
     pub const G320: i32 = 320;
     pub const G380: i32 = 380;
     pub const G420: i32 = 420;
+    pub const G400: i32 = 400;
+    pub const G460: i32 = 460;
+    pub const G660: i32 = 660;
+    pub const G780: i32 = 780;
 }

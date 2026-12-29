@@ -217,7 +217,7 @@ fn file_glyph(name: &str) -> &'static str {
 
 fn pieces(b: &mut Builder, app: &App, id: u64) {
     let files = store::pieces(&app.dir, id);
-    if !section(b, app, "Pièces jointes", files.len(), None, None) {
+    if !section(b, app, "Pièces jointes", files.len(), Some((Act::AddPiece, "Joindre un fichier")), None) {
         return;
     }
     if !files.is_empty() {
@@ -230,7 +230,7 @@ fn pieces(b: &mut Builder, app: &App, id: u64) {
         }
         b.close_card(card);
     }
-    b.text(rect(b.x, b.y, b.w, b.sc(G20)), "Ctrl+V ou glisser-déposer, 50 Mo au plus.", design::CAPTION, design::atone(), LEFT);
+    b.text(rect(b.x, b.y, b.w, b.sc(G20)), "Aussi : Ctrl+V ou glisser-déposer. 50 Mo au plus.", design::CAPTION, design::atone(), LEFT);
     b.y += b.sc(G20);
 }
 
