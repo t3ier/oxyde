@@ -270,7 +270,8 @@ unsafe fn read(hm: HMENU, owner: Owner, parent_init: bool) -> Vec<Item> {
     // "Add to favourites" comes from the shell and from us: one is enough (ours, the highest id)
     let fav = |i: &Item| !i.sep && norm(&i.label).contains("favoris");
     let best = v.iter().filter(|i| fav(i)).map(|i| i.id).max();
-    v.retain(|i| i.sep || (!dropped(&i.label) && (!fav(i) || Some(i.id) == best)));
+    let ours = |i: &Item| GLYPHS.with_borrow(|g| g.iter().any(|x| x.0 == i.id));
+    v.retain(|i| i.sep || ((ours(i) || !dropped(&i.label)) && (!fav(i) || Some(i.id) == best)));
     // a separator at the ends or twice in a row says nothing
     let mut out: Vec<Item> = vec![];
     for it in v {

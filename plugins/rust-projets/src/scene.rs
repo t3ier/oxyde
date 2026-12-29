@@ -9,6 +9,7 @@ use windows_sys::Win32::Foundation::RECT;
 pub enum Act {
     Pin,
     Back,
+    ClearSearch,
     Add,
     NewProject,
     NewTask,
@@ -72,6 +73,8 @@ pub struct Item {
 pub struct Field {
     pub key: &'static str,
     pub r: RECT,
+    /// Le cadre dessiné autour du champ (bordure de focus).
+    pub outer: RECT,
     pub hint: &'static str,
     pub initial: String,
     pub scroll: bool,
@@ -152,12 +155,38 @@ impl Builder {
         }
     }
 
-    /// Un champ encadré pleine largeur à la position courante ; `y` avance.
+    /// Ouvre une carte à la position courante ; `close_card` lui donne sa hauteur.
+    pub fn open_card(&mut self) -> usize {
+        let at = self.scene.items.len();
+        self.push(rect(self.x, self.y, self.w, 0), Draw::Fill { color: oxyde_common::style::card(), radius: design::R_CARD, border: Some(design::bord()) });
+        at
+    }
+
+    pub fn close_card(&mut self, at: usize) {
+        self.scene.items[at].r.bottom = self.y;
+        self.y += self.sc(G8);
+    }
+
+    /// Un bouton à icône seule : toujours avec son infobulle.
+    pub fn icon_button(&mut self, r: RECT, glyph: &'static str, act: Act, tip: &str) {
+        self.scene.tips.push((act.clone(), tip.to_string()));
+        self.button(r, Some(glyph), "", Kind::Quiet, act);
+    }
+
+    /// Un champ encadré à la position courante ; `y` ne bouge pas.
     pub fn field(&mut self, x: i32, w: i32, key: &'static str, hint: &'static str, initial: &str) {
+        let pad = self.sc(G10);
+        self.field_padded(x, w, key, hint, initial, pad, pad);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn field_padded(&mut self, x: i32, w: i32, key: &'static str, hint: &'static str, initial: &str, left: i32, right: i32) {
         let h = self.sc(design::H_FIELD);
         let r = rect(x, self.y, w, h);
         self.push(r, Draw::Fill { color: oxyde_common::style::card(), radius: design::R_CONTROL, border: Some(design::bord()) });
-        let inner = rect(x + self.sc(G10), self.y + self.sc(G6), w - self.sc(G20), h - self.sc(G12));
-        self.scene.fields.push(Field { key, r: inner, hint, initial: initial.to_string(), scroll: self.scroll });
+        // le champ de Windows écrit en haut de sa zone : on la centre dans le cadre
+        let line = self.sc(G18);
+        let inner = rect(x + left, self.y + (h - line) / 2, w - left - right, line);
+        self.scene.fields.push(Field { key, r: inner, outer: r, hint, initial: initial.to_string(), scroll: self.scroll });
     }
 }

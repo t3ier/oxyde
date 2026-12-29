@@ -6,7 +6,7 @@ use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
     System::LibraryLoader::GetModuleHandleW,
-    UI::{Controls::EM_SETCUEBANNER, HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::SetFocus, WindowsAndMessaging::*},
+    UI::{Controls::SetWindowTheme, HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::{GetFocus, SetFocus}, WindowsAndMessaging::*},
 };
 
 pub const WM_PIECES: u32 = WM_APP + 4;
@@ -256,10 +256,14 @@ impl App {
 
     fn reveal_field(&mut self, key: &str) {
         let Some(f) = self.scene.fields.iter().find(|f| f.key == key && f.scroll) else { return };
-        let below = f.r.bottom + self.sc(G60) - self.client().bottom;
-        if below > self.scroll {
-            self.scroll = below.min((self.scene.height - self.client().bottom).max(0));
+        let (bottom, view, header) = (f.r.bottom, self.client().bottom, self.header());
+        // un formulaire à plusieurs champs monte en haut, pour montrer aussi ses boutons
+        let tall = matches!(key, "rem_text" | "link_name");
+        let wanted = if tall { f.outer.top - header - self.sc(G48) } else { bottom + self.sc(G60) - view };
+        if wanted > self.scroll {
+            self.scroll = wanted.min((self.scene.height - view).max(0));
             self.sync_fields();
+            self.place_editor();
         }
     }
 
@@ -281,7 +285,11 @@ impl App {
                 unsafe {
                     let h = CreateWindowExW(0, wide("EDIT").as_ptr(), wide(&f.initial).as_ptr(), WS_CHILD | ES_AUTOHSCROLL as u32, 0, 0, 0, 0, self.hwnd, null_mut(), GetModuleHandleW(null()), null());
                     SendMessageW(h, WM_SETFONT, font as usize, 0);
-                    SendMessageW(h, EM_SETCUEBANNER, 1, wide(f.hint).as_ptr() as isize);
+                    // en sombre : un fond et une indication lisibles
+                    if !style::style().light() {
+                        SetWindowTheme(h, wide("DarkMode_CFD").as_ptr(), null());
+                    }
+                    crate::hint::set(h, f.hint);
                     h
                 }
             });
@@ -483,16 +491,36 @@ impl App {
                 }
             }
         }
-        // l'infobulle de l'élément survolé, au-dessus de lui, par-dessus tout le reste
         // SAFETY: rognage du tampon courant.
         unsafe { SelectClipRgn(g.dc, null_mut()) };
+        // la bordure du champ qui a le clavier
+        // SAFETY: simple lecture du focus du fil.
+        let focused = unsafe { GetFocus() };
+        for f in &self.scene.fields {
+            let dy = if f.scroll { self.scroll } else { 0 };
+            if self.fields.get(f.key) == Some(&focused) && (!f.scroll || f.outer.top - dy >= header) {
+                g.outline(RECT { top: f.outer.top - dy, bottom: f.outer.bottom - dy, ..f.outer }, design::repere(), design::R_CONTROL);
+            }
+        }
+        // la barre de défilement : un repère fin, quand la page dépasse
+        let (view, content) = (c.bottom - header, self.scene.height - header);
+        if content > view && view > 0 {
+            let track = view - self.sc(G8);
+            let thumb = (track * view / content).max(self.sc(G32));
+            let top = header + self.sc(G4) + (track - thumb) * self.scroll / (content - view);
+            g.fill(RECT { left: c.right - self.sc(G6), top, right: c.right - self.sc(G2), bottom: top + thumb }, design::discret(), 0, None);
+        }
+        // l'infobulle de l'élément survolé, par-dessus tout le reste
         if let Some(i) = self.hover.and_then(|n| self.scene.items.get(n))
             && let Some((_, text)) = self.scene.tips.iter().find(|(act, _)| Some(act) == i.act.as_ref())
         {
             let r = self.on_screen(i);
             let (w, h) = ((g.text_width(text, design::CAPTION) + self.sc(G16)).min(c.right - self.sc(G16)), self.sc(G24));
             let x = r.left.min(c.right - self.sc(G8) - w);
-            let tip = RECT { left: x, top: r.top - h - self.sc(G4), right: x + w, bottom: r.top - self.sc(G4) };
+            // au-dessus de l'élément, ou dessous quand il touche le haut
+            let above = r.top - h - self.sc(G4);
+            let top = if above < self.sc(G4) { r.bottom + self.sc(G4) } else { above };
+            let tip = RECT { left: x.max(self.sc(G4)), top, right: x.max(self.sc(G4)) + w, bottom: top + h };
             g.fill(tip, design::texte(), 0, None);
             g.text(text, RECT { left: tip.left + self.sc(G8), right: tip.right - self.sc(G4), ..tip }, design::CAPTION, design::fond(), canvas::LEFT);
         }

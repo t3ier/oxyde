@@ -33,6 +33,12 @@ fn perform(a: &mut App, act: Act) -> Option<String> {
             a.relayout();
         }
         Act::Back => back(a),
+        Act::ClearSearch => {
+            a.query.clear();
+            a.set_field("search", "");
+            a.want_focus = Some("search");
+            a.relayout();
+        }
         Act::Add | Act::StateMenu => {}
         Act::NewProject => a.open_form(Some(Form::NewProject), Some("client")),
         Act::NewTask => {
@@ -398,6 +404,9 @@ fn delete_item(h: windows_sys::Win32::Foundation::HWND, act: Act) {
                 oxyde_common::guard::ResultExt::log_err(std::fs::remove_file(store::pieces_dir(&a.dir, pid).join(name)), "projets", "suppression d'une pièce jointe");
             }
             other => {
+                // la saisie en cours est d'abord enregistrée, sur la note qu'elle concerne
+                a.flush_note();
+                let deleted_note = matches!(other, Act::OpenNote(_));
                 let Some(p) = a.data.project_mut(pid) else { return };
                 match other {
                     Act::OpenNote(id) => p.notes.retain(|x| x.id != id),
@@ -406,7 +415,13 @@ fn delete_item(h: windows_sys::Win32::Foundation::HWND, act: Act) {
                     Act::EditReminder(id) => p.reminders.retain(|x| x.id != id),
                     _ => {}
                 }
+                let first = p.notes.first().map(|n| n.id);
                 a.save();
+                if deleted_note {
+                    // l'éditeur ne doit pas rester sur la note supprimée : la saisie suivante serait perdue
+                    a.note = first;
+                    a.editor = None;
+                }
             }
         }
         a.open_form(None, None);

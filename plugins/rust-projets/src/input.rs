@@ -19,8 +19,20 @@ fn act_of(a: &App, n: usize) -> Option<Act> {
     a.scene.items.get(n)?.act.clone()
 }
 
+/// La souris quitte la page (ou passe sur un champ) : plus de survol ni d'infobulle.
+pub fn mouse_leave() {
+    app::with(|a| {
+        if a.hover.take().is_some() {
+            a.repaint();
+        }
+    });
+}
+
 pub fn mouse_move(x: i32, y: i32) {
     app::with(|a| {
+        let mut track = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: a.hwnd, dwHoverTime: 0 };
+        // SAFETY: structure complète, fenêtre du fil.
+        unsafe { TrackMouseEvent(&mut track) };
         if let Some((n, px, py)) = a.press
             && matches!(act_of(a, n), Some(Act::OpenLink(_)))
             && (x - px).abs().max((y - py).abs()) > a.sc(G6)
@@ -90,6 +102,23 @@ pub fn wheel(delta: i32) {
     });
 }
 
+/// La molette au-dessus d'une note qui n'a rien à faire défiler fait défiler la page.
+fn wheel_past_note(msg: &MSG) -> bool {
+    let Some(Some(editor)) = app::with(|a| a.editor.as_ref().map(|e| e.hwnd)) else { return false };
+    // SAFETY: `info` est rempli par l'appel ; fenêtre enfant vivante.
+    let scrolls = unsafe {
+        let mut info: SCROLLINFO = std::mem::zeroed();
+        info.cbSize = size_of::<SCROLLINFO>() as u32;
+        info.fMask = SIF_RANGE | SIF_PAGE;
+        GetScrollInfo(msg.hwnd, SB_VERT, &mut info) != 0 && info.nMax >= info.nPage as i32
+    };
+    if msg.hwnd != editor || scrolls {
+        return false;
+    }
+    wheel((msg.wParam >> 16) as i16 as i32);
+    true
+}
+
 fn down(vk: VIRTUAL_KEY) -> bool {
     // SAFETY: simple lecture de l'état du clavier.
     unsafe { GetKeyState(vk as i32) < 0 }
@@ -124,6 +153,9 @@ fn step_focus(a: &mut App, forward: bool) {
 
 /// `true` : la touche est traitée ici et ne va pas plus loin.
 pub fn key(main: HWND, msg: &MSG) -> bool {
+    if msg.message == WM_MOUSEWHEEL && wheel_past_note(msg) {
+        return true;
+    }
     // SAFETY: simple test de filiation.
     if msg.message != WM_KEYDOWN || (msg.hwnd != main && unsafe { IsChild(main, msg.hwnd) } == 0) {
         return false;

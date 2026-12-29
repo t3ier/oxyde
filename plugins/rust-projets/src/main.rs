@@ -11,6 +11,7 @@
 mod actions;
 mod app;
 mod canvas;
+mod hint;
 mod input;
 mod model;
 mod note;
@@ -178,6 +179,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             input::mouse_move(x, y);
             0
         }
+        0x02A3 /* WM_MOUSELEAVE */ => {
+            input::mouse_leave();
+            0
+        }
         WM_LBUTTONDOWN => {
             let (x, y) = point(lp);
             input::mouse_down(x, y);
@@ -210,8 +215,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             field_brush(style::card()) as LRESULT
         }
         WM_COMMAND => {
+            if matches!((wp >> 16) as u32, EN_SETFOCUS | EN_KILLFOCUS) {
+                app::with(|a| a.repaint());
+            }
             if (wp >> 16) as u32 == EN_CHANGE {
                 let from = lp as HWND;
+                InvalidateRect(from, null(), 1); // l'indication d'un champ vide apparaît ou s'efface
                 app::with(|a| {
                     if a.editor.as_ref().is_some_and(|e| e.hwnd == from) {
                         a.note_changed();
@@ -310,6 +319,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 T_NOTE => {
                     KillTimer(a.hwnd, T_NOTE);
                     a.flush_note();
+                    a.relayout(); // la hauteur de la note suit son texte
                 }
                 _ => {}
             });
