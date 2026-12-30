@@ -1,0 +1,261 @@
+# Applications d'Oxyde à interface web. Espace de travail séparé : leurs dépendances (Typst, Tauri)
+# ne ralentissent pas la compilation d'Oxyde. Versions reprises du Cargo.lock d'origine (rendu identique).
+[workspace]
+members = ["crates/documents-donnees", "crates/documents-rendu"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+authors = ["Oxyde"]
+publish = false
+
+[workspace.dependencies]
+documents-donnees = { path = "crates/documents-donnees" }
+documents-rendu = { path = "crates/documents-rendu" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+thiserror = "2.0.21"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+getrandom = "0.4.3"
+zip = { version = "9.6.1", default-features = false, features = ["deflate"] }
+dirs = "7.0.0"
+percent-encoding = "2.3.2"
+# moteur du gabarit, épinglé
+typst = "=0.14.2"
+typst-pdf = "=0.14.2"
+typst-svg = "=0.14.2"
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+windows = "0.62.2"
+
+# Sans LTO : reconstruction bien plus rapide pour un exe à peine plus gros.
+[profile.release]
+codegen-units = 16
+# Sans LTO (mesuré le 10/12/2026) : reconstruction après une modification 23 à 132 s au lieu de 908 s avec
+# « thin », pour un exe de 47,46 Mo au lieu de 46,25 Mo. Typst reste en opt-level 3 (ci-dessous).
+lto = false
+opt-level = "s"
+strip = true
+# les paniques du rendu sont capturées et converties en message
+panic = "unwind"
+
+# Moteur de rendu (Typst et ses dépendances) optimisé pour la vitesse, le reste pour la taille.
+[profile.release.package]
+adler2 = { opt-level = 3 }
+aho-corasick = { opt-level = 3 }
+approx = { opt-level = 3 }
+arrayref = { opt-level = 3 }
+arrayvec = { opt-level = 3 }
+az = { opt-level = 3 }
+base64 = { opt-level = 3 }
+bincode = { opt-level = 3 }
+bit-set = { opt-level = 3 }
+bit-vec = { opt-level = 3 }
+bitflags = { opt-level = 3 }
+bumpalo = { opt-level = 3 }
+by_address = { opt-level = 3 }
+bytemuck = { opt-level = 3 }
+byteorder-lite = { opt-level = 3 }
+cfg-if = { opt-level = 3 }
+chinese-number = { opt-level = 3 }
+chinese-variant = { opt-level = 3 }
+ciborium = { opt-level = 3 }
+ciborium-io = { opt-level = 3 }
+ciborium-ll = { opt-level = 3 }
+cobs = { opt-level = 3 }
+codex = { opt-level = 3 }
+color_quant = { opt-level = 3 }
+comemo = { opt-level = 3 }
+core_maths = { opt-level = 3 }
+crc32fast = { opt-level = 3 }
+crossbeam-deque = { opt-level = 3 }
+crossbeam-epoch = { opt-level = 3 }
+crossbeam-utils = { opt-level = 3 }
+csv = { opt-level = 3 }
+csv-core = { opt-level = 3 }
+data-url = { opt-level = 3 }
+deranged = { opt-level = 3 }
+displaydoc = { opt-level = 3 }
+ecow = { opt-level = 3 }
+either = { opt-level = 3 }
+enum-ordinalize = { opt-level = 3 }
+equivalent = { opt-level = 3 }
+fastrand = { opt-level = 3 }
+fdeflate = { opt-level = 3 }
+flate2 = { opt-level = 3 }
+float-cmp = { opt-level = 3 }
+fnv = { opt-level = 3 }
+foldhash = { opt-level = 3 }
+font-types = { opt-level = 3 }
+fontdb = { opt-level = 3 }
+form_urlencoded = { opt-level = 3 }
+gif = { opt-level = 3 }
+glidesort = { opt-level = 3 }
+half = { opt-level = 3 }
+hashbrown = { opt-level = 3 }
+heck = { opt-level = 3 }
+hypher = { opt-level = 3 }
+icu_collections = { opt-level = 3 }
+icu_locale_core = { opt-level = 3 }
+icu_locid = { opt-level = 3 }
+icu_locid_transform = { opt-level = 3 }
+icu_locid_transform_data = { opt-level = 3 }
+icu_normalizer = { opt-level = 3 }
+icu_normalizer_data = { opt-level = 3 }
+icu_properties = { opt-level = 3 }
+icu_properties_data = { opt-level = 3 }
+icu_provider = { opt-level = 3 }
+icu_provider_adapters = { opt-level = 3 }
+icu_provider_blob = { opt-level = 3 }
+icu_segmenter = { opt-level = 3 }
+icu_segmenter_data = { opt-level = 3 }
+idna = { opt-level = 3 }
+idna_adapter = { opt-level = 3 }
+image = { opt-level = 3 }
+imagesize = { opt-level = 3 }
+indexmap = { opt-level = 3 }
+infer = { opt-level = 3 }
+itoa = { opt-level = 3 }
+kamadak-exif = { opt-level = 3 }
+krilla = { opt-level = 3 }
+krilla-svg = { opt-level = 3 }
+kurbo = { opt-level = 3 }
+libc = { opt-level = 3 }
+libm = { opt-level = 3 }
+linked-hash-map = { opt-level = 3 }
+lipsum = { opt-level = 3 }
+litemap = { opt-level = 3 }
+lock_api = { opt-level = 3 }
+log = { opt-level = 3 }
+memchr = { opt-level = 3 }
+memmap2 = { opt-level = 3 }
+miniz_oxide = { opt-level = 3 }
+moxcms = { opt-level = 3 }
+mutate_once = { opt-level = 3 }
+num-bigint = { opt-level = 3 }
+num-conv = { opt-level = 3 }
+num-integer = { opt-level = 3 }
+num-traits = { opt-level = 3 }
+once_cell = { opt-level = 3 }
+palette = { opt-level = 3 }
+palette_math = { opt-level = 3 }
+parking_lot = { opt-level = 3 }
+parking_lot_core = { opt-level = 3 }
+paste = { opt-level = 3 }
+pdf-writer = { opt-level = 3 }
+percent-encoding = { opt-level = 3 }
+phf = { opt-level = 3 }
+phf_generator = { opt-level = 3 }
+phf_shared = { opt-level = 3 }
+pico-args = { opt-level = 3 }
+plist = { opt-level = 3 }
+png = { opt-level = 3 }
+polycool = { opt-level = 3 }
+portable-atomic = { opt-level = 3 }
+postcard = { opt-level = 3 }
+potential_utf = { opt-level = 3 }
+powerfmt = { opt-level = 3 }
+ppv-lite86 = { opt-level = 3 }
+proc-macro-hack = { opt-level = 3 }
+psm = { opt-level = 3 }
+pxfm = { opt-level = 3 }
+qcms = { opt-level = 3 }
+quick-error = { opt-level = 3 }
+quick-xml = { opt-level = 3 }
+rand = { opt-level = 3 }
+rand_chacha = { opt-level = 3 }
+rand_core = { opt-level = 3 }
+rayon = { opt-level = 3 }
+rayon-core = { opt-level = 3 }
+read-fonts = { opt-level = 3 }
+regex = { opt-level = 3 }
+regex-automata = { opt-level = 3 }
+regex-syntax = { opt-level = 3 }
+resvg = { opt-level = 3 }
+rgb = { opt-level = 3 }
+roman-numerals-rs = { opt-level = 3 }
+roxmltree = { opt-level = 3 }
+rust_decimal = { opt-level = 3 }
+rustc-hash = { opt-level = 3 }
+rustybuzz = { opt-level = 3 }
+ryu = { opt-level = 3 }
+same-file = { opt-level = 3 }
+scopeguard = { opt-level = 3 }
+simd-adler32 = { opt-level = 3 }
+simplecss = { opt-level = 3 }
+siphasher = { opt-level = 3 }
+skrifa = { opt-level = 3 }
+slab = { opt-level = 3 }
+slotmap = { opt-level = 3 }
+smallvec = { opt-level = 3 }
+spin = { opt-level = 3 }
+stable_deref_trait = { opt-level = 3 }
+stacker = { opt-level = 3 }
+strict-num = { opt-level = 3 }
+strum = { opt-level = 3 }
+subsetter = { opt-level = 3 }
+svgtypes = { opt-level = 3 }
+thin-vec = { opt-level = 3 }
+time = { opt-level = 3 }
+time-core = { opt-level = 3 }
+tiny-skia = { opt-level = 3 }
+tiny-skia-path = { opt-level = 3 }
+tinystr = { opt-level = 3 }
+tinyvec = { opt-level = 3 }
+toml = { opt-level = 3 }
+toml_datetime = { opt-level = 3 }
+ttf-parser = { opt-level = 3 }
+typed-arena = { opt-level = 3 }
+typst = { opt-level = 3 }
+typst-assets = { opt-level = 3 }
+typst-eval = { opt-level = 3 }
+typst-html = { opt-level = 3 }
+typst-layout = { opt-level = 3 }
+typst-library = { opt-level = 3 }
+typst-pdf = { opt-level = 3 }
+typst-realize = { opt-level = 3 }
+typst-svg = { opt-level = 3 }
+typst-syntax = { opt-level = 3 }
+typst-timing = { opt-level = 3 }
+typst-utils = { opt-level = 3 }
+documents-rendu = { opt-level = 3 }
+unic-langid = { opt-level = 3 }
+unic-langid-impl = { opt-level = 3 }
+unicode-bidi = { opt-level = 3 }
+unicode-bidi-mirroring = { opt-level = 3 }
+unicode-ccc = { opt-level = 3 }
+unicode-ident = { opt-level = 3 }
+unicode-math-class = { opt-level = 3 }
+unicode-normalization = { opt-level = 3 }
+unicode-properties = { opt-level = 3 }
+unicode-script = { opt-level = 3 }
+unicode-segmentation = { opt-level = 3 }
+unicode-vo = { opt-level = 3 }
+unsafe-libyaml = { opt-level = 3 }
+unscanny = { opt-level = 3 }
+url = { opt-level = 3 }
+usvg = { opt-level = 3 }
+utf_types = { opt-level = 3 }
+utf8_iter = { opt-level = 3 }
+walkdir = { opt-level = 3 }
+weezl = { opt-level = 3 }
+winapi-util = { opt-level = 3 }
+windows-link = { opt-level = 3 }
+windows-sys = { opt-level = 3 }
+winnow = { opt-level = 3 }
+write-fonts = { opt-level = 3 }
+writeable = { opt-level = 3 }
+xmlparser = { opt-level = 3 }
+xmlwriter = { opt-level = 3 }
+xmp-writer = { opt-level = 3 }
+yoke = { opt-level = 3 }
+zerocopy = { opt-level = 3 }
+zerofrom = { opt-level = 3 }
+zerotrie = { opt-level = 3 }
+zerovec = { opt-level = 3 }
+zlib-rs = { opt-level = 3 }
+zmij = { opt-level = 3 }
+zune-core = { opt-level = 3 }
+zune-jpeg = { opt-level = 3 }

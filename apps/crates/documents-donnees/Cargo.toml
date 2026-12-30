@@ -1,0 +1,31 @@
+[package]
+name = "documents-donnees"
+description = "Documents techniques : donnees"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+# float_roundtrip : relecture exacte des nombres comme JSON.parse ; sans lui, un nombre sur
+# trois tiré au hasard change de dernier chiffre entre l'ouverture et l'enregistrement d'un audit
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+getrandom = { workspace = true }
+zip = { workspace = true }
+dirs = { workspace = true }
+percent-encoding = { workspace = true }
+
+# photos HEIC / HEIF converties en JPEG à l'import par WIC (src/heic.rs, 0.31)
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Imaging",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Ole",
+  "Win32_System_Variant",
+] }
