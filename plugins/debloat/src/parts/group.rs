@@ -133,7 +133,7 @@ impl Group {
             Group::Background => "Moins de processus qui tournent sans que vous les utilisiez, et une connexion qui ne sert plus à envoyer des mises à jour à d'autres PC.",
             Group::Privacy => "Moins d'informations sur vos logiciels et vos habitudes quittent le PC, et la publicité n'est plus ciblée.",
             Group::Interface => "Un menu Démarrer, une recherche et des Paramètres sans promotion, et des applications Windows sans fonction IA imposée.",
-            Group::Widgets => "Widgets.exe et WidgetService.exe ne tournent plus (de la mémoire libérée, quelques dizaines de Mo en général), plus de panneau d'actualités ni de publicités sur la barre.",
+            Group::Widgets => "Les programmes des Widgets ne tournent plus (de la mémoire libérée, quelques dizaines de Mo en général), plus de panneau d'actualités ni de publicités sur la barre.",
             Group::Edge => "Un Edge plus sobre : moins de panneaux, aucune publicité, et moins d'envois vers Microsoft.",
             Group::Gaming => "Le jeu ne partage plus le processeur graphique ni le disque avec un enregistrement vidéo permanent.",
             Group::Services => "Deux ports d'écoute réseau fermés (UPnP) et plus aucune application ne peut localiser le PC.",

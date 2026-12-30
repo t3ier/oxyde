@@ -11,7 +11,7 @@ pub(crate) static DB_ITEMS: Mutex<Vec<DbItem>> = Mutex::new(Vec::new());
 /// rétablir. La case montre l'état voulu (en place XOR cet ensemble).
 pub(crate) static DB_SEL: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Les catégories dépliées (toutes repliées au départ).
-/// Filtre par risque : 0 tout, 1 sans risque, 2 moyen, 3 risqué.
+/// Filtre par risque : 0 tout, 1 sans risque, 2 moyen.
 static DB_FILTER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 /// Avancement de l'application en cours : (actions à faire, déjà finies, en cours).
 static DB_RUN: Mutex<(Vec<String>, Vec<String>, Option<String>)> = Mutex::new((Vec::new(), Vec::new(), None));
@@ -30,10 +30,22 @@ fn wanted(it: &DbItem, sel: &[String]) -> bool {
     it.in_place != sel.contains(&it.id)
 }
 
+/// Les actions de cette page : celles qui accélèrent Windows sont dans la page du module Accélération.
+fn shown() -> Vec<DbItem> {
+    DB_ITEMS.lock_safe().iter().filter(|i| !boost::owns(&i.id)).cloned().collect()
+}
+
+/// Les catégories de ces actions, dans l'ordre alphabétique français.
+pub(crate) fn categories<'a>(items: impl Iterator<Item = &'a DbItem>) -> Vec<String> {
+    let names: std::collections::BTreeSet<&str> = items.map(|i| i.cat.as_str()).collect();
+    let names: Vec<&str> = names.into_iter().collect();
+    alphabetical(&names).into_iter().map(|i| names[i].to_string()).collect()
+}
+
 /// Les actions à appliquer et celles à rétablir.
 pub(crate) fn picked() -> (Vec<DbItem>, Vec<DbItem>) {
     let sel = DB_SEL.lock_safe();
-    let items = DB_ITEMS.lock_safe();
+    let items = shown();
     let pick = |on: bool| items.iter().filter(|i| i.in_place == on && sel.contains(&i.id)).cloned().collect();
     (pick(false), pick(true))
 }
@@ -131,7 +143,7 @@ pub(crate) unsafe fn run_apply(hwnd: HWND) {
 }
 
 /// Les actions en échec d'après la sortie de debloat.exe : « « titre » (raison) ».
-fn explain_failures(out: &str) -> Vec<String> {
+pub(crate) fn explain_failures(out: &str) -> Vec<String> {
     out.split("NONAPPLIQUE|").skip(1).filter_map(|seg| {
         let line = seg.lines().next()?;
         let (title, reason) = line.split_once('|')?;
@@ -139,15 +151,17 @@ fn explain_failures(out: &str) -> Vec<String> {
     }).collect()
 }
 
-/// Lit les groupes et les actions du PC en arrière-plan : la page reste libre, une barre avance pendant ce temps.
+/// Relit l'état du PC : modules, actions de debloat.exe, services de l'accélération. Hors du fil de l'interface.
+pub(crate) fn read_state() {
+    refresh();
+    let items = db_items();
+    *DB_ITEMS.lock_safe() = items;
+    boost::read_states();
+}
+
+/// Lit l'état du PC en arrière-plan : la page reste libre, une barre avance pendant ce temps.
 pub(crate) unsafe fn scan(hwnd: HWND) {
-    scan_job(hwnd, || {
-        refresh();
-        if let Ok(g) = db_groups() {
-            *DB_GROUPS.lock_safe() = g;
-        }
-        *DB_ITEMS.lock_safe() = db_items();
-    });
+    scan_job(hwnd, read_state);
 }
 
 /// La case : pleine (principal) quand l'état voulu est « en place », à moitié (tiret) quand une catégorie est partielle.
@@ -164,7 +178,7 @@ unsafe fn checkbox(ui: &Ui, bx: Box4, state: u8, plain: bool) {
 /// La liste des actions : barre d'outils, puis une carte repliable par catégorie. Renvoie le `y` dessous.
 pub(crate) unsafe fn page(f: &mut Frame, x0: f32, x1: f32, mut y: f32) -> f32 {
     let ui = f.ui;
-    let items = DB_ITEMS.lock_safe().clone();
+    let items = shown();
     if items.is_empty() {
         if SCANNING.load(Relaxed) || BUSY.load(Relaxed) {
             return scan_bar(ui, x0, x1, y, "Analyse du PC en cours…");
@@ -216,7 +230,7 @@ pub(crate) unsafe fn page(f: &mut Frame, x0: f32, x1: f32, mut y: f32) -> f32 {
 
     // filtre par risque : un seul choix à la fois
     let mut fx = x0;
-    for (v, name) in [(0u8, "Tous"), (1, "Sans risque"), (2, "Risque moyen"), (3, "Risqué")] {
+    for (v, name) in [(0u8, "Tous"), (1, "Sans risque"), (2, "Risque moyen")] {
         let w = f.btn_w(name, false);
         f.button([fx, y, fx + w, y + BTN_H], name, if filter == v { Btn::Primary } else { Btn::Secondary }, false, true, Rc::new(move |_| { DB_FILTER.store(v, Relaxed); invalidate(); }));
         fx += w + 8.0;
@@ -227,10 +241,7 @@ pub(crate) unsafe fn page(f: &mut Frame, x0: f32, x1: f32, mut y: f32) -> f32 {
         return y + 32.0;
     }
 
-    let mut cats: Vec<(u8, String)> = vis.iter().map(|i| (i.order, i.cat.clone())).collect();
-    cats.sort();
-    cats.dedup();
-    for (_, cat) in cats {
+    for cat in categories(vis.iter().copied()) {
         let rows: Vec<&DbItem> = vis.iter().copied().filter(|i| i.cat == cat).collect();
         let is_open = open.contains(&cat);
         let head = CARD_HEAD;
@@ -353,7 +364,13 @@ fn up_first(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::explain_failures;
+    use super::{DbItem, categories, explain_failures};
+
+    #[test]
+    fn categories_are_listed_once_in_french_alphabetical_order() {
+        let items: Vec<DbItem> = ["Widgets", "Télémétrie", "Jeux", "Éditeurs", "Microsoft Edge", "Jeux", "Interface"].map(|c| DbItem { cat: c.into(), ..Default::default() }).into();
+        assert_eq!(categories(items.iter()), ["Éditeurs", "Interface", "Jeux", "Microsoft Edge", "Télémétrie", "Widgets"]);
+    }
 
     #[test]
     fn failures_are_told_per_action() {

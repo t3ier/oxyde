@@ -79,6 +79,18 @@ pub(super) fn restore_entry(e: &Entry) -> Result<(), String> {
     }
 }
 
+/// Le retour d'un groupe entier : une valeur que Windows se réserve ne se rétablira jamais d'ici, l'échec est dit mais ne bloque
+/// pas à vie l'annulation du groupe (et donc la désactivation du module).
+pub(super) fn tolerate_windows_only(e: &Entry, r: Result<(), String>) -> Result<(), String> {
+    match (r, e) {
+        (Err(m), Entry::Reg { key, name, .. }) if windows_only(key, name) => {
+            println!("ATTENTION : {m} : Windows réserve cette valeur à ses propres programmes ; réglez les widgets dans Paramètres > Personnalisation > Barre des tâches.");
+            Ok(())
+        }
+        (r, _) => r,
+    }
+}
+
 /// An item of an older journal: a regular entry, or the removed hosts block.
 #[derive(Debug, PartialEq)]
 pub(super) enum Legacy {
@@ -189,7 +201,7 @@ pub(super) fn undo(g: Group) -> Result<(), String> {
         if j.exists() {
             did = true;
             let played = j.replay(|e| {
-                let r = restore_entry(e);
+                let r = tolerate_windows_only(e, restore_entry(e));
                 println!("{}  {}{}", restored(r.is_ok()), e.line().unwrap_or_default(), r.as_ref().err().map(|m| format!(": {m}")).unwrap_or_default());
                 r
             });

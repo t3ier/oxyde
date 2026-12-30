@@ -99,13 +99,13 @@ fn links(b: &mut Builder, app: &App, p: &model::Project) {
 }
 
 fn checks(b: &mut Builder, app: &App, p: &model::Project) {
-    if !section(b, app, "Cases à cocher", p.checks.iter().filter(|c| !c.done).count(), Some((Act::AddCheck, "Ajouter une case")), None) {
+    if !section(b, app, "Tâches", p.checks.iter().filter(|c| !c.done).count(), Some((Act::AddCheck, "Ajouter une tâche")), None) {
         return;
     }
     let items: Vec<&model::Check> = p.checks.iter().collect();
     check_card(b, app, &items, Act::ToggleCheck, Form::Check, "check_edit");
     if app.form == Some(Form::NewCheck) {
-        b.field(b.x, b.w, "check", "Nouvelle case, puis Entrée", "");
+        b.field(b.x, b.w, "check", "Nouvelle tâche, puis Entrée", "");
         b.y += b.sc(design::H_FIELD + G8);
     }
 }
@@ -158,23 +158,27 @@ fn reminders(b: &mut Builder, app: &App, p: &model::Project) {
         for (i, r) in sorted.iter().enumerate() {
             let (g, color, text) = if r.notified { (ic::CHECK, design::discret(), design::atone()) } else { (ic::BELL, design::principal(), design::texte()) };
             let sub = (model::when_fr(&r.at), design::atone());
-            card_row(b, i == 0, Act::EditReminder(r.id), Draw::Glyph { g, px: design::ICON_S, color }, &r.text, text, Some(sub));
+            card_row(b, i == 0, Act::EditReminder(r.id), Draw::Glyph { g, px: design::ICON_S, color }, &r.text, text, Some(sub), 0);
         }
         b.close_card(card);
     }
     if let Some(Form::Reminder(edit)) = app.form {
-        let old = edit.and_then(|i| p.reminders.iter().find(|r| r.id == i));
-        let form = begin_form(b, if old.is_some() { "Modifier le rappel" } else { "Nouveau rappel" });
-        b.field(b.x, b.w, "rem_text", "Texte du rappel", old.map_or("", |r| &r.text));
-        b.y += b.sc(design::H_FIELD + G8);
-        let half = (b.w - b.sc(G8)) / 2;
-        let time = old.and_then(|r| r.at.get(11..)).unwrap_or("09:00");
-        b.field(b.x, half, "rem_date", "JJ/MM/AAAA", &app.picked.map_or(String::new(), Day::fr));
-        b.field(b.x + half + b.sc(G8), half, "rem_time", "HH:MM", time);
-        b.y += b.sc(design::H_FIELD + G8);
-        calendar(b, app);
-        end_form(b, form, "Enregistrer");
+        reminder_form(b, app, edit.and_then(|i| p.reminders.iter().find(|r| r.id == i)));
     }
+}
+
+/// La saisie d'un rappel, de projet ou de l'accueil.
+pub(super) fn reminder_form(b: &mut Builder, app: &App, old: Option<&model::Reminder>) {
+    let form = begin_form(b, if old.is_some() { "Modifier le rappel" } else { "Nouveau rappel" });
+    b.field(b.x, b.w, "rem_text", "Texte du rappel", old.map_or("", |r| &r.text));
+    b.y += b.sc(design::H_FIELD + G8);
+    let half = (b.w - b.sc(G8)) / 2;
+    let time = old.and_then(|r| r.at.get(11..)).unwrap_or("09:00");
+    b.field(b.x, half, "rem_date", "JJ/MM/AAAA", &app.picked.map_or(String::new(), Day::fr));
+    b.field(b.x + half + b.sc(G8), half, "rem_time", "HH:MM", time);
+    b.y += b.sc(design::H_FIELD + G8);
+    calendar(b, app);
+    end_form(b, form, "Enregistrer");
 }
 
 fn calendar(b: &mut Builder, app: &App) {
@@ -226,7 +230,7 @@ fn pieces(b: &mut Builder, app: &App, id: u64) {
             let shown = if *size >= 1 << 20 { format!("{:.1} Mo", *size as f64 / (1 << 20) as f64).replace('.', ",") } else { format!("{} Ko", size.div_ceil(1024).max(1)) };
             let glyph = file_glyph(name);
             let color = design::glyphe_teinte(glyph).unwrap_or_else(design::atone);
-            card_row(b, i == 0, Act::OpenPiece(name.clone()), Draw::Glyph { g: glyph, px: design::ICON_S, color }, name, design::texte(), Some((shown, design::atone())));
+            card_row(b, i == 0, Act::OpenPiece(name.clone()), Draw::Glyph { g: glyph, px: design::ICON_S, color }, name, design::texte(), Some((shown, design::atone())), 0);
         }
         b.close_card(card);
     }

@@ -2,7 +2,7 @@
 //! `oxyde_common::modcfg`, donc sur les mêmes fichiers que ceux que lisent les
 //! programmes. Un nouveau module ajoute sa carte ici : jamais d'engrenage, jamais de fenêtre à part.
 use oxyde_common::guard::{LockExt, ResultExt};
-use crate::ui::{changed, open_debloat_group};
+use crate::ui::changed;
 use crate::widgets::*;
 use crate::*;
 use oxyde_common::modcfg::Paths;
@@ -11,26 +11,12 @@ pub(crate) fn paths() -> Paths {
     Paths::system()
 }
 
-/// Ce que les pages lisent sur le disque, une fois par changement (jamais à chaque dessin).
-pub(crate) struct Snap {
-    /// Les réglages d'accélération appliqués, dans l'ordre de `boost::ALL`.
-    pub boost: [bool; 6],
-}
-
-impl Snap {
-    pub(crate) fn load() -> Snap {
-        let preview = PREVIEW.load(Relaxed);
-        Snap { boost: boost::ALL.map(|id| if preview { id == boost::Id::Game } else { boost::applied(id) }) }
-    }
-}
-
 type Cards = Vec<(String, Vec<Row>)>;
 
 /// Les cartes de réglages d'un module (hors carte « État »), dans l'ordre de la page.
-pub(crate) fn module_cards(s: &Snap, name: &str) -> Cards {
+pub(crate) fn module_cards(name: &str) -> Cards {
     match name {
-        "acceleration" => acceleration(s),
-        "debloat" => debloat(),
+        "acceleration" => acceleration(),
         "rust-photos" => photos(),
         "rust-capture" => capture(),
         "rust-projets" => projects(),
@@ -38,45 +24,56 @@ pub(crate) fn module_cards(s: &Snap, name: &str) -> Cards {
     }
 }
 
-/// Lance un réglage d'accélération hors de la fenêtre, qui se redessine à la fin.
-fn boost_job(title: &'static str, job: impl FnOnce() -> Result<String, String> + Send + 'static) {
-    if PREVIEW.load(Relaxed) || BUSY.swap(true, Relaxed) {
+/// Lance un réglage d'accélération hors du fil de l'interface, puis relit l'état réel.
+fn boost_job(title: String, job: impl FnOnce() -> Result<String, String> + Send + 'static) {
+    if PREVIEW.load(Relaxed) || BUSY.load(Relaxed) {
         return;
     }
-    let hwnd = crate::ui::main_hwnd() as usize;
-    *MSG.lock_safe() = (format!("{title} : en cours…"), true);
-    changed();
-    let _ = oxyde_common::guard::spawn("oxyde", "pages#boost", move || {
-        *MSG.lock_safe() = match job() {
-            Ok(m) => (format!("{title} : {m}."), true),
-            Err(e) => (format!("{title} : {e}"), false),
-        };
-        BUSY.store(false, Relaxed);
-        // SAFETY: simple message à la fenêtre principale, sans donnée.
-        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(hwnd as HWND, crate::ui::WM_DB, 0, 0) };
-    });
+    // SAFETY: appelé depuis un clic, sur le fil de la fenêtre principale.
+    unsafe { crate::ui::db_job(crate::ui::main_hwnd(), format!("{title} : en cours…"), move || job().map(|m| format!("{title} : {m}."))) };
 }
 
-fn acceleration(s: &Snap) -> Cards {
-    let present = boost_dir().join(oxyde_common::contract::DEBLOAT_EXE).is_file() || PREVIEW.load(Relaxed);
-    let free = present && !BUSY.load(Relaxed);
-    let row = |k: usize| {
-        let id = boost::ALL[k];
-        let r = Row::switch(id.title(), s.boost[k], move |on| {
-            let agreed = !on || id.warning().is_none_or(|w| oxyde_common::dialog::confirm(crate::ui::main_hwnd(), id.title(), w, "Activer", "Annuler", true));
-            if agreed {
-                boost_job(id.title(), move || boost::run(id, on));
-            }
+/// Un interrupteur par action de `debloat.exe` : l'état affiché est celui du PC, pas celui du journal.
+fn action_row(it: &crate::install::DbItem, free: bool) -> Row {
+    let (id, title, warn, risky) = (it.id.clone(), it.title.clone(), it.warn.clone(), it.risk >= 2);
+    let row = Row::switch(it.title.clone(), it.in_place, move |on| {
+        if !on || !risky || oxyde_common::dialog::confirm(crate::ui::main_hwnd(), &title, &warn, "Activer", "Annuler", true) {
+            let id = id.clone();
+            boost_job(title.clone(), move || boost::run_item(&id, on));
+        }
+    })
+    .hint(it.warn.clone())
+    .enabled(free);
+    if risky { row.danger() } else { row }
+}
+
+fn acceleration() -> Cards {
+    let free = !BUSY.load(Relaxed);
+    let items: Vec<_> = crate::ui::debloat_ui::DB_ITEMS.lock_safe().iter().filter(|i| boost::owns(&i.id)).cloned().collect();
+    let mut cards: Cards = crate::ui::debloat_ui::categories(items.iter())
+        .into_iter()
+        .map(|cat| {
+            let rows = items.iter().filter(|i| i.cat == cat).map(|i| action_row(i, free)).collect();
+            (cat, rows)
         })
-        .hint(id.hint())
-        .enabled(free);
-        if id.warning().is_some() { r.danger() } else { r }
-    };
-    vec![
-        ("Profils".into(), vec![row(0), row(1)]),
-        ("Réglages".into(), (2..boost::ALL.len()).map(row).collect()),
-        ("Mémoire".into(), vec![Row::button("Cache mémoire", "Vider maintenant", Btn::Secondary, || boost_job("Cache mémoire", boost::purge_memory)).hint("Libère la mémoire gardée en cache. Rien n'est fermé ni perdu.").enabled(free)]),
-    ]
+        .collect();
+    let states = *boost::STATES.lock_safe();
+    let services: Vec<Row> = boost::FAMILIES
+        .iter()
+        .zip(states)
+        .filter(|(_, state)| *state != boost::State::Absent)
+        .map(|(f, state)| {
+            let idle = state == boost::State::Idle;
+            Row::switch(f.title, state == boost::State::Stopped, move |stop| boost_job(f.title.into(), move || f.set(stop)))
+                .hint(if idle { "Déjà à l'arrêt." } else { f.hint })
+                .enabled(free && !idle)
+        })
+        .collect();
+    if !services.is_empty() {
+        cards.push(("Services arrêtés jusqu'au redémarrage".into(), services));
+    }
+    cards.push(("Mémoire".into(), vec![Row::button("Cache mémoire", "Vider maintenant", Btn::Secondary, || boost_job("Cache mémoire".into(), boost::purge_memory)).hint("Libère la mémoire gardée en cache. Rien n'est fermé ni perdu.").enabled(free)]));
+    cards
 }
 
 /// Dit au programme de capture (le démarre au besoin) ce qu'il doit faire : 0 zone, 1 écran, 2 fenêtre, 3 dossier des captures.
@@ -204,27 +201,6 @@ fn photos() -> Cards {
         .hint("Windows réserve ce choix à l'utilisateur : choisissez Oxyde Photos pour chaque type d'image.")
         .enabled(photos_dir().join("oxyde-photos.exe").is_file() || PREVIEW.load(Relaxed))],
     )]
-}
-
-fn debloat() -> Cards {
-    // les actions se cochent dans la liste du haut ; ici on annule ce qu'un groupe a appliqué
-    let groups = DB_GROUPS.lock_safe().clone();
-    let rows: Vec<Row> = groups
-        .iter()
-        .enumerate()
-        .filter(|(_, g)| g.on)
-        .map(|(k, g)| {
-            let mut r = Row::button(crate::ui::db_label(&g.name), "Annuler", Btn::Secondary, move || open_debloat_group(k)).hint(format!("{} Rétablit les anciennes valeurs enregistrées.", g.desc.trim_end_matches('.').to_string() + "."));
-            if crate::ui::db_risky(&g.name) {
-                r = r.danger();
-            }
-            r.enabled(!BUSY.load(Relaxed))
-        })
-        .collect();
-    if rows.is_empty() {
-        return vec![];
-    }
-    vec![("Annuler ce qui a été appliqué".into(), rows)]
 }
 
 /// Le dossier des données de la gestion de projets (le même que celui du programme).

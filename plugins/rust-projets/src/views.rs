@@ -1,6 +1,6 @@
 //! Mise en page des écrans : l'en-tête, la liste des projets et les composants communs (rubrique, carte, ligne, formulaire).
 //! La fiche d'un projet est dans `views/project.rs`.
-use crate::{app::{App, Form, View}, canvas::{self, LEFT, WRAP}, model::{self, State}, scene::*, status::Mark};
+use crate::{app::{App, Form, View}, canvas::{self, LEFT, RIGHT, WRAP}, model::{self, Day, State}, scene::*, status::Mark, toast};
 use oxyde_common::design::{self, gab::*, icon as ic};
 use windows_sys::Win32::Foundation::RECT;
 
@@ -10,7 +10,7 @@ mod project;
 /// La hauteur de la zone fixe du haut (titre, puis recherche dans la liste).
 pub fn header_height(view: &View) -> i32 {
     match view {
-        View::List => G84,
+        View::List | View::Tasks | View::Reminders | View::Home => G84,
         _ => G40,
     }
 }
@@ -24,11 +24,17 @@ pub fn build(app: &App, dpi: i32, width: i32) -> Scene {
     b.y = b.sc(header_height(&app.view)) + b.sc(G12);
     match app.view {
         View::List => list(&mut b, app),
-        View::Today => pages::today(&mut b, app),
+        View::Tasks => pages::tasks(&mut b, app),
+        View::Reminders => pages::reminders(&mut b, app),
+        View::Home => pages::home(&mut b, app),
         View::Trash => pages::bin(&mut b, app),
         View::Project(id) => project::page(&mut b, app, id),
     }
+    if app.toast.is_some() {
+        b.y += b.sc(toast::SPACE); // la dernière ligne reste accessible au-dessus du bandeau
+    }
     b.scene.height = b.y + b.sc(G16);
+    toast::build(&mut b, app);
     if app.menu {
         pages::drawer(&mut b, app, width);
     }
@@ -53,19 +59,25 @@ fn header(b: &mut Builder, app: &App, width: i32) {
         b.icon_button(rect(b.sc(G8), b.sc(G4), side, side), ic::MENU, Act::Menu, "Menu");
     }
     let title = match app.view {
-        View::Today => "Aujourd'hui",
+        View::Home => "Accueil",
+        View::Tasks => "Tâches",
+        View::Reminders => "Rappels",
         View::Trash => "Corbeille",
         _ => "Gestion de projets",
     };
     left = left.max(b.x);
-    b.text(rect(left, 0, pin.left - left - b.sc(G8), h), title, design::APPNAME, design::texte(), LEFT);
-    if app.view != View::List {
-        return;
-    }
+    b.text(rect(left, 0, pin.left - left - b.sc(G8), h), title, design::BODY_STRONG, design::texte(), LEFT);
+    let (add, tip) = match app.view {
+        View::List => (Act::NewProject, "Nouveau projet"),
+        View::Tasks => (Act::NewTask, "Nouvelle tâche"),
+        View::Reminders => (Act::NewReminder, "Nouveau rappel"),
+        View::Home => (Act::AddMenu, "Ajouter une tâche, un rappel ou un projet"),
+        _ => return,
+    };
     let bw = b.sc(design::H_FIELD);
     b.y = h + b.sc(G8);
-    b.scene.tips.push((Act::Add, "Nouveau projet ou nouvelle tâche".into()));
-    b.button(rect(b.x, b.y, bw, bw), Some(ic::ADD), "", Kind::Primary, Act::Add);
+    b.scene.tips.push((add.clone(), tip.into()));
+    b.button(rect(b.x, b.y, bw, bw), Some(ic::ADD), "", Kind::Primary, add);
     let (x, w) = (b.x + bw + b.sc(G8), b.w - bw - b.sc(G8));
     let clear = !app.query.is_empty();
     b.field_padded(x, w, "search", "Rechercher", &app.query, b.sc(G32), b.sc(if clear { G32 } else { G10 }));
@@ -76,28 +88,12 @@ fn header(b: &mut Builder, app: &App, width: i32) {
 }
 
 fn list(b: &mut Builder, app: &App) {
-    if app.form == Some(Form::NewProject) {
-        let form = begin_form(b, "Nouveau projet");
-        identity(b, "", "");
-        end_form(b, form, "Créer");
-    }
-    let mut shown = tasks(b, app);
+    new_project(b, app);
+    let mut shown = 0;
     for state in State::LIST {
         let projects = model::group(&app.data, state, &app.query);
-        if projects.is_empty() {
-            continue;
-        }
         shown += projects.len();
-        // une recherche ouvre tous les groupes, archives comprises
-        let open = !app.query.is_empty() || !app.collapsed.contains(&state);
-        group_head(b, Some(Mark::State(state)), state.group(), projects.len(), open, Act::Toggle(state), 0);
-        if !open {
-            continue;
-        }
-        for p in projects {
-            project_card(b, p);
-        }
-        b.y += b.sc(G6);
+        project_group(b, app, Page::List, state, &projects);
     }
     if shown == 0 && app.form.is_none() {
         let (title, hint) = if app.query.is_empty() { ("Aucun projet", "Créez-en un avec le bouton « + ».") } else { ("Aucun résultat", "Essayez d'autres mots.") };
@@ -105,21 +101,56 @@ fn list(b: &mut Builder, app: &App) {
     }
 }
 
-/// Un projet de la liste : le client, puis le titre (à la ligne s'il est long).
+fn new_project(b: &mut Builder, app: &App) {
+    if app.form == Some(Form::NewProject) {
+        let form = begin_form(b, "Nouveau projet");
+        identity(b, "", "");
+        end_form(b, form, "Créer");
+    }
+}
+
+/// L'en-tête repliable d'un groupe de projets ou de tâches ; `true` s'il est déplié.
+fn mark_head(b: &mut Builder, app: &App, page: Page, mark: Mark, title: &str, count: usize) -> bool {
+    // une recherche ouvre tous les groupes, les terminés compris
+    let open = !app.query.is_empty() || !app.collapsed.contains(&(page, mark));
+    group_head(b, Some(mark), title, count, open, Act::Toggle(page, mark), 0);
+    open
+}
+
+fn project_group(b: &mut Builder, app: &App, page: Page, state: State, projects: &[&model::Project]) {
+    if projects.is_empty() || !mark_head(b, app, page, Mark::State(state), state.group(), projects.len()) {
+        return;
+    }
+    for p in projects {
+        project_card(b, p);
+    }
+    b.y += b.sc(G6);
+}
+
+/// Un projet en carte : le client, puis le titre (à la ligne s'il est long) ; planifié ou terminé, sa date en haut à droite.
 fn project_card(b: &mut Builder, p: &model::Project) {
     let (pad, line) = (b.sc(G12), b.sc(G18));
-    let width = b.w - 2 * pad;
     let client = p.client();
-    let title = if client.is_empty() { design::BODY_STRONG } else { design::BODY };
+    let date = if matches!(p.state, State::Planifie | State::Termine) { Day::parse_iso(&p.date) } else { None };
+    let full = b.w - 2 * pad;
+    // la première ligne laisse la place à la date
+    let first = full - if date.is_some() { b.sc(G16 + G6 + G72 + G8) } else { 0 };
+    let (title, width) = if client.is_empty() { (design::BODY_STRONG, first) } else { (design::BODY, full) };
     let th = canvas::text_height(&p.name, title, b.dpi, width).max(line);
     let ch = if client.is_empty() { 0 } else { line };
     let r = rect(b.x, b.y, b.w, ch + th + b.sc(G20));
     b.hit(r, Act::Open(p.id), Some(oxyde_common::style::card()), Some(design::bord()), design::fond_3());
     let top = r.top + b.sc(G10);
     if ch > 0 {
-        b.text(rect(r.left + pad, top, width, ch), client, design::BODY_STRONG, design::texte(), LEFT);
+        b.text(rect(r.left + pad, top, first, ch), client, design::BODY_STRONG, design::texte(), LEFT);
     }
     b.text(rect(r.left + pad, top + ch, width, th), p.name.as_str(), title, if ch > 0 { design::texte_2() } else { design::texte() }, WRAP);
+    if let Some(day) = date {
+        let icon = b.sc(G16);
+        let left = r.right - pad - icon;
+        b.glyph(rect(left, top, icon, line), ic::CALENDAR, design::principal());
+        b.text(rect(left - b.sc(G6 + G72), top, b.sc(G72), line), day.fr(), design::CAPTION, design::atone(), RIGHT);
+    }
     b.y = r.bottom + b.sc(G6);
 }
 
@@ -132,7 +163,8 @@ fn group_head(b: &mut Builder, mark: Option<Mark>, title: &str, count: usize, op
     b.glyph(rect(b.x, b.y, b.sc(G20), height), if open { ic::CHEVRON_DOWN } else { ic::CHEVRON_RIGHT }, design::atone());
     let mut left = b.x + b.sc(G24);
     if let Some(mark) = mark {
-        b.push(rect(left, b.y, b.sc(G20), height), Draw::Mark(mark));
+        let draw = if mark == Mark::Reminder(false) { Draw::Glyph { g: ic::BELL, px: design::ICON_S, color: design::principal() } } else { Draw::Mark(mark) };
+        b.push(rect(left, b.y, b.sc(G20), height), draw);
         left += b.sc(G26);
     }
     let text = if count > 0 { format!("{title}  ·  {count}") } else { title.to_string() };
@@ -142,16 +174,19 @@ fn group_head(b: &mut Builder, mark: Option<Mark>, title: &str, count: usize, op
 }
 
 /// Une ligne d'une carte-liste (tâche, case, rappel, pièce jointe) : un repère à gauche, le texte à la ligne, et une précision
-/// facultative dessous. Un filet la sépare de la précédente.
-fn card_row(b: &mut Builder, first: bool, act: Act, lead: Draw, text: &str, color: u32, sub: Option<(String, u32)>) {
+/// facultative dessous. Un filet la sépare de la précédente. `buttons` réserve à droite la place de ses boutons ; le filet prend
+/// alors toute la largeur.
+#[allow(clippy::too_many_arguments)]
+fn card_row(b: &mut Builder, first: bool, act: Act, lead: Draw, text: &str, color: u32, sub: Option<(String, u32)>, buttons: i32) {
     let (side, pad) = (b.sc(G40), b.sc(G12));
-    let width = b.w - side - pad;
+    let width = b.w - side - pad - buttons;
     let line = canvas::text_height("", design::BODY, b.dpi, width);
     let th = canvas::text_height(text, design::BODY, b.dpi, width);
     let sh = if sub.is_some() { b.sc(G18) } else { 0 };
     let h = (th + sh + b.sc(G18)).max(b.sc(G40));
     if !first {
-        b.push(rect(b.x + side, b.y, b.w - side - 1, 1), Draw::Fill { color: design::divider(), radius: 0, border: None });
+        let inset = if buttons > 0 { 1 } else { side };
+        b.push(rect(b.x + inset, b.y, b.w - inset - 1, 1), Draw::Fill { color: design::divider(), radius: 0, border: None });
     }
     b.hit(rect(b.x + 1, b.y + 1, b.w - 2, h - 2), act, None, None, design::fond_3());
     let top = b.y + (h - th - sh) / 2;
@@ -176,32 +211,9 @@ fn check_card(b: &mut Builder, app: &App, items: &[&model::Check], toggle: fn(u6
             b.y += b.sc(design::H_FIELD + G4);
             continue;
         }
-        card_row(b, i == 0, toggle(c.id), Draw::Mark(Mark::Task(c.done)), &c.text, if c.done { design::atone() } else { design::texte() }, None);
+        card_row(b, i == 0, toggle(c.id), Draw::Mark(Mark::Task(c.done)), &c.text, if c.done { design::atone() } else { design::texte() }, None, 0);
     }
     b.close_card(card);
-}
-
-/// La liste de tâches, au-dessus des projets ; rend le nombre de tâches montrées (une recherche la filtre).
-fn tasks(b: &mut Builder, app: &App) -> usize {
-    let query = model::fold(&app.query);
-    let found: Vec<&model::Check> = app.data.tasks.iter().filter(|t| query.split_whitespace().all(|w| model::fold(&t.text).contains(w))).collect();
-    let adding = app.form == Some(Form::NewTask);
-    if found.is_empty() && !adding {
-        return 0;
-    }
-    let left = app.data.tasks.iter().filter(|t| !t.done).count();
-    let open = !app.query.is_empty() || !app.tasks_folded;
-    group_head(b, None, "Tâches", left, open, Act::ToggleTasks, 0);
-    if !open {
-        return found.len();
-    }
-    check_card(b, app, &found, Act::ToggleTask, Form::Task, "task_edit");
-    if adding {
-        b.field(b.x, b.w, "task", "Nouvelle tâche, puis Entrée", "");
-        b.y += b.sc(design::H_FIELD + G8);
-    }
-    b.y += b.sc(G6);
-    found.len()
 }
 
 /// Ouvre une carte de saisie titrée ; les champs suivants s'y placent en retrait.

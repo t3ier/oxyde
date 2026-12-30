@@ -68,8 +68,17 @@ pub(super) unsafe fn page_module(f: &mut Frame, i: usize, x0: f32, x1: f32, mut 
     y = state_card(f, x0, x1, y, i);
     let on = INSTALLED[i].load(Relaxed);
     if p.name == "debloat" && !on && !PREVIEW.load(Relaxed) {
-        let rows = vec![Row::new("Activez le module pour lire ses groupes", Ctl::None, |_| {}).hint("Chaque groupe s'applique et s'annule séparément, ici.")];
-        return card(f, x0, x1, y, "Groupes", rows);
+        let rows = vec![Row::new("Activez le module pour lire ses actions", Ctl::None, |_| {}).hint("Chaque action s'applique et s'annule séparément, ici.")];
+        return card(f, x0, x1, y, "Actions", rows);
+    }
+    if p.name == "acceleration" && !PREVIEW.load(Relaxed) {
+        if !on {
+            let rows = vec![Row::new("Activez le module pour lire l'état du PC", Ctl::None, |_| {}).hint("Chaque réglage s'active séparément, ici.")];
+            return card(f, x0, x1, y, "Réglages", rows);
+        }
+        if SCANNING.load(Relaxed) && debloat_ui::DB_ITEMS.lock_safe().is_empty() {
+            return scan_bar(f.ui, x0, x1, y, "Analyse du PC en cours…");
+        }
     }
     if p.name == "rust-cleanup" && !on && !PREVIEW.load(Relaxed) {
         let rows = vec![Row::new("Activez le module pour analyser le PC", Ctl::None, |_| {}).hint("Rien n'est supprimé avant que vous ayez coché des éléments et confirmé.")];
@@ -84,8 +93,7 @@ pub(super) unsafe fn page_module(f: &mut Frame, i: usize, x0: f32, x1: f32, mut 
     if p.name == "rust-cleanup" {
         y = nettoyage_ui::page(f, x0, x1, y);
     }
-    let s = cfg_snap();
-    for (title, rows) in module_cards(&s, p.name) {
+    for (title, rows) in module_cards(p.name) {
         y = card(f, x0, x1, y, &title, rows);
     }
     y - 12.0
@@ -247,25 +255,6 @@ pub(crate) fn dialog_erase_data() {
             },
         )
     }
-}
-
-/// Le débloat : la confirmation d'un groupe (appliquer ou annuler).
-pub(crate) fn open_debloat_group(k: usize) {
-    let Some(DbGroup { name, on, desc, warns, .. }) = DB_GROUPS.lock_safe().get(k).cloned() else { return };
-    let label = db_label(&name);
-    let risky = db_risky(&name);
-    let (title, groups, ok) = if on {
-        (format!("Annuler « {label} » ?"), vec![Group::card(Sec::Back, &["Les anciennes valeurs enregistrées seront rétablies"])], "Annuler le groupe")
-    } else {
-        let mut g = vec![Group::Para(format!("{}.", desc.trim_end_matches('.'))), Group::card(Sec::Undo, &["Les anciennes valeurs sont enregistrées", "Annulable à tout moment, ici ou avec « Supprimer Oxyde »"])];
-        if risky {
-            g.insert(1, Group::card(Sec::Alert, &["Ce groupe abaisse la sécurité de Windows", "Ne l'appliquez que si vous savez ce que vous faites"]));
-        } else if !warns.is_empty() {
-            g.insert(1, Group::Card { sec: Sec::Caution, title: Sec::Caution.title().to_string(), items: warns });
-        }
-        (format!("Appliquer « {label} » ?"), g, "Appliquer")
-    };
-    unsafe { ask(main_hwnd(), Dialog { title, sub: String::new(), groups, ok: ok.into(), danger: risky && !on, act: Act2::Debloat(k, !on) }) };
 }
 
 // ---------- installation (hors de Program Files) ----------

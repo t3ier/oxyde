@@ -35,7 +35,7 @@ pub fn mouse_move(x: i32, y: i32) {
         unsafe { TrackMouseEvent(&mut track) };
         a.drag_y = y;
         if let Some((n, px, py)) = a.press
-            && matches!(act_of(a, n), Some(Act::OpenLink(_) | Act::ToggleTask(_) | Act::ToggleCheck(_)))
+            && act_of(a, n).is_some_and(|x| matches!(x, Act::OpenLink(_) | Act::ToggleCheck(_)) || matches!(x, Act::ToggleTask(id) if a.is_active(id)))
             && (a.dragging || (x - px).abs().max((y - py).abs()) > a.sc(G6))
         {
             a.dragging = true;
@@ -85,6 +85,7 @@ pub fn mouse_up(x: i32, y: i32) {
         (hit(a, x, y) == Some(n)).then(|| act_of(a, n)).flatten()
     })
     .flatten();
+    app::with(App::drop_empty_field);
     if let Some(act) = clicked {
         actions::run(act);
     }
@@ -137,7 +138,7 @@ fn down(vk: VIRTUAL_KEY) -> bool {
 fn step_focus(a: &mut App, forward: bool) {
     // menu ouvert : le clavier reste dans le panneau
     let from = if a.menu { a.scene.items.iter().position(|i| i.act == Some(Act::CloseMenu)).map_or(0, |n| n + 1) } else { 0 };
-    let list: Vec<usize> = (from..a.scene.items.len()).filter(|&n| a.scene.items[n].act.as_ref().is_some_and(|x| *x != Act::Inert)).collect();
+    let list: Vec<usize> = (from..a.scene.items.len()).filter(|&n| a.scene.items[n].act.as_ref().is_some_and(|x| !matches!(x, Act::Inert | Act::Row))).collect();
     if list.is_empty() {
         return;
     }
@@ -203,7 +204,7 @@ pub fn key(main: HWND, msg: &MSG) -> bool {
                     a.relayout();
                 } else if a.form.is_some() {
                     a.open_form(None, None);
-                } else if a.view != View::List {
+                } else if a.view != View::Home {
                     actions::back(a);
                 } else {
                     crate::hide(a);

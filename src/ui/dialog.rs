@@ -94,10 +94,8 @@ pub(super) unsafe fn draw_dialog(f: &mut Frame, w: f32, h: f32, d: &Dialog) {
     }
     ui.unclip();
     scrollbar(ui, [view[0], view[1], view[2] + 16.0, view[3]], sc, max);
-    if !matches!(d.act, Act2::Info) {
-        f.button(cancel, "Annuler", Btn::Secondary, false, true, Rc::new(|_| unsafe { close_dialog(main_hwnd(), false) }));
-        f.mark_nav();
-    }
+    f.button(cancel, "Annuler", Btn::Secondary, false, true, Rc::new(|_| unsafe { close_dialog(main_hwnd(), false) }));
+    f.mark_nav();
     f.button(okb, &d.ok, if d.danger { Btn::Danger } else { Btn::Primary }, false, true, Rc::new(|_| unsafe { close_dialog(main_hwnd(), true) })); // en aperçu, close_dialog n'agit pas
     f.mark_nav();
 }

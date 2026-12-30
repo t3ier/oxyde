@@ -1,63 +1,108 @@
-//! Accélération Windows : profils « Jeu » et « Travail » (arrêt de services, rétablis ensuite), quatre groupes de `debloat.exe`
-//! et vidage du cache mémoire. Aucun programme n'est fermé. Chaque service arrêté est d'abord écrit au journal ; les noms de
-//! journaux sont ceux de l'ancienne page « Accélération », pour que ce qu'elle avait appliqué reste annulable.
+//! Accélération Windows : services arrêtés à la demande (relancés ensuite), actions de `debloat.exe` rangées ici plutôt que dans
+//! le Débloat, et vidage du cache mémoire. Aucun programme n'est fermé. Chaque service arrêté est d'abord écrit au journal.
 use crate::*;
-use oxyde_common::{journal::{Entry, Journal}, svc};
+use oxyde_common::{guard::LockExt, journal::{Entry, Journal}, svc};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Id {
-    Game,
-    Work,
-    Updaters,
-    Background,
-    Defender,
-    Vbs,
+/// Les groupes de `debloat.exe` que cette page présente : le Débloat ne les montre pas.
+const GROUPS: [&str; 4] = ["updaters", "background", "defender", "vbs"];
+
+/// L'action (`groupe:…`) appartient-elle à cette page ?
+pub(crate) fn owns(id: &str) -> bool {
+    GROUPS.contains(&id.split(':').next().unwrap_or(""))
 }
 
-pub(crate) const ALL: [Id; 6] = [Id::Game, Id::Work, Id::Updaters, Id::Background, Id::Defender, Id::Vbs];
+/// Des services qui ne servent qu'ensemble, arrêtés et relancés par un seul interrupteur.
+pub(crate) struct Family {
+    key: &'static str,
+    pub(crate) title: &'static str,
+    pub(crate) hint: &'static str,
+    services: &'static [&'static str],
+}
 
-impl Id {
-    fn key(self) -> &'static str {
-        match self {
-            Id::Game => "game",
-            Id::Work => "work",
-            Id::Updaters => "updaters",
-            Id::Background => "background",
-            Id::Defender => "defender",
-            Id::Vbs => "vbs",
+/// Dans l'ordre alphabétique des titres.
+pub(crate) const FAMILIES: [Family; 10] = [
+    Family { key: "cartes", title: "Cartes hors connexion", hint: "Les cartes téléchargées ne se mettent plus à jour.", services: &["MapsBroker"] },
+    Family { key: "ea", title: "EA", hint: "Les jeux EA ne se mettent plus à jour en arrière-plan.", services: &["EABackgroundService"] },
+    Family { key: "epic", title: "Epic Games", hint: "Les fonctions en ligne des jeux Epic peuvent manquer.", services: &["EpicOnlineServices"] },
+    Family { key: "impression", title: "Impression", hint: "Aucune imprimante n'est disponible.", services: &["Spooler"] },
+    Family { key: "erreurs", title: "Rapports d'erreurs", hint: "Les plantages ne sont plus signalés à Microsoft.", services: &["WerSvc"] },
+    Family { key: "recherche", title: "Recherche Windows", hint: "La recherche de fichiers est plus lente et peut être incomplète.", services: &["WSearch"] },
+    Family { key: "steam", title: "Steam", hint: "Steam le relance quand il installe ou met à jour un jeu.", services: &["Steam Client Service"] },
+    Family { key: "telemetrie", title: "Télémétrie", hint: "Les données de diagnostic ne sont plus envoyées.", services: &["DiagTrack"] },
+    Family { key: "mises-a-jour", title: "Windows Update et ses téléchargements", hint: "Aucune mise à jour, de sécurité comprise, n'est cherchée ni téléchargée.", services: &["wuauserv", "UsoSvc", "BITS", "DoSvc"] },
+    Family { key: "xbox", title: "Xbox", hint: "Connexion Xbox, sauvegardes en ligne et parties multijoueurs indisponibles.", services: &["XblAuthManager", "XblGameSave", "XboxNetApiSvc"] },
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum State {
+    /// Aucun de ces services n'existe sur ce PC.
+    Absent,
+    Running,
+    /// Arrêtés par nous : l'interrupteur les relance.
+    Stopped,
+    /// À l'arrêt sans nous : il n'y a rien à arrêter ni à relancer.
+    Idle,
+}
+
+/// Un service que Windows a relancé depuis (redémarrage, démarrage à la demande) n'est plus arrêté, quoi que dise le journal.
+fn state_of(exists: bool, running: bool, recorded: bool) -> State {
+    match (exists, running, recorded) {
+        (false, ..) => State::Absent,
+        (_, true, _) => State::Running,
+        (_, _, true) => State::Stopped,
+        _ => State::Idle,
+    }
+}
+
+impl Family {
+    fn journal(&self) -> Result<Journal, String> {
+        Journal::open(&format!("acceleration-{}", self.key))
+    }
+
+    fn state(&self) -> State {
+        let exists = self.services.iter().any(|s| svc::start_mode(s).is_some());
+        let running = self.services.iter().any(|s| svc::is_running(s));
+        state_of(exists, running, self.journal().is_ok_and(|j| j.exists()))
+    }
+
+    pub(crate) fn set(&self, stop: bool) -> Result<String, String> {
+        if stop { self.stop() } else { self.restart() }
+    }
+
+    fn stop(&self) -> Result<String, String> {
+        let journal = self.journal()?;
+        let mut failed = vec![];
+        for s in self.services.iter().filter(|s| svc::is_running(s)) {
+            // écrit au journal AVANT l'arrêt : l'annulation relancera le service
+            if let Err(e) = journal.record(&Entry::SvcRun { name: s.to_string() }) {
+                failed.push(format!("{s} : {e}"));
+            } else if !svc::stop(s) {
+                failed.push(format!("{s} : ne s'est pas arrêté"));
+            }
         }
+        if failed.is_empty() { Ok("arrêté".into()) } else { Err(failed.join(" ; ")) }
     }
-    pub(crate) fn title(self) -> &'static str {
-        match self {
-            Id::Game => "Profil « Jeu »",
-            Id::Work => "Profil « Travail »",
-            Id::Updaters => "Sans programmes de mise à jour tiers",
-            Id::Background => "Moins de travail en arrière-plan",
-            Id::Defender => "Exclusions Defender",
-            Id::Vbs => "VBS et intégrité de la mémoire désactivées",
-        }
+
+    fn restart(&self) -> Result<String, String> {
+        restart_from(&self.journal()?)?;
+        Ok("relancé".into())
     }
-    pub(crate) fn hint(self) -> &'static str {
-        match self {
-            Id::Game => "Arrête Windows Update, les transferts, l'impression, la recherche et la télémétrie. Désactiver relance ces services.",
-            Id::Work => "Arrête les services des lanceurs de jeux et de Xbox. Désactiver les relance.",
-            Id::Updaters => "Adobe, Mozilla, Dropbox, OneDrive… ne se mettent plus à jour seuls. Les navigateurs, si.",
-            Id::Background => "Les applications du Store ne tournent plus en arrière-plan ; plus de partage des mises à jour.",
-            Id::Defender => "Réduit la sécurité : les caches de compilation et les bibliothèques de jeux ne sont plus analysés.",
-            Id::Vbs => "Réduit la sécurité du noyau. Les jeux sont parfois plus rapides. Après un redémarrage.",
-        }
-    }
-    /// La question posée avant d'activer un réglage qui réduit la sécurité.
-    pub(crate) fn warning(self) -> Option<&'static str> {
-        match self {
-            Id::Defender => Some("Defender n'analysera plus les caches de compilation ni les bibliothèques de jeux (cargo, npm, pip, Steam, Epic…). Un fichier malveillant dans ces dossiers ne sera pas détecté à l'ouverture."),
-            Id::Vbs => Some("La sécurité basée sur la virtualisation et l'intégrité de la mémoire seront désactivées au redémarrage : un pilote malveillant pourra plus facilement atteindre le noyau."),
-            _ => None,
-        }
-    }
-    fn group(self) -> Option<&'static str> {
-        (!matches!(self, Id::Game | Id::Work)).then(|| self.key())
-    }
+}
+
+/// Relance les services notés ; un service désactivé entre-temps (par le Débloat) le reste.
+fn restart_from(j: &Journal) -> Result<(), String> {
+    let failed = j.replay(|e| match e {
+        Entry::SvcRun { name } if svc::start_mode(name) == Some("disabled") => Ok(()),
+        _ => oxyde_common::journal::restore_basic(e).unwrap_or(Ok(())),
+    })?;
+    if failed.is_empty() { Ok(()) } else { Err(failed.into_iter().map(|(_, why)| why).collect::<Vec<_>>().join(" ; ")) }
+}
+
+/// L'état de chaque famille, dans l'ordre de `FAMILIES`, tel que la dernière analyse l'a lu.
+pub(crate) static STATES: Mutex<[State; FAMILIES.len()]> = Mutex::new([State::Absent; FAMILIES.len()]);
+
+pub(crate) fn read_states() {
+    *STATES.lock_safe() = std::array::from_fn(|i| FAMILIES[i].state());
 }
 
 fn program_data() -> PathBuf {
@@ -65,98 +110,68 @@ fn program_data() -> PathBuf {
 }
 
 /// Celui du Débloat, du module, ou de l'ancien gestionnaire des tâches (pendant son retrait).
-fn debloat_exe() -> Option<PathBuf> {
+pub(crate) fn debloat_exe() -> Option<PathBuf> {
     [db_dir(), boost_dir(), tm_dir()].into_iter().map(|d| d.join(oxyde_common::contract::DEBLOAT_EXE)).find(|p| p.is_file())
 }
 
-fn journal_of(id: Id) -> Result<Journal, String> {
-    Journal::open(&format!("rtaskmgr-{}", id.key()))
-}
-
-pub(crate) fn applied(id: Id) -> bool {
-    match id.group() {
-        Some(g) => Journal::open(&format!("debloat-{g}")).is_ok_and(|j| j.exists()) || program_data().join("oxyde-debloat").join(format!("undo-{g}.txt")).is_file(),
-        None => active_profile() == Some(id),
-    }
-}
-
-pub(crate) fn run(id: Id, on: bool) -> Result<String, String> {
-    let done = if on { "activé" } else { "rétabli" };
-    let Some(group) = id.group() else {
-        return if on { profile_on(id) } else { profile_off() };
-    };
+/// Applique ou rétablit une action de `debloat.exe`.
+pub(crate) fn run_item(id: &str, on: bool) -> Result<String, String> {
     let exe = debloat_exe().ok_or("debloat.exe introuvable : réactivez le module")?;
-    let verb = if on { oxyde_common::contract::DEBLOAT_APPLY } else { oxyde_common::contract::DEBLOAT_UNDO };
-    out(&exe.display().to_string(), &[verb, group]).map(|_| done.to_string())
+    out(&exe.display().to_string(), &[if on { "--apply-items" } else { "--undo-items" }, id]).map_err(|e| {
+        let told = ui::debloat_ui::explain_failures(&e);
+        if told.is_empty() { e } else { told.join(" ; ") }
+    })?;
+    Ok(if on { "activé" } else { "rétabli" }.into())
 }
 
-// ---------- profils ----------
+fn group_applied(g: &str) -> bool {
+    Journal::open(&format!("debloat-{g}")).is_ok_and(|j| j.exists()) || program_data().join("oxyde-debloat").join(format!("undo-{g}.txt")).is_file()
+}
 
-const GAME_SVCS: &[&str] = &["wuauserv", "BITS", "DoSvc", "UsoSvc", "Spooler", "WSearch", "DiagTrack", "MapsBroker", "WerSvc"];
-const WORK_SVCS: &[&str] = &["Steam Client Service", "XblAuthManager", "XblGameSave", "XboxNetApiSvc", "EABackgroundService", "EpicOnlineServices"];
+/// Rétablit les groupes de cette page, d'après leur journal.
+pub(crate) fn undo_groups() -> Result<(), String> {
+    for g in GROUPS.into_iter().filter(|g| group_applied(g)) {
+        let exe = debloat_exe().ok_or("debloat.exe introuvable : réactivez le module")?;
+        out(&exe.display().to_string(), &[oxyde_common::contract::DEBLOAT_UNDO, g])?;
+    }
+    Ok(())
+}
+
+/// Désactivation du module : tout ce qu'il a arrêté ou réglé revient, même ce que la page montre déjà comme relancé.
+pub(crate) fn undo_all() -> Result<(), String> {
+    let mut errs: Vec<String> = end_profile().err().into_iter().collect();
+    errs.extend(FAMILIES.iter().filter_map(|f| f.restart().err()));
+    errs.extend(undo_groups().err());
+    if errs.is_empty() { Ok(()) } else { Err(errs.join(" ; ")) }
+}
+
+// ---------- anciens profils « Jeu » et « Travail » ----------
 
 /// Marqueur du profil actif : première ligne `game` ou `work`.
 fn profile_file() -> PathBuf {
     program_data().join(r"Oxyde\profile.txt")
 }
 
-/// Le profil et les services qu'une ancienne version avait notés dans le marqueur (seulement ceux de nos listes).
-fn parse_profile(text: &str) -> Option<(Id, Vec<String>)> {
+/// Le profil et les services qu'une très ancienne version avait notés dans le marqueur (seulement ceux que nous connaissons).
+fn parse_profile(text: &str) -> Option<(&'static str, Vec<String>)> {
     let mut lines = text.lines();
-    let id = match lines.next()?.trim() {
-        "game" => Id::Game,
-        "work" => Id::Work,
-        _ => return None,
-    };
-    let all = if id == Id::Game { GAME_SVCS } else { WORK_SVCS };
-    let svcs = lines.filter_map(|l| l.strip_prefix("svc|")).filter(|s| all.iter().any(|a| a.eq_ignore_ascii_case(s))).map(str::to_string).collect();
-    Some((id, svcs))
+    let key = ["game", "work"].into_iter().find(|k| lines.clone().next().is_some_and(|l| l.trim() == *k))?;
+    lines.next();
+    let known = |s: &str| FAMILIES.iter().flat_map(|f| f.services).any(|a| a.eq_ignore_ascii_case(s));
+    Some((key, lines.filter_map(|l| l.strip_prefix("svc|")).filter(|s| known(s)).map(str::to_string).collect()))
 }
 
-fn active_profile() -> Option<Id> {
-    fs::read_to_string(profile_file()).ok().and_then(|t| parse_profile(&t)).map(|p| p.0)
-}
-
-fn profile_on(id: Id) -> Result<String, String> {
-    if active_profile().is_some() {
-        profile_off()?;
-    }
-    let journal = journal_of(id)?;
-    let (mut stopped, mut failed) = (0, vec![]);
-    for s in if id == Id::Game { GAME_SVCS } else { WORK_SVCS } {
-        if !svc::is_running(s) {
-            continue; // à l'arrêt : on n'y touche pas et on ne le note pas
-        }
-        // écrit au journal AVANT l'arrêt : l'annulation relancera le service
-        if let Err(e) = journal.record(&Entry::SvcRun { name: s.to_string() }) {
-            failed.push(format!("{s} : {e}"));
-        } else if svc::stop(s) {
-            stopped += 1;
-        } else {
-            failed.push(format!("{s} : ne s'est pas arrêté"));
-        }
-    }
+/// Les profils n'existent plus : celui qui était actif est annulé (ses services relancés). Sans profil, ne fait rien.
+pub(crate) fn end_profile() -> Result<(), String> {
     let f = profile_file();
-    fs::create_dir_all(program_data().join("Oxyde")).and_then(|_| fs::write(&f, format!("{}\n", id.key()))).map_err(|e| e.to_string())?;
-    let msg = format!("services arrêtés : {stopped} ; aucun programme fermé");
-    if failed.is_empty() { Ok(msg) } else { Err(format!("{msg} ; {}", failed.join(" ; "))) }
-}
-
-/// Relance les services arrêtés par le profil actif ; sans profil, ne fait rien.
-pub(crate) fn profile_off() -> Result<String, String> {
-    let f = profile_file();
-    let Some((id, legacy)) = fs::read_to_string(&f).ok().and_then(|t| parse_profile(&t)) else {
-        return Ok("aucun profil n'était actif".into());
+    let Some((key, legacy)) = fs::read_to_string(&f).ok().and_then(|t| parse_profile(&t)) else {
+        return Ok(());
     };
-    let failed = journal_of(id)?.replay(|e| oxyde_common::journal::restore_basic(e).unwrap_or(Ok(())))?;
-    if let Some((e, why)) = failed.first() {
-        return Err(format!("{e:?} : {why}"));
-    }
+    restart_from(&Journal::open(&format!("rtaskmgr-{key}"))?)?;
     if let Some(s) = legacy.iter().find(|s| !svc::start(s)) {
         return Err(format!("{s} : ne s'est pas lancé"));
     }
-    fs::remove_file(&f).map_err(|e| e.to_string())?;
-    Ok("les services arrêtés sont relancés".into())
+    fs::remove_file(&f).map_err(|e| e.to_string())
 }
 
 // ---------- cache mémoire ----------
@@ -215,17 +230,36 @@ mod tests {
     #[test]
     fn profile_marker_and_legacy_lines() {
         let t = "game\nsvc|wuauserv\nrun|\"C:\\x.exe\"\nsvc|BITS\nsvc|NotOurs\n";
-        assert_eq!(parse_profile(t).unwrap(), (Id::Game, vec!["wuauserv".to_string(), "BITS".to_string()]));
-        assert_eq!(parse_profile("work\n").unwrap(), (Id::Work, vec![]));
+        assert_eq!(parse_profile(t).unwrap(), ("game", vec!["wuauserv".to_string(), "BITS".to_string()]));
+        assert_eq!(parse_profile("work\n").unwrap(), ("work", vec![]));
         assert_eq!(parse_profile("junk\n"), None);
     }
 
     #[test]
-    fn only_security_settings_ask_first_and_journals_are_valid() {
-        for id in ALL {
-            assert_eq!(id.warning().is_some(), matches!(id, Id::Defender | Id::Vbs));
-            assert!(!id.title().is_empty() && !id.hint().is_empty());
+    fn the_switch_tells_what_is_really_stopped() {
+        assert_eq!(state_of(false, false, true), State::Absent);
+        assert_eq!(state_of(true, true, true), State::Running, "relancé par Windows depuis : plus arrêté");
+        assert_eq!(state_of(true, false, true), State::Stopped);
+        assert_eq!(state_of(true, false, false), State::Idle);
+    }
+
+    #[test]
+    fn each_service_has_one_switch_with_its_own_journal() {
+        let mut services: Vec<&str> = FAMILIES.iter().flat_map(|f| f.services).copied().collect();
+        let n = services.len();
+        services.sort_unstable();
+        services.dedup();
+        assert_eq!(services.len(), n);
+        let titles: Vec<&str> = FAMILIES.iter().map(|f| f.title).collect();
+        assert_eq!(alphabetical(&titles), (0..titles.len()).collect::<Vec<_>>());
+        for f in &FAMILIES {
+            assert!(f.journal().is_ok() && !f.hint.is_empty(), "{}", f.key);
         }
-        assert!(journal_of(Id::Game).is_ok() && journal_of(Id::Work).is_ok());
+    }
+
+    #[test]
+    fn moved_actions_are_told_from_the_debloat_ones() {
+        assert!(owns("vbs:r:0") && owns("updaters:tasks") && owns("defender:all") && owns("background:r:1"));
+        assert!(!owns("gaming:r:0") && !owns("base:s:DiagTrack") && !owns("widgets:r:0"));
     }
 }

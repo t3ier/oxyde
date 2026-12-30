@@ -1,5 +1,5 @@
 //! Gestion de projets Oxyde : un programme résident (icône à côté de l'horloge) qui ouvre, en bas à droite, les projets de
-//! l'utilisateur : liens, cases à cocher, notes, rappels et pièces jointes. Tout reste sur le poste.
+//! l'utilisateur : liens, tâches, notes, rappels et pièces jointes. Tout reste sur le poste.
 //!
 //!   projets.exe                   ouvre la fenêtre (démarre le programme au besoin)
 //!   projets.exe --background      démarre sans fenêtre (ouverture de session)
@@ -23,11 +23,12 @@ mod status;
 mod store;
 mod system;
 mod tip;
+mod toast;
 mod trash;
 mod views;
 mod web;
 
-use app::{App, T_NOTE, T_TICK, View, WM_BACKUP, WM_BLUR, WM_ICON, WM_PIECES, WM_SAVE_FAILED};
+use app::{App, T_NOTE, T_TICK, T_TOAST, View, WM_BACKUP, WM_BLUR, WM_FIELD_LEFT, WM_ICON, WM_PIECES, WM_SAVE_FAILED};
 use oxyde_common::{contract, design::{self, gab::*}, style, ui_post, wstr::wide};
 use std::{path::{Path, PathBuf}, ptr::{null, null_mut}};
 use windows_sys::Win32::{
@@ -77,7 +78,7 @@ fn show(search: bool) {
     }
     app::with(|a| {
         if search {
-            a.go(View::List);
+            a.go(View::Home);
         } else {
             a.relayout();
             if let Some(e) = &a.editor {
@@ -228,6 +229,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             if matches!((wp >> 16) as u32, EN_SETFOCUS | EN_KILLFOCUS) {
                 app::with(|a| a.repaint());
             }
+            if (wp >> 16) as u32 == EN_KILLFOCUS {
+                // après coup : l'état peut être emprunté, et le nouveau focus n'est pas encore posé
+                PostMessageW(h, WM_FIELD_LEFT, 0, 0);
+            }
             if (wp >> 16) as u32 == EN_CHANGE {
                 let from = lp as HWND;
                 InvalidateRect(from, null(), 1); // l'indication d'un champ vide apparaît ou s'efface
@@ -308,6 +313,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             }
             0
         }
+        WM_FIELD_LEFT => {
+            app::with(App::field_left);
+            0
+        }
         WM_BLUR => {
             blur(h);
             0
@@ -332,6 +341,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         WM_TIMER => {
             app::with(|a| match wp {
                 T_TICK => a.tick(),
+                T_TOAST => a.toast_tick(),
                 T_NOTE => {
                     KillTimer(a.hwnd, T_NOTE);
                     a.flush_note();
@@ -479,15 +489,15 @@ fn main() {
             dir,
             preview,
             data,
-            view: View::List,
-            origin: View::List,
+            view: View::Home,
+            origin: View::Home,
             menu: false,
             drag_y: 0,
             form: None,
             query: String::new(),
-            collapsed: [model::State::Termine].into(),
+            collapsed: [(scene::Page::List, status::Mark::State(model::State::Termine))].into(),
             scroll: 0,
-            tasks_folded: false,
+            toast: None,
             today,
             month: model::Day { d: 1, ..today },
             picked: None,

@@ -531,6 +531,7 @@ pub mod icon {
     pub const GRID: &str = "\u{E80A}";
     pub const RENAME: &str = "\u{E8AC}";
     pub const UNDO: &str = "\u{E7A7}";
+    pub const PUT_BACK: &str = "\u{E777}"; // restaurer un élément supprimé
     pub const CLEAR: &str = "\u{E894}";
     pub const DOWNLOAD: &str = "\u{E896}";
     pub const PICTURE: &str = "\u{E91B}";

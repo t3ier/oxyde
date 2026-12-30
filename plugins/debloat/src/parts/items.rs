@@ -33,7 +33,7 @@ pub(super) fn category(g: Group) -> (&'static str, u8) {
         Group::Gaming => ("Jeux", 3),
         Group::Services => ("Services inutiles", 4),
         Group::Background => ("Arrière-plan", 5),
-        Group::Updaters => ("Mises à jour de logiciels tiers", 6),
+        Group::Updaters => ("Mises à jour tierces désactivées", 6),
         Group::Defender | Group::Vbs | Group::LegacyNtfs | Group::LegacyDns => ("Sécurité (réduit la protection)", 7),
     }
 }
@@ -61,6 +61,7 @@ pub(super) fn items() -> Vec<Item> {
                 Val::Missing => ("(absent)".to_string(), false),
                 Val::Other => ("(autre type)".to_string(), false),
             };
+            let in_place = in_place || replaces(key, value).is_some_and(|(k, v, d)| reg_val(k, v) == Val::Dword(d));
             v.push(Item { id: format!("{}:r:{i}", g.name()), group: g, title: up(why), change: format!("{value} : {now} → {data} ({})", key.split('\\').next().unwrap_or("")), why: why.into(), in_place, act: ItemAct::Reg(r) });
         }
         match g {
@@ -119,7 +120,8 @@ pub(super) fn evidence(act: &ItemAct) -> Option<&'static str> {
             "Disabled" => "Stratégie « Désactiver le rapport d'erreurs Windows » documentée par Microsoft.",
             "LimitDiagnosticLogCollection" => "Stratégie « Limiter la collecte des journaux de diagnostic » documentée par Microsoft.",
             "DisableOneSettingsDownloads" => "Stratégie « Désactiver les téléchargements OneSettings » documentée par Microsoft.",
-            "AllowNewsAndInterests" => "Stratégie « Autoriser les widgets » documentée par Microsoft ; Widgets.exe et WidgetService.exe ne tournent plus (Gestionnaire des tâches).",
+            "DisableWidgetsBoard" => "Stratégie « Désactiver un tableau de widgets » documentée par Microsoft ; le bouton Widgets disparaît de la barre des tâches.",
+            "DisableWidgetsOnLockScreen" => "Stratégie « Désactiver les widgets sur l'écran de verrouillage » documentée par Microsoft.",
             "DisableCocreator" | "DisableImageCreator" | "DisableGenerativeFill" => "Stratégie de Paint documentée par Microsoft ; le bouton disparaît de Paint.",
             "DisableAIFeatures" => "Stratégie du Bloc-notes documentée par Microsoft ; le menu Copilot disparaît du Bloc-notes.",
             "EnableVirtualizationBasedSecurity" => "Informations système (msinfo32) indique « Sécurité basée sur la virtualisation : non activée » après le redémarrage ; Microsoft reconnaît son coût en jeu.",
@@ -166,7 +168,8 @@ pub(super) fn item_texts(i: &Item) -> (String, String) {
             "Disabled" => Some("Microsoft ne reçoit plus vos plantages : un bogue sera plus difficile à lui signaler."),
             "Start_TrackProgs" => Some("Démarrer n'affiche plus la liste des applications les plus utilisées."),
             "Enabled" if k.ends_with("TIPC") => Some("Les suggestions de saisie sont moins personnalisées."),
-            "AllowNewsAndInterests" => Some("Win + W n'ouvre plus rien, et l'écran de verrouillage n'affiche plus la météo."),
+            "DisableWidgetsBoard" => Some("Win + W n'ouvre plus rien."),
+            "DisableWidgetsOnLockScreen" => Some("La météo n'apparaît plus sur l'écran de verrouillage."),
             "HubsSidebarEnabled" => Some("Toute la barre latérale d'Edge disparaît, pas seulement Copilot."),
             "NewTabPageContentEnabled" => Some("La page Nouvel onglet d'Edge reste sans actualités ; on ne peut plus les réactiver dans Edge."),
             "DisableCocreator" | "DisableImageCreator" | "DisableGenerativeFill" | "DisableAIFeatures" | "DisableClickToDo" => Some("Cette fonction IA n'est plus proposée tant que l'action est en place."),
@@ -190,8 +193,8 @@ pub(super) fn item_texts(i: &Item) -> (String, String) {
 /// Why an action may not have been applied, in words (what the likeliest cause is for that kind of action).
 pub(super) fn failure_reason(act: &ItemAct) -> &'static str {
     match act {
-        ItemAct::Svc(..) => "Windows protège ce service ou un autre programme le verrouille ; relancez en administrateur",
-        ItemAct::Reg(_) => "la valeur est protégée (stratégie de groupe ou droits insuffisants) ; relancez en administrateur",
+        ItemAct::Svc(..) => "Windows protège ce service ou un autre programme le verrouille",
+        ItemAct::Reg(_) => "Windows refuse ce changement, même à un administrateur (valeur protégée par le système ou par votre organisation)",
         ItemAct::Tasks(_) => "la tâche planifiée est protégée par le système ou n'existe plus",
         ItemAct::Defender => "la protection contre les falsifications de Defender refuse les exclusions ; désactivez-la dans Sécurité Windows",
     }
@@ -237,7 +240,7 @@ pub(super) fn apply_items(ids: &[String]) -> Result<(), String> {
             stop_widgets();
         }
     }
-    if failed > 0 { Err(format!("{failed} modification(s) en échec (lancez en administrateur)")) } else { Ok(()) }
+    if failed > 0 { Err(format!("{failed} modification(s) en échec")) } else { Ok(()) }
 }
 
 /// Puts the listed actions back, one by one: the value the group's journal recorded before the change; without a record (the change
@@ -261,7 +264,10 @@ pub(super) fn undo_items(ids: &[String]) -> Result<(), String> {
             println!("{}", i.title);
             let wanted: Vec<Entry> = match &i.act {
                 ItemAct::Svc(n, _) => vec![Entry::Svc { name: n.to_string(), mode: String::new() }, Entry::SvcRun { name: n.to_string() }],
-                ItemAct::Reg((k, v, _, _)) => vec![Entry::Reg { key: k.to_string(), name: v.to_string(), old: None }],
+                ItemAct::Reg((k, v, _, _)) => {
+                    let former = replaces(k, v).map(|(k, v, _)| (k, v));
+                    [(*k, *v)].into_iter().chain(former).map(|(k, v)| Entry::Reg { key: k.to_string(), name: v.to_string(), old: None }).collect()
+                }
                 ItemAct::Tasks(t) => t.iter().map(|p| Entry::TaskOff { path: p.clone() }).collect(),
                 ItemAct::Defender => vec![],
             };
@@ -289,5 +295,5 @@ pub(super) fn undo_items(ids: &[String]) -> Result<(), String> {
             }
         }
     }
-    if failed > 0 { Err(format!("{failed} action(s) non rétablie(s) (lancez en administrateur)")) } else { Ok(()) }
+    if failed > 0 { Err(format!("{failed} action(s) non rétablie(s)")) } else { Ok(()) }
 }

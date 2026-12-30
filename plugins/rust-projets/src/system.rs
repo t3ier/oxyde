@@ -16,6 +16,11 @@ const CF_DIB: u32 = 8;
 const CF_UNICODETEXT: u32 = 13;
 const CF_HDROP: u32 = 15;
 
+/// L'instant présent en millisecondes depuis 1970, pour ordonner deux tâches cochées dans la même minute.
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
 /// (jour, « HH:MM »), heure du poste.
 pub fn now() -> (crate::model::Day, String) {
     // SAFETY: `t` est rempli par l'appel.

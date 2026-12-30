@@ -48,43 +48,25 @@ pub(crate) unsafe fn preview_setup(hwnd: HWND) {
     for (i, f) in INSTALLED.iter().enumerate() {
         f.store(on == "all" || on.split(',').any(|s| s.trim() == PLUGINS[i].slug), Relaxed);
     }
-    let g = |name: &str, on: bool, desc: &str| DbGroup {
-        name: name.into(),
-        on,
-        desc: desc.into(),
-        gain: "Moins de processus en arrière-plan et moins d'envois réseau.".into(),
-        changes: vec!["Service DiagTrack désactivé : télémétrie".into(), "Recall désactivé".into(), "Edge hors de la mémoire une fois fermé".into()],
-        warns: vec!["Edge affiche « géré par votre organisation ».".into(), "Recall n'est plus disponible.".into()],
-    };
-    let it = |id: &str, cat: &str, order: u8, title: &str, change: &str, risk: u8, on: bool| crate::install::DbItem { id: id.into(), cat: cat.into(), order, title: title.into(), change: change.into(), why: "réduit l'envoi de données à Microsoft".into(), risk, in_place: on, gain: "Moins de processus et d'envois réseau.".into(), warn: format!("Propre à {title} : rien d'autre ne s'arrête.") };
+    let it = |id: &str, cat: &str, title: &str, change: &str, risk: u8, on: bool| crate::install::DbItem { id: id.into(), cat: cat.into(), title: title.into(), change: change.into(), why: "réduit l'envoi de données à Microsoft".into(), risk, in_place: on, gain: "Moins de processus et d'envois réseau.".into(), warn: format!("Propre à {title} : rien d'autre ne s'arrête.") };
     *debloat_ui::DB_ITEMS.lock_safe() = vec![
-        it("base:s:DiagTrack", "Télémétrie et confidentialité", 0, "Expériences utilisateur connectées et télémétrie", "Service DiagTrack : démarrage « auto » → désactivé", 0, true),
-        it("base:r:0", "Télémétrie et confidentialité", 0, "Télémétrie au minimum", "AllowTelemetry : (absent) → 0 (HKLM)", 0, false),
-        it("base:r:2", "Télémétrie et confidentialité", 0, "Recall désactivé", "DisableAIDataAnalysis : (absent) → 1 (HKLM)", 0, false),
-        it("interface:r:1", "Interface de Windows", 1, "Bouton Conversation retiré de la barre", "TaskbarMn : 1 → 0 (HKCU)", 0, false),
-        it("widgets:r:0", "Widgets", 1, "Le panneau Widgets (actualités, météo, publicités) est désactivé", "AllowNewsAndInterests : (absent) → 0 (HKLM)", 0, false),
-        it("widgets:r:2", "Widgets", 1, "Le bouton Widgets disparaît de la barre", "TaskbarDa : 1 → 0 (HKCU)", 0, false),
-        it("edge:r:3", "Microsoft Edge", 2, "Barre latérale d'Edge désactivée", "HubsSidebarEnabled : (absent) → 0 (HKLM)", 1, false),
-        it("services:s:UPnPHost", "Services inutiles", 4, "Découverte UPnP", "Service upnphost : démarrage « manuel » → désactivé", 1, false),
-        it("defender:all", "Sécurité (réduit la protection)", 7, "Exclure de l'analyse les dossiers de compilation et de jeux", "Exclusions de Defender : caches, bibliothèques Steam et Epic", 2, false),
+        it("base:s:DiagTrack", "Télémétrie et confidentialité", "Expériences utilisateur connectées et télémétrie", "Service DiagTrack : démarrage « auto » → désactivé", 0, true),
+        it("base:r:0", "Télémétrie et confidentialité", "Télémétrie au minimum", "AllowTelemetry : (absent) → 0 (HKLM)", 0, false),
+        it("base:r:2", "Télémétrie et confidentialité", "Recall désactivé", "DisableAIDataAnalysis : (absent) → 1 (HKLM)", 0, false),
+        it("interface:r:1", "Interface de Windows", "Bouton Conversation retiré de la barre", "TaskbarMn : 1 → 0 (HKCU)", 0, false),
+        it("widgets:r:0", "Widgets", "Le panneau Widgets (actualités, météo, publicités) est désactivé", "DisableWidgetsBoard : (absent) → 1 (HKLM)", 0, false),
+        it("widgets:r:1", "Widgets", "L'écran de verrouillage n'affiche plus de widgets (météo, actualités)", "DisableWidgetsOnLockScreen : (absent) → 1 (HKLM)", 0, false),
+        it("gaming:r:0", "Jeux", "Plus d'enregistrement vidéo permanent pendant les jeux", "GameDVR_Enabled : 1 → 0 (HKCU)", 0, false),
+        it("edge:r:3", "Microsoft Edge", "Barre latérale d'Edge désactivée", "HubsSidebarEnabled : (absent) → 0 (HKLM)", 1, false),
+        it("services:s:UPnPHost", "Services inutiles", "Découverte UPnP", "Service upnphost : démarrage « manuel » → désactivé", 1, false),
+        it("background:r:0", "Arrière-plan", "Les applications du Store ne s'exécutent plus en arrière-plan", "LetAppsRunInBackground : (absent) → 2 (HKLM)", 1, true),
+        it("updaters:tasks", "Mises à jour tierces désactivées", "Tâches planifiées de mise à jour (3)", "Tâches planifiées des programmes tiers : activée → désactivée", 1, false),
+        it("defender:all", "Sécurité (réduit la protection)", "Exclure de l'analyse les dossiers de compilation et de jeux", "Exclusions de Defender : caches, bibliothèques Steam et Epic", 2, false),
     ];
     debloat_ui::DB_SEL.lock_safe().push("base:r:0".into());
     debloat_ui::DB_SEL.lock_safe().push("base:s:DiagTrack".into()); // en place : sera rétabli
     debloat_ui::preview_open(&["Télémétrie et confidentialité", "Widgets"]);
-    *DB_GROUPS.lock_safe() = vec![
-        g("base", true, "Désactive la télémétrie, les publicités et le suivi."),
-        g("updaters", false, "Coupe les mises à jour automatiques de logiciels tiers."),
-        g("background", false, "Empêche les applications de tourner en arrière-plan."),
-        g("privacy", false, "Une vingtaine de réglages de plus : envois à Microsoft et suivi."),
-        g("interface", false, "Suggestions et fonctions IA retirées."),
-        g("widgets", false, "Panneau Widgets désactivé, rien n'est remplacé."),
-        g("edge", false, "Barre latérale, recommandations et envois d'Edge désactivés."),
-        g("gaming", false, "Pas de capture en arrière-plan, réseau non bridé."),
-        g("services", false, "Services rarement utiles désactivés."),
-        g("tasks", false, "Tâches planifiées de télémétrie désactivées."),
-        g("defender", false, "Exclut des dossiers de l'analyse de Microsoft Defender."),
-        g("vbs", false, "Désactive la sécurité basée sur la virtualisation."),
-    ];
+    *boost::STATES.lock_safe() = std::array::from_fn(|i| [boost::State::Running, boost::State::Stopped, boost::State::Idle][i % 3]);
     let cl = |id: &str, cat: &str, order: u8, title: &str, risk: u8, bytes: u64, files: u64| crate::install::ClItem { id: id.into(), cat: cat.into(), order, title: title.into(), detail: "%TEMP% : les fichiers modifiés depuis moins de 24 heures restent.".into(), risk, bytes, files };
     *nettoyage_ui::CL_ITEMS.lock_safe() = vec![
         cl("temp:user", "Fichiers temporaires", 0, "Dossier temporaire de l'utilisateur", 0, 412 * 1024 * 1024, 3_120),
@@ -129,20 +111,12 @@ pub(crate) unsafe fn preview_setup(hwnd: HWND) {
             ask_plan(hwnd);
         }
         "confirm-rollback" => dialog_remove(),
-        "confirm-debloat" => {
-            PAGE.set(Page::Module(pos("debloat")));
-            open_debloat_group(4);
-        }
         "confirm-nettoyage" => {
             PAGE.set(Page::Module(pos("rust-cleanup")));
             let mut sel = nettoyage_ui::CL_SEL.lock_safe();
             sel.extend(["temp:user".to_string(), "win:update".to_string()]);
             drop(sel);
             nettoyage_ui::ask_clean();
-        }
-        "debloat-infos" | "debloat-attention" => {
-            PAGE.set(Page::Module(pos("debloat")));
-            open_debloat_text(6, page == "debloat-attention");
         }
         "progress" | "remove-progress" => {
             demo_journal(true, false);

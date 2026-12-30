@@ -7,11 +7,13 @@ use windows_sys::Win32::{
     Graphics::{Gdi::*, GdiPlus::*},
 };
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Mark {
     State(State),
     /// La case ronde d'une tâche.
     Task(bool),
+    /// Celle d'un rappel de l'accueil.
+    Reminder(bool),
 }
 
 /// `PixelFormat32bppPARGB` : alpha prémultiplié, ce qu'attend le menu.
@@ -28,8 +30,8 @@ fn argb(c: u32) -> u32 {
 unsafe fn paint(g: *mut GpGraphics, mark: Mark, x: f32, y: f32, s: f32) {
     let color = argb(match mark {
         Mark::State(state) => state.color(),
-        Mark::Task(true) => design::principal(),
-        Mark::Task(false) => design::discret(),
+        Mark::Task(true) | Mark::Reminder(true) => design::principal(),
+        Mark::Task(false) | Mark::Reminder(false) => design::discret(),
     });
     let stroke = s * 0.11;
     let (rx, ry, d) = (x + stroke, y + stroke, s - 2.0 * stroke);
@@ -76,11 +78,11 @@ unsafe fn paint(g: *mut GpGraphics, mark: Mark, x: f32, y: f32, s: f32) {
                     GdipDrawLine(g, pen, a.0, a.1, b.0, b.1);
                 }
             }
-            Mark::State(State::Termine) | Mark::Task(true) => {
+            Mark::State(State::Termine) | Mark::Task(true) | Mark::Reminder(true) => {
                 GdipFillEllipse(g, fill, x + stroke / 2.0, y + stroke / 2.0, s - stroke, s - stroke);
-                tick(if mark == Mark::Task(true) { design::sur_principal() } else { design::fond() });
+                tick(if mark == Mark::State(State::Termine) { design::fond() } else { design::sur_principal() });
             }
-            Mark::Task(false) => _ = ring(),
+            Mark::Task(false) | Mark::Reminder(false) => _ = ring(),
         }
         GdipDeleteBrush(fill);
         GdipDeletePen(pen);

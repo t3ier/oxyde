@@ -1,5 +1,5 @@
 //! L'état du programme et la fenêtre : mise en page, champs de saisie, dessin.
-use crate::{canvas::{self, Canvas}, model::{Data, Day, State}, note::Editor, scene::*, store::{self, Settings}, system, views, web};
+use crate::{canvas::{self, Canvas}, model::{Data, Day}, note::Editor, scene::*, status::Mark, store::{self, Settings}, system, views, web};
 use oxyde_common::{design::{self, gab::*}, guard::ResultExt, style, ui_post, wstr::wide};
 use std::{cell::RefCell, collections::{HashMap, HashSet}, path::PathBuf, ptr::{null, null_mut}};
 use windows_sys::Win32::{
@@ -14,13 +14,17 @@ pub const WM_ICON: u32 = WM_APP + 5;
 pub const WM_SAVE_FAILED: u32 = WM_APP + 6;
 pub const WM_BACKUP: u32 = WM_APP + 7;
 pub const WM_BLUR: u32 = WM_APP + 8;
+pub const WM_FIELD_LEFT: u32 = WM_APP + 9;
 pub const T_TICK: usize = 1;
 pub const T_NOTE: usize = 2;
+pub const T_TOAST: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum View {
     List,
-    Today,
+    Tasks,
+    Reminders,
+    Home,
     Trash,
     Project(u64),
 }
@@ -36,6 +40,8 @@ pub enum Form {
     Check(u64),
     Task(u64),
     Reminder(Option<u64>),
+    /// Le même, hors de tout projet.
+    OwnReminder(Option<u64>),
 }
 
 pub struct App {
@@ -52,9 +58,10 @@ pub struct App {
     pub menu: bool,
     pub form: Option<Form>,
     pub query: String,
-    pub collapsed: HashSet<State>,
+    /// Les groupes repliés, page par page.
+    pub collapsed: HashSet<(Page, Mark)>,
     pub scroll: i32,
-    pub tasks_folded: bool,
+    pub toast: Option<crate::toast::Toast>,
     pub today: Day,
     pub month: Day,
     pub picked: Option<Day>,
@@ -165,7 +172,7 @@ impl App {
     pub fn badge(&self) {
         if !self.preview {
             let (today, time) = system::now();
-            system::tray_badge(self.hwnd, crate::agenda::agenda(&self.data, today, &time).count());
+            system::tray_badge(self.hwnd, crate::agenda::waiting(&self.data, today, &time));
         }
     }
 
@@ -193,6 +200,12 @@ impl App {
         self.drop_empty_notes();
         self.close_fields();
         self.editor = None;
+        if matches!(view, View::Project(_)) {
+            self.toast = None;
+        } else if view != current(self).map_or(self.view, |_| self.origin) {
+            // une recherche ne suit pas d'une page à l'autre ; elle est gardée au retour d'une fiche
+            self.query.clear();
+        }
         if matches!(view, View::Project(_)) && !matches!(self.view, View::Project(_)) {
             self.origin = self.view;
         }
@@ -203,7 +216,7 @@ impl App {
         self.focus = None;
         self.hover = None;
         self.note = current(self).and_then(|id| self.data.project(id)?.notes.first().map(|n| n.id));
-        if view == View::List {
+        if matches!(view, View::List | View::Tasks | View::Reminders | View::Home) {
             self.want_focus = Some("search");
         }
         self.relayout();
@@ -253,6 +266,28 @@ impl App {
         self.relayout();
     }
 
+    /// Le champ d'une nouvelle tâche, quitté sans rien y écrire, disparaît.
+    pub fn drop_empty_field(&mut self) {
+        let key = match self.form {
+            Some(Form::NewTask) => "task",
+            Some(Form::NewCheck) => "check",
+            _ => return,
+        };
+        if self.field_text(key).trim().is_empty() {
+            self.open_form(None, None);
+        }
+    }
+
+    /// Un champ a perdu le clavier. Pendant un clic, c'est le relâchement qui conclut : la page ne doit pas bouger sous la souris.
+    /// Le clavier parti dans une autre fenêtre (pour y copier un texte) ne ferme rien.
+    pub fn field_left(&mut self) {
+        // SAFETY: simple lecture du focus du fil.
+        let now = unsafe { GetFocus() };
+        if self.press.is_none() && !now.is_null() && !self.fields.iter().any(|(k, h)| matches!(*k, "task" | "check") && *h == now) {
+            self.drop_empty_field();
+        }
+    }
+
     pub fn relayout(&mut self) {
         // les éléments changent : l'indice survolé et l'infobulle ne valent plus
         self.hover = None;
@@ -297,7 +332,7 @@ impl App {
         let (bottom, view, header) = (f.r.bottom, self.client().bottom, self.header());
         // un formulaire à plusieurs champs monte en haut, pour montrer aussi ses boutons
         let tall = matches!(key, "rem_text" | "link_name");
-        let wanted = if tall { f.outer.top - header - self.sc(G48) } else { bottom + self.sc(G60) - view };
+        let wanted = if tall { f.outer.top - header - self.sc(G48) } else { bottom + self.sc(G60 + if self.toast.is_some() { crate::toast::SPACE } else { 0 }) - view };
         if wanted > self.scroll {
             self.scroll = wanted.min((self.scene.height - view).max(0));
             self.sync_fields();
@@ -317,6 +352,7 @@ impl App {
         });
         let font = canvas::font(self.sc(design::BODY.px), design::BODY.weight, false);
         let header = self.header();
+        let toast = self.toast_rect();
         for f in &self.scene.fields {
             let h = *self.fields.entry(f.key).or_insert_with(|| {
                 // SAFETY: les chaînes vivent pendant les appels ; le champ appartient à la fenêtre.
@@ -332,7 +368,9 @@ impl App {
                 }
             });
             let y = f.r.top - if f.scroll { self.scroll } else { 0 };
-            let show = !self.menu && (!f.scroll || y >= header);
+            // un champ est une fenêtre : il passerait par-dessus le bandeau
+            let covered = toast.is_some_and(|t| y + f.r.bottom - f.r.top > t.top);
+            let show = !self.menu && (!f.scroll || (y >= header && !covered));
             // SAFETY: champ enfant vivant.
             unsafe {
                 SetWindowPos(h, null_mut(), f.r.left, y, f.r.right - f.r.left, f.r.bottom - f.r.top, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -434,6 +472,11 @@ impl App {
         if self.preview {
             return;
         }
+        // enregistré avant les notifications : un envoi raté relit le fichier
+        if crate::model::start_due(&mut self.data, today) {
+            self.save();
+            self.relayout();
+        }
         let due = crate::model::take_due(&mut self.data, &format!("{} {time}", today.iso()));
         if !due.is_empty() {
             let same = due.iter().all(|d| d.project == due[0].project);
@@ -443,7 +486,7 @@ impl App {
                 (format!("{} rappels", due.len()), due.iter().map(|d| format!("{} : {}", d.name, d.text)).collect::<Vec<_>>().join("\n"))
             };
             if system::notify(self.hwnd, &title, &text) {
-                self.notified = same.then(|| due[0].project);
+                self.notified = due[0].project.filter(|_| same);
                 self.save();
             } else {
                 // la notification n'est pas partie : elle sera retentée
@@ -451,6 +494,10 @@ impl App {
                     self.data = data;
                 }
             }
+            self.relayout();
+        }
+        if crate::model::finish_reminders(&mut self.data, &format!("{} {time}", today.iso()), system::now_ms()) {
+            self.save();
             self.relayout();
         }
         self.badge();
@@ -506,7 +553,7 @@ impl App {
         let mut last = None;
         for i in &self.scene.items {
             let id = match i.act {
-                Some(Act::ToggleTask(id)) if task => id,
+                Some(Act::ToggleTask(id)) if task && self.is_active(id) => id,
                 Some(Act::ToggleCheck(id)) if matches!(held, Act::ToggleCheck(_)) => id,
                 _ => continue,
             };
@@ -517,6 +564,11 @@ impl App {
             last = Some(r);
         }
         last.map(|r| (RECT { top: r.bottom, ..r }, None))
+    }
+
+    /// Les tâches terminées, triées par date, ne se déplacent pas.
+    pub fn is_active(&self, task: u64) -> bool {
+        self.data.tasks.iter().any(|t| t.id == task && !t.done)
     }
 
     /// La cible au relâchement, `press` venant d'être repris.
@@ -548,7 +600,7 @@ impl App {
             // le fond au survol couvre le fond de l'élément, pas le texte posé dessus
             for (n, i) in self.scene.items.iter().enumerate().filter(|(_, i)| i.scroll == scroll) {
                 let r = self.on_screen(i);
-                let hovered = self.hover == Some(n);
+                let hovered = self.scene.lit(n, self.hover);
                 match &i.draw {
                     Draw::Fill { color, radius, border } => g.fill(r, if hovered { i.hover.unwrap_or(*color) } else { *color }, *radius, border.map(|b| (b, 1))),
                     Draw::Nothing if hovered => g.fill(r, i.hover.unwrap_or_else(design::fond_3), design::R_CONTROL, None),
@@ -556,6 +608,11 @@ impl App {
                     Draw::Scrim => canvas::scrim(g.dc, r),
                     Draw::Text { s, t, color, flags } => g.text(s, r, *t, *color, *flags),
                     Draw::Glyph { g: glyph, px, color } => g.glyph(glyph, r, *px, *color),
+                    Draw::Countdown(since) => {
+                        g.fill(r, design::bord(), design::R_TRACK, None);
+                        let done = ((r.right - r.left) as f64 * crate::toast::elapsed(*since)) as i32;
+                        g.fill(RECT { right: r.left + done.max(self.sc(G4)), ..r }, design::repere(), design::R_TRACK, None);
+                    }
                     Draw::Mark(mark) => crate::status::draw(g.dc, *mark, r, self.sc(design::ICON_S + G2)),
                     Draw::SiteIcon(path) => {
                         if !g.image(path, r) {
@@ -576,9 +633,10 @@ impl App {
         // la bordure du champ qui a le clavier
         // SAFETY: simple lecture du focus du fil.
         let focused = unsafe { GetFocus() };
+        let toast = self.toast_rect();
         for f in &self.scene.fields {
             let dy = if f.scroll { self.scroll } else { 0 };
-            if self.fields.get(f.key) == Some(&focused) && (!f.scroll || f.outer.top - dy >= header) {
+            if self.fields.get(f.key) == Some(&focused) && (!f.scroll || (f.outer.top - dy >= header && toast.is_none_or(|t| f.outer.bottom - dy <= t.top))) {
                 g.outline(RECT { top: f.outer.top - dy, bottom: f.outer.bottom - dy, ..f.outer }, design::repere(), design::R_CONTROL);
             }
         }

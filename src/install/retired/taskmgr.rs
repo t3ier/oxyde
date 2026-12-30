@@ -44,13 +44,11 @@ pub(super) fn retire() -> Result<(), String> {
         None => {}
     }
     // en cas d'échec, les fichiers restent en place et le retrait sera retenté
-    boost::profile_off()?;
+    boost::end_profile()?;
     unblock_shell()?;
-    // avec le Débloat installé, ses groupes sont les siens : on n'y touche pas
-    if !db_dir().join(oxyde_common::contract::DEBLOAT_EXE).is_file() {
-        for id in boost::ALL.into_iter().filter(|&id| !matches!(id, boost::Id::Game | boost::Id::Work) && boost::applied(id)) {
-            boost::run(id, false)?;
-        }
+    // avec le Débloat ou l'Accélération, ces groupes sont les leurs : on n'y touche pas
+    if ![db_dir(), boost_dir()].iter().any(|d| d.join(oxyde_common::contract::DEBLOAT_EXE).is_file()) {
+        boost::undo_groups()?;
     }
     let _ = run("reg", &["delete", TM_STATE, "/f"]);
     let _ = run("schtasks", &["/delete", "/tn", "rtaskmgr", "/f"]);

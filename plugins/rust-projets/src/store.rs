@@ -49,16 +49,9 @@ pub fn pieces_dir(dir: &Path, project: u64) -> PathBuf {
     dir.join("pieces").join(project.to_string())
 }
 
-/// Le dossier d'une pièce jointe mise à la corbeille.
+/// Le dossier d'une pièce jointe qu'une version précédente a mise à la corbeille.
 pub fn binned_dir(dir: &Path, entry: u64) -> PathBuf {
     dir.join("pieces").join("corbeille").join(entry.to_string())
-}
-
-/// Déplace un fichier dans `to` (sans écraser) ; les dossiers vidés sont laissés.
-pub fn move_file(from: &Path, to: &Path) -> io::Result<()> {
-    fs::create_dir_all(to)?;
-    let name = from.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    fs::rename(from, to.join(free_name(to, &name)))
 }
 
 /// (nom, taille), par nom.

@@ -205,5 +205,5 @@ pub(super) fn apply(g: Group, winget: bool) -> Result<(), String> {
     if j.exists() {
         println!("\nInformations d'annulation enregistrées dans {}. Certains changements nécessitent un redémarrage ou une réouverture de session.", j.path().display());
     }
-    if failed > 0 { Err(format!("{failed} modification(s) en échec (lancez en administrateur)")) } else { Ok(()) }
+    if failed > 0 { Err(format!("{failed} modification(s) en échec")) } else { Ok(()) }
 }

@@ -75,13 +75,13 @@ const PLUGINS: &[Plugin] = &[
         name: "acceleration",
         label: "Accélération Windows",
         slug: "acceleration",
-        desc: "Profils Jeu et Travail, réglages de vitesse et cache mémoire.",
+        desc: "Services arrêtés à la demande, réglages de vitesse et cache mémoire.",
         info: Info {
-            brings: &["Profils « Jeu » et « Travail » : des services arrêtés le temps voulu", "Réglages facultatifs : mises à jour tierces, arrière-plan, Defender, VBS", "Vider le cache mémoire d'un clic"],
+            brings: &["Des services arrêtés le temps voulu, un par un", "Réglages au choix : mises à jour tierces, arrière-plan, Defender, VBS", "Vider le cache mémoire d'un clic"],
             enables: &["Rien à l'activation : chaque réglage se choisit dans la page du module"],
             replaces: &["Rien : aucune application de Windows n'est remplacée"],
             cautions: &["Les exclusions Defender et la désactivation de VBS réduisent la sécurité"],
-            undo: &["Désactiver le module rétablit les services et les réglages appliqués", "Avec le Débloat activé, ses groupes restent appliqués"],
+            undo: &["Désactiver le module rétablit les services et les réglages appliqués"],
         },
         installed: || boost_dir().join(oxyde_common::contract::DEBLOAT_EXE).is_file(),
         actions: Some((boost_install, boost_uninstall)),
@@ -141,7 +141,7 @@ const PLUGINS: &[Plugin] = &[
         slug: "projets",
         desc: "Projets avec liens, notes, rappels et pièces jointes, à côté de l'horloge.",
         info: Info {
-            brings: &["Des projets avec leurs liens, cases à cocher, notes, rappels et pièces jointes", "Tous les sites d'un projet ouverts d'un coup en onglets dans Edge", "Les données restent sur le PC, sauvegardées chaque jour (7 conservées)"],
+            brings: &["Des projets avec leurs liens, tâches, notes, rappels et pièces jointes", "Tous les sites d'un projet ouverts d'un coup en onglets dans Edge", "Les données restent sur le PC, sauvegardées chaque jour (7 conservées)"],
             enables: &["Une icône dans la zone de notification : un clic ouvre la fenêtre en bas à droite", "Ctrl+H, depuis n'importe quel programme, pour chercher un projet", "Démarrage avec Windows, en arrière-plan"],
             replaces: &["Rien : aucune application de Windows n'est remplacée"],
             cautions: &["Ctrl+H ne sert plus à l'Historique ni à Remplacer ailleurs (désactivable)", "Le programme contacte les sites de vos liens pour afficher leur icône", "Après « Quitter », aucun rappel jusqu'à la prochaine ouverture de session"],
@@ -250,6 +250,7 @@ fn main() {
         if preview {
             ui::preview_setup(hwnd);
         }
+        ui::scan_page(); // ouverte sur un module (`--page`) : personne n'a cliqué pour lire son état
         let mut m: MSG = zeroed();
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
             TranslateMessage(&m);

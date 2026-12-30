@@ -62,6 +62,9 @@ pub fn set_text(path: &str, name: &str, ty: u32, v: &str) -> bool {
 pub fn delete_value(path: &str, name: &str) -> bool {
     use windows_sys::Win32::{Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND}, System::Registry::*};
     let Some((root, sub)) = split(path) else { return false };
+    if !exists(path, Some(name)) {
+        return true; // rien à écrire : une clé protégée ne doit pas faire échouer un retour déjà fait
+    }
     let rc = unsafe { RegDeleteKeyValueW(root, sub.as_ptr(), w(name).as_ptr()) };
     (rc == 0 || rc == ERROR_FILE_NOT_FOUND || rc == ERROR_PATH_NOT_FOUND) && !exists(path, Some(name))
 }

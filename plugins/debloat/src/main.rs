@@ -248,6 +248,23 @@ mod tests {
         assert!(gain.contains("Gestionnaire des tâches"), "l'avantage affiché porte la preuve : {gain}");
     }
 
+    /// UCPD refuse ces valeurs même à un administrateur : une action qui en écrirait une échouerait toujours.
+    #[test]
+    fn no_action_writes_a_value_windows_keeps_for_itself() {
+        for g in ALL {
+            for (k, v, _, _) in g.regs_of() {
+                assert!(!windows_only(k, v), "{} : {k} {v}", g.name());
+            }
+        }
+        assert!(windows_only(r"hklm\software\policies\microsoft\dsh", "allownewsandinterests"));
+        let entry = |key: &str, name: &str| Entry::Reg { key: key.into(), name: name.into(), old: None };
+        let refused = || Err("refusé".to_string());
+        assert!(tolerate_windows_only(&entry(WINDOWS_ONLY[1].0, WINDOWS_ONLY[1].1), refused()).is_ok(), "TaskbarDa ne bloque pas le retrait");
+        assert!(tolerate_windows_only(&entry(r"HKLM\SOFTWARE\X", "Y"), refused()).is_err());
+        let (k, v, _, _) = widgets_regs()[0];
+        assert!(replaces(k, v).is_some_and(|(k, v, _)| windows_only(k, v)), "l'ancienne stratégie Widgets reste rétablissable");
+    }
+
     /// Les valeurs retirées du catalogue restent annulables depuis un ancien journal.
     #[test]
     fn removed_actions_can_still_be_undone() {

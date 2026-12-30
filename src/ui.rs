@@ -2,7 +2,7 @@
 //! par module dans l'ordre alphabétique, « Réglages » épinglé en bas), une page à la fois. Les réglages d'un module sont dans
 //! la page du module (`pages.rs`) ; les composants sont ceux de `widgets.rs`.
 use oxyde_common::guard::LockExt;
-use crate::pages::{Snap, module_cards};
+use crate::pages::module_cards;
 use crate::widgets::*;
 use crate::*;
 use oxyde_common::design::{self, FILE_TEXT, BODY, CAPTION, CAPTION_STRONG, H_BUTTON, H_CONTROL, H_ROW_S, BODY_LARGE, HEADING, SWITCH_W, R_CARD, R_CONTROL, R_WINDOW, SECTION, TITLE, W_SIDEBAR_APP, icon};
@@ -73,7 +73,6 @@ thread_local! {
     static KEYS: Cell<bool> = const { Cell::new(false) }; // la dernière entrée était une touche : l'anneau de focus se voit
     static MOUSE: Cell<(f32, f32)> = const { Cell::new((-1.0, -1.0)) };
     static DOWN: Cell<Option<usize>> = const { Cell::new(None) };
-    static SNAP: RefCell<Option<Rc<Snap>>> = const { RefCell::new(None) };
 }
 
 /// Aperçu (OXYDE_PREVIEW_APP) : le mode application avec des données simulées. Rien dans la fenêtre n'agit.
@@ -90,14 +89,9 @@ pub(crate) fn invalidate() {
     unsafe { InvalidateRect(main_hwnd(), null(), 0) };
 }
 
-/// Un réglage a changé : les pages relisent leurs fichiers, les programmes sont prévenus, la fenêtre se redessine.
+/// Un réglage a changé : les pages relisent leurs fichiers en se redessinant.
 pub(crate) fn changed() {
-    SNAP.take();
     invalidate();
-}
-
-fn cfg_snap() -> Rc<Snap> {
-    SNAP.with_borrow_mut(|s| s.get_or_insert_with(|| Rc::new(Snap::load())).clone())
 }
 
 /// La première page : l'écran d'installation hors de Program Files, l'accueil dans.
@@ -144,57 +138,6 @@ fn sync_selection() {
     }
 }
 
-pub(crate) fn db_risky(name: &str) -> bool {
-    matches!(name, "defender" | "vbs")
-}
-
-/// Le texte d'une boîte « Informations » ou « Attention » d'un groupe (le bouton de la ligne).
-pub(crate) fn open_debloat_text(k: usize, warn: bool) {
-    let Some(g) = DB_GROUPS.lock_safe().get(k).cloned() else { return };
-    let label = db_label(&g.name);
-    let groups = if warn {
-        let w = if g.warns.is_empty() { vec!["Aucun effet de bord connu.".to_string()] } else { g.warns.clone() };
-        vec![
-            Group::Para(format!("Ce que « {label} » peut changer à l'usage.")),
-            Group::Card { sec: if db_risky(&g.name) { Sec::Alert } else { Sec::Caution }, title: "Effets de bord".into(), items: w },
-            Group::card(Sec::Undo, &["Tout est annulable ici, d'un clic, avec les anciennes valeurs"]),
-        ]
-    } else {
-        let mut v = vec![Group::Para(g.desc.trim_end_matches('.').to_string() + ".")];
-        if !g.gain.is_empty() {
-            v.push(Group::Card { sec: Sec::Brings, title: "Ce que vous y gagnez".into(), items: vec![g.gain.clone()] });
-        }
-        if !g.changes.is_empty() {
-            v.push(Group::Card { sec: Sec::Enables, title: format!("Ce qui change ({})", g.changes.len()), items: g.changes.clone() });
-        }
-        v
-    };
-    let title = format!("{} : {label}", if warn { "Attention" } else { "Informations" });
-    unsafe { ask(main_hwnd(), Dialog { title, sub: String::new(), groups, ok: "Fermer".into(), danger: false, act: Act2::Info }) };
-}
-
-pub(crate) fn db_label(name: &str) -> String {
-    match name {
-        "base" => "Base : télémétrie et confidentialité",
-        "updaters" => "Mises à jour de logiciels tiers",
-        "background" => "Applications en arrière-plan",
-        "privacy" => "Vie privée : envois et suivi",
-        "interface" => "Interface : suggestions et fonctions IA",
-        "widgets" => "Widgets désactivés",
-        "edge" => "Microsoft Edge allégé",
-        "gaming" => "Jeux : capture et réseau",
-        "services" => "Services inutiles",
-        "tasks" => "Tâches de télémétrie",
-        "defender" => "Exclusions de Defender",
-        "vbs" => "VBS et intégrité de la mémoire",
-        n => n,
-    }
-    .to_string()
-}
-
-/// Les groupes du débloat, tels que le dernier `debloat --list` les a donnés.
-pub(crate) static DB_GROUPS: Mutex<Vec<DbGroup>> = Mutex::new(Vec::new());
-
 /// Pixels par px logique : le DPI de l'écran, réduit pour que la fenêtre tienne dans la zone de travail.
 pub(crate) fn scale() -> f32 {
     unsafe {
@@ -222,20 +165,29 @@ fn go(p: Page) {
     SCROLL.set(0.0);
     HOVER.set(None);
     FOCUS.set(None);
-    SNAP.take();
     MSG.lock_safe().0.clear();
-    if let Page::Module(i) = p {
-        if PLUGINS[i].name == "debloat" && INSTALLED[i].load(Relaxed) && !PREVIEW.load(Relaxed) && !BUSY.load(Relaxed) {
-            unsafe { debloat_ui::scan(main_hwnd()) };
-        }
-        if PLUGINS[i].name == "rust-cleanup" && INSTALLED[i].load(Relaxed) && !PREVIEW.load(Relaxed) && !BUSY.load(Relaxed) {
-            unsafe { nettoyage_ui::scan(main_hwnd(), "Analyse du PC en cours…") };
-        }
-    }
-    if p == Page::Restore && !PREVIEW.load(Relaxed) && !BUSY.load(Relaxed) {
-        unsafe { restauration_ui::scan(main_hwnd()) };
-    }
+    scan_page();
     invalidate();
+}
+
+/// Lit l'état du PC que la page ouverte affiche (rien si elle n'en a pas besoin).
+pub(crate) fn scan_page() {
+    if PREVIEW.load(Relaxed) || BUSY.load(Relaxed) {
+        return;
+    }
+    let h = main_hwnd();
+    // SAFETY: appelé sur le fil de la fenêtre principale.
+    unsafe {
+        match PAGE.get() {
+            Page::Module(i) if INSTALLED[i].load(Relaxed) => match PLUGINS[i].name {
+                "debloat" | "acceleration" => debloat_ui::scan(h),
+                "rust-cleanup" => nettoyage_ui::scan(h, "Analyse du PC en cours…"),
+                _ => {}
+            },
+            Page::Restore => restauration_ui::scan(h),
+            _ => {}
+        }
+    }
 }
 fn go_act(p: Page) -> Act {
     Rc::new(move |_| go(p))

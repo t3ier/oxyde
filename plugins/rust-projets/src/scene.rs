@@ -11,24 +11,32 @@ pub enum Act {
     Back,
     Menu,
     CloseMenu,
-    /// Une surface qui ne fait rien (le fond du menu, une ligne de la corbeille).
+    /// Une surface qui ne fait rien (le fond du menu).
     Inert,
+    /// Une ligne qui n'agit que par ses boutons.
+    Row,
     Show(Page),
     AddPiece,
     Restore(u64),
     Purge(u64),
     EmptyTrash,
     ClearSearch,
-    Add,
+    /// Le bouton « Annuler » du bandeau.
+    Undo,
     NewProject,
     NewTask,
+    /// Un rappel hors de tout projet.
+    NewReminder,
+    ToggleReminder(u64),
+    /// Le bouton « + » de l'accueil : une tâche, un rappel ou un projet.
+    AddMenu,
     StateMenu,
-    Toggle(State),
+    /// Plier ou déplier le groupe d'une page.
+    Toggle(Page, Mark),
     Open(u64),
     Rename,
     SetState(State),
     AddLink,
-    ToggleTasks,
     ToggleTask(u64),
     OpenLink(u64),
     OpenAll,
@@ -49,10 +57,12 @@ pub enum Act {
 }
 
 /// Les pages du menu de gauche.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Page {
     List,
-    Today,
+    Tasks,
+    Reminders,
+    Home,
     Trash,
 }
 
@@ -74,6 +84,8 @@ pub enum Draw {
     Glyph { g: &'static str, px: i32, color: u32 },
     /// L'icône mise en cache d'un site, sinon le symbole de lien.
     SiteIcon(PathBuf),
+    /// La barre du bandeau « Annuler », remplie selon le temps écoulé depuis cet instant.
+    Countdown(std::time::Instant),
     /// Une pastille d'état ou de tâche, centrée.
     Mark(Mark),
 }
@@ -108,6 +120,15 @@ pub struct Scene {
     pub tips: Vec<(Act, String)>,
     /// La place de l'éditeur de note, en coordonnées de la page.
     pub editor: Option<RECT>,
+}
+
+impl Scene {
+    /// L'élément `n` est-il éclairé quand la souris est sur `hover` ? Une ligne le reste sous ses propres boutons.
+    pub fn lit(&self, n: usize, hover: Option<usize>) -> bool {
+        let Some(h) = hover else { return false };
+        let (row, over) = (&self.items[n], &self.items[h].r);
+        h == n || (row.act == Some(Act::Row) && over.left >= row.r.left && over.right <= row.r.right && over.top >= row.r.top && over.bottom <= row.r.bottom)
+    }
 }
 
 /// Construction : coordonnées en pixels réels, `y` descend au fil des ajouts.
@@ -190,6 +211,13 @@ impl Builder {
     pub fn icon_button(&mut self, r: RECT, glyph: &'static str, act: Act, tip: &str) {
         self.scene.tips.push((act.clone(), tip.to_string()));
         self.button(r, Some(glyph), "", Kind::Quiet, act);
+    }
+
+    /// Le même sur une ligne éclairée : son survol est un cran plus marqué.
+    pub fn row_button(&mut self, r: RECT, glyph: &'static str, act: Act, tip: &str) {
+        self.scene.tips.push((act.clone(), tip.to_string()));
+        self.hit(r, act, None, None, design::selected());
+        self.glyph(r, glyph, design::texte());
     }
 
     /// Un champ encadré à la position courante ; `y` ne bouge pas.

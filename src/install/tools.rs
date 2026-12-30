@@ -9,22 +9,17 @@ pub(crate) fn boost_dir() -> PathBuf {
     program_files().join("acceleration")
 }
 
-/// Rien n'est appliqué à l'activation : la page du module propose les réglages. `debloat.exe` porte quatre d'entre eux.
+/// Rien n'est appliqué à l'activation : la page du module propose les réglages, portés en partie par `debloat.exe`.
 pub(crate) fn boost_install() -> Result<(), String> {
     progress::plan(&["Extraction des fichiers"]);
+    soft("l'ancien profil « Jeu » ou « Travail » n'a pas été annulé", boost::end_profile());
     tool_install(oxyde_common::contract::DEBLOAT_EXE, &boost_dir(), None)
 }
 
 pub(crate) fn boost_uninstall() -> Result<(), String> {
     progress::plan(&["Annulation des réglages", "Suppression des fichiers"]);
     progress::step("Annulation des réglages");
-    boost::profile_off()?;
-    // avec le Débloat installé, les groupes restent : ils se règlent aussi depuis sa page
-    if !db_dir().join(oxyde_common::contract::DEBLOAT_EXE).is_file() {
-        for id in boost::ALL.into_iter().filter(|&id| !matches!(id, boost::Id::Game | boost::Id::Work) && boost::applied(id)) {
-            boost::run(id, false)?;
-        }
-    }
+    boost::undo_all()?;
     progress::step("Suppression des fichiers");
     let _ = fs::remove_dir_all(boost_dir());
     Ok(())
@@ -71,8 +66,9 @@ pub(crate) fn db_install() -> Result<(), String> {
     out(&db_dir().join(oxyde_common::contract::DEBLOAT_EXE).display().to_string(), &[oxyde_common::contract::DEBLOAT_APPLY]).map(|_| ())
 }
 
-/// Removing debloat (and "Tout annuler") puts back every group that is applied, not only the base one. On failure the exe
-/// and the undo files stay, so it can be repeated.
+/// Removing debloat (and "Tout annuler") puts back every group that is applied, not only the base one ; the groups shown by
+/// Accélération stay when that module is installed (it puts them back itself). On failure the exe and the undo files stay, so
+/// it can be repeated.
 pub(crate) fn db_uninstall() -> Result<(), String> {
     progress::plan(&["Lecture des groupes appliqués", "Annulation des groupes (anciennes valeurs)", "Suppression des fichiers"]);
     let exe = db_dir().join(oxyde_common::contract::DEBLOAT_EXE);
@@ -81,7 +77,8 @@ pub(crate) fn db_uninstall() -> Result<(), String> {
         match db_groups() {
             Ok(groups) => {
                 progress::step("Annulation des groupes (anciennes valeurs)");
-                let errs: Vec<String> = groups.iter().filter(|g| g.on).filter_map(|g| db_set(&g.name, false).err()).collect();
+                let boost_on = boost_dir().join(oxyde_common::contract::DEBLOAT_EXE).is_file();
+                let errs: Vec<String> = groups.iter().filter(|g| g.on && !(boost_on && boost::owns(&g.name))).filter_map(|g| db_undo(&g.name).err()).collect();
                 if !errs.is_empty() {
                     return Err(errs.join("; "));
                 }
@@ -241,25 +238,15 @@ pub(crate) fn cl_clean(ids: &[String]) -> Result<(u64, u64, u64), String> {
 pub(crate) struct DbGroup {
     pub name: String,
     pub on: bool,
-    pub desc: String,
-    /// What the user gains (the « Informations » button).
-    pub gain: String,
-    /// Each change the group makes (the « Informations » button).
-    pub changes: Vec<String>,
-    /// Each side effect (the « Attention » button).
-    pub warns: Vec<String>,
 }
 
-/// The lines `name|1 or 0|description|gain|change¦change|warning¦warning` (an older debloat.exe prints only the first three).
+/// The lines `name|1 or 0|…` (the texts that follow are for the command line).
 pub(crate) fn parse_groups(text: &str) -> Vec<DbGroup> {
-    let items = |s: Option<&str>| s.unwrap_or("").split('¦').filter(|x| !x.is_empty()).map(str::to_string).collect::<Vec<_>>();
     text.lines()
         .filter_map(|l| {
-            let mut p = l.trim().splitn(6, '|');
-            let (name, applied, desc) = (p.next()?, p.next()?, p.next()?);
-            let gain = p.next().unwrap_or("").to_string();
-            let (changes, warns) = (items(p.next()), items(p.next()));
-            (!name.is_empty() && matches!(applied, "0" | "1")).then(|| DbGroup { name: name.to_string(), on: applied == "1", desc: desc.to_string(), gain, changes, warns })
+            let mut p = l.trim().splitn(3, '|');
+            let (name, applied) = (p.next()?, p.next()?);
+            (!name.is_empty() && matches!(applied, "0" | "1")).then(|| DbGroup { name: name.to_string(), on: applied == "1" })
         })
         .collect()
 }
@@ -280,7 +267,6 @@ pub(crate) fn db_groups() -> Result<Vec<DbGroup>, String> {
 pub(crate) struct DbItem {
     pub id: String,
     pub cat: String,
-    pub order: u8,
     pub title: String,
     pub change: String,
     pub why: String,
@@ -297,16 +283,15 @@ pub(crate) fn parse_items(text: &str) -> Vec<DbItem> {
     text.lines()
         .filter_map(|l| {
             let p: Vec<&str> = l.trim().splitn(10, '|').collect();
-            let [id, cat, order, title, change, why, risk, on, gain, warn] = p[..] else { return None };
-            Some(DbItem { id: id.into(), cat: cat.into(), order: order.parse().ok()?, title: title.into(), change: change.into(), why: why.into(), risk: risk.parse().ok()?, in_place: on == "1", gain: gain.into(), warn: warn.into() })
+            let [id, cat, _, title, change, why, risk, on, gain, warn] = p[..] else { return None };
+            Some(DbItem { id: id.into(), cat: cat.into(), title: title.into(), change: change.into(), why: why.into(), risk: risk.parse().ok()?, in_place: on == "1", gain: gain.into(), warn: warn.into() })
         })
         .collect()
 }
 
 /// Every single action and whether it is already in place (an older debloat.exe has none: an empty list).
 pub(crate) fn db_items() -> Vec<DbItem> {
-    let exe = db_dir().join(oxyde_common::contract::DEBLOAT_EXE);
-    let text = if exe.is_file() { out(&exe.display().to_string(), &[oxyde_common::contract::DEBLOAT_ITEMS]) } else { with_payload(&[oxyde_common::contract::DEBLOAT_EXE], |d| out(&d.join(oxyde_common::contract::DEBLOAT_EXE).display().to_string(), &[oxyde_common::contract::DEBLOAT_ITEMS])) };
+    let text = if let Some(exe) = boost::debloat_exe() { out(&exe.display().to_string(), &[oxyde_common::contract::DEBLOAT_ITEMS]) } else { with_payload(&[oxyde_common::contract::DEBLOAT_EXE], |d| out(&d.join(oxyde_common::contract::DEBLOAT_EXE).display().to_string(), &[oxyde_common::contract::DEBLOAT_ITEMS])) };
     text.map(|t| parse_items(&t)).unwrap_or_default()
 }
 
@@ -332,20 +317,10 @@ pub(crate) fn db_run_items(apply: bool, ids: &[String], mut on: impl FnMut(&str,
     if errs.is_empty() { Ok(()) } else { Err(errs.join("\n")) }
 }
 
-/// Applies (`debloat --apply [group]`) or undoes (`debloat --undo [group]`) one group; "base" has no name on the command
-/// line. Applying copies debloat.exe first when it is not there, without applying anything else.
-pub(crate) fn db_set(group: &str, apply: bool) -> Result<(), String> {
+/// Undoes one group (`debloat --undo [group]`); "base" has no name on the command line.
+fn db_undo(group: &str) -> Result<(), String> {
     let exe = db_dir().join(oxyde_common::contract::DEBLOAT_EXE);
-    if !exe.is_file() {
-        if !apply {
-            return Ok(());
-        }
-        tool_install(oxyde_common::contract::DEBLOAT_EXE, &db_dir(), None)?;
-    }
-    if apply {
-        soft("le point de restauration n'a pas été créé", checkpoint()); // best effort, like an install
-    }
-    let mut args = vec![if apply { oxyde_common::contract::DEBLOAT_APPLY } else { oxyde_common::contract::DEBLOAT_UNDO }];
+    let mut args = vec![oxyde_common::contract::DEBLOAT_UNDO];
     if group != "base" {
         args.push(group);
     }
@@ -360,7 +335,7 @@ mod tests {
     fn items_are_read_from_the_list() {
         let v = parse_items("edge:r:3|Microsoft Edge|2|Barre latérale|Valeur : 1 → 0|raison|1|0|gain|\nbad line\nvbs:r:0|Sécurité|7|VBS|x|y|2|1||attention\n");
         assert_eq!(v.len(), 2);
-        assert_eq!((v[0].group(), v[0].order, v[0].risk, v[0].in_place), ("edge", 2, 1, false));
+        assert_eq!((v[0].group(), v[0].risk, v[0].in_place), ("edge", 1, false));
         assert!(v[1].in_place && v[1].title == "VBS");
     }
 
@@ -375,9 +350,6 @@ mod tests {
     #[test]
     fn groups_are_read_from_the_list() {
         let g = parse_groups("base|1|Télémétrie|Gain|a¦b|w1\r\nvbs|0|Sécurité\nmauvais\nx|2|y\n");
-        assert_eq!(g.len(), 2);
-        assert_eq!((g[0].name.as_str(), g[0].on, g[0].desc.as_str(), g[0].gain.as_str()), ("base", true, "Télémétrie", "Gain"));
-        assert_eq!((&g[0].changes, &g[0].warns), (&vec!["a".to_string(), "b".to_string()], &vec!["w1".to_string()]));
-        assert!(!g[1].on && g[1].gain.is_empty() && g[1].changes.is_empty(), "an older debloat.exe prints three fields");
+        assert_eq!(g.iter().map(|g| (g.name.as_str(), g.on)).collect::<Vec<_>>(), [("base", true), ("vbs", false)]);
     }
 }

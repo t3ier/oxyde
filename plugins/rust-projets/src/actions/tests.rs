@@ -26,7 +26,7 @@ fn app(hwnd: HWND) -> App {
         query: String::new(),
         collapsed: Default::default(),
         scroll: 0,
-        tasks_folded: false,
+        toast: None,
         today,
         month: today,
         picked: None,
@@ -57,15 +57,15 @@ fn a_project_is_created_filled_and_searched() {
     a.relayout();
     assert!(a.fields.contains_key("search"));
 
+    a.go(View::Tasks);
     perform(&mut a, Act::NewTask);
     a.set_field("task", "Une tâche");
     assert_eq!(submit(&mut a, "task"), None);
     let task = a.data.tasks[0].id;
     perform(&mut a, Act::ToggleTask(task));
     assert!(a.data.tasks[0].done);
-    perform(&mut a, Act::ToggleTasks);
-    assert!(!a.fields.contains_key("task"), "repliée");
-    perform(&mut a, Act::ToggleTasks);
+    a.go(View::List);
+    assert!(!a.scene.items.iter().any(|i| i.act == Some(Act::ToggleTask(task))), "pas de tâche dans « Projets »");
     assert!(a.data.projects.is_empty(), "une tâche n'est pas un projet");
 
     perform(&mut a, Act::NewProject);
@@ -101,6 +101,10 @@ fn a_project_is_created_filled_and_searched() {
     assert_eq!(submit(&mut a, "date"), None);
     assert_eq!(a.data.projects[0].date, "2030-06-20");
 
+    a.set_field("date", "15/6");
+    assert_eq!(submit(&mut a, "date"), None);
+    assert_eq!((a.data.projects[0].state, a.data.projects[0].date_notified), (State::EnCours, true), "la date est déjà là");
+
     perform(&mut a, Act::AddReminder);
     assert_eq!(a.field_text("rem_date"), "16/06/2030", "demain par défaut");
     perform(&mut a, Act::PickDay("2030-07-01".into()));
@@ -116,9 +120,12 @@ fn a_project_is_created_filled_and_searched() {
     assert_eq!(a.view, View::Project(id), "Entrée ouvre le premier résultat");
 
     perform(&mut a, Act::SetState(State::Termine));
-    assert_eq!(a.data.projects[0].state, State::Termine);
+    assert_eq!((a.data.projects[0].state, a.data.projects[0].date.as_str()), (State::Termine, "2030-06-15"), "la fin est datée");
+    a.set_field("date", "20/12");
+    assert_eq!(submit(&mut a, "date"), None);
+    assert_eq!(a.data.projects[0].date, "2029-12-20", "une fin sans année est passée");
     perform(&mut a, Act::SetState(State::EnCours));
-    assert_eq!(a.data.projects[0].state, State::EnCours);
+    assert_eq!((a.data.projects[0].state, a.data.projects[0].date.as_str()), (State::EnCours, ""));
     // SAFETY: fenêtre créée par ce test.
     unsafe { DestroyWindow(h) };
 }
@@ -165,33 +172,217 @@ fn a_formatted_note_round_trips_and_an_empty_one_is_dropped() {
 }
 
 #[test]
-fn a_piece_goes_to_the_trash_and_back_and_a_failed_move_keeps_it_visible() {
+fn the_parts_of_a_project_are_deleted_for_good() {
     let h = host();
     let mut a = app(h);
-    a.dir = std::env::temp_dir().join(format!("oxyde-projets-corbeille-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&a.dir);
-    a.data.projects.push(model::Project { id: 1, name: "Un".into(), ..Default::default() });
+    a.dir = std::env::temp_dir().join(format!("oxyde-projets-suppression-{}", std::process::id()));
+    let note = |id| model::Note { id, text: format!("N{id}"), ..Default::default() };
+    a.data.projects.push(model::Project {
+        id: 1,
+        name: "Un".into(),
+        checks: vec![model::Check { id: 2, ..Default::default() }],
+        links: vec![model::Link { id: 3, ..Default::default() }],
+        reminders: vec![model::Reminder { id: 4, ..Default::default() }],
+        notes: vec![note(5), note(6)],
+        ..Default::default()
+    });
     let folder = store::pieces_dir(&a.dir, 1);
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("devis.pdf"), b"x").unwrap();
-
-    assert_eq!(bin_piece(&mut a, 1, "devis.pdf"), None);
-    let entry = a.data.trash[0].id;
-    assert!(store::binned_dir(&a.dir, entry).join("devis.pdf").is_file() && store::pieces(&a.dir, 1).is_empty());
-
-    // le dossier du projet remplacé par un fichier : le déplacement échoue, l'entrée reste
-    std::fs::remove_dir_all(&folder).unwrap();
-    std::fs::write(&folder, b"").unwrap();
-    assert!(restore(&mut a, entry).is_some());
-    assert_eq!(a.data.trash.len(), 1);
-
-    std::fs::remove_file(&folder).unwrap();
-    assert_eq!(restore(&mut a, entry), None);
-    assert!(a.data.trash.is_empty() && folder.join("devis.pdf").is_file());
-
-    // un fichier absent : rien à la corbeille, et l'utilisateur le sait
-    assert!(bin_piece(&mut a, 1, "absent.pdf").is_some() && a.data.trash.is_empty());
+    a.go(View::Project(1));
+    for act in [Act::ToggleCheck(2), Act::OpenLink(3), Act::EditReminder(4), Act::OpenNote(5), Act::OpenPiece("devis.pdf".into())] {
+        assert_eq!(delete(&mut a, &act), None, "{act:?}");
+    }
+    let p = &a.data.projects[0];
+    assert!(p.checks.is_empty() && p.links.is_empty() && p.reminders.is_empty() && a.data.trash.is_empty());
+    assert_eq!((p.notes.len(), a.note), (1, Some(6)), "l'éditeur passe à la note restante");
+    assert!(store::pieces(&a.dir, 1).is_empty());
+    assert!(delete(&mut a, &Act::OpenPiece("absent.pdf".into())).is_some(), "un échec est dit");
     let _ = std::fs::remove_dir_all(&a.dir);
     // SAFETY: fenêtre du test.
+    unsafe { DestroyWindow(h) };
+}
+
+#[test]
+fn a_new_task_field_left_empty_goes_away() {
+    let h = host();
+    let mut a = app(h);
+    a.data.projects.push(model::Project { id: 1, name: "P".into(), ..Default::default() });
+    for (view, act, key) in [(View::Home, Act::NewTask, "task"), (View::Tasks, Act::NewTask, "task"), (View::Project(1), Act::AddCheck, "check")] {
+        a.go(view);
+        perform(&mut a, act);
+        a.set_field(key, "Brouillon");
+        a.drop_empty_field();
+        assert!(a.fields.contains_key(key), "un texte commencé n'est pas perdu");
+        a.set_field(key, "  ");
+        a.drop_empty_field();
+        assert!(a.form.is_none() && !a.fields.contains_key(key));
+    }
+    // SAFETY: fenêtre du test.
+    unsafe { DestroyWindow(h) };
+}
+
+#[test]
+fn a_home_reminder_is_created_checked_edited_and_deleted() {
+    let h = host();
+    let mut a = app(h);
+    a.today = system::now().0;
+    let tomorrow = a.today.plus(1);
+    a.data.tasks = vec![model::Check { id: 1, text: "T".into(), ..Default::default() }];
+    a.data.projects = vec![model::Project { id: 2, name: "P".into(), state: State::EnCours, ..Default::default() }];
+    a.go(View::Home);
+    perform(&mut a, Act::NewReminder);
+    a.set_field("rem_text", "Appeler la banque");
+    a.set_field("rem_date", &tomorrow.fr());
+    a.set_field("rem_time", "10h");
+    assert_eq!(submit(&mut a, "rem_text"), None);
+    let (id, at) = (a.data.reminders[0].id, a.data.reminders[0].at.clone());
+    assert_eq!(at, format!("{} 10:00", tomorrow.iso()));
+
+    // sur l'accueil : entre les tâches et les projets
+    let top = |a: &App, act: Act| a.scene.items.iter().find(|i| i.act.as_ref() == Some(&act)).map(|i| i.r.top);
+    assert!(top(&a, Act::ToggleTask(1)) < top(&a, Act::ToggleReminder(id)) && top(&a, Act::ToggleReminder(id)) < top(&a, Act::Open(2)));
+
+    perform(&mut a, Act::ToggleReminder(id));
+    assert!(a.data.reminders[0].done && a.data.reminders[0].done_at > 0 && top(&a, Act::ToggleReminder(id)).is_none());
+    perform(&mut a, Act::Undo);
+    assert!(!a.data.reminders[0].done && top(&a, Act::ToggleReminder(id)).is_some());
+
+    // terminé depuis longtemps : le décocher demande une nouvelle date
+    a.data.reminders[0] = model::Reminder { at: "2020-01-01 09:00".into(), notified: true, done: true, done_at: 1, ..a.data.reminders[0].clone() };
+    a.go(View::Reminders);
+    perform(&mut a, Act::ToggleReminder(id));
+    assert_eq!((a.form, a.data.reminders[0].done), (Some(Form::OwnReminder(Some(id))), true));
+    a.set_field("rem_date", &tomorrow.fr());
+    assert_eq!(submit(&mut a, ""), None);
+    let r = &a.data.reminders[0];
+    assert!(!r.done && !r.notified && r.at.starts_with(&tomorrow.iso()));
+
+    assert_eq!(delete(&mut a, &Act::ToggleReminder(id)), None);
+    assert!(a.data.reminders.is_empty() && a.data.trash.is_empty());
+    // SAFETY: fenêtre du test.
+    unsafe { DestroyWindow(h) };
+}
+
+#[test]
+fn the_menu_is_in_alphabetical_order_with_the_trash_last() {
+    let h = host();
+    let mut a = app(h);
+    perform(&mut a, Act::Menu);
+    let at: Vec<usize> = (0..a.scene.items.len()).filter(|n| matches!(a.scene.items[*n].act, Some(Act::Show(_)))).collect();
+    let mut labels: Vec<String> = at.iter().filter_map(|n| a.scene.items[*n..].iter().find_map(|i| if let crate::scene::Draw::Text { s, .. } = &i.draw { Some(model::fold(s)) } else { None })).collect();
+    assert_eq!(labels.pop().as_deref(), Some("corbeille"));
+    assert!(labels.len() == 4 && labels.is_sorted(), "{labels:?}");
+    // SAFETY: fenêtre du test.
+    unsafe { DestroyWindow(h) };
+}
+
+#[test]
+fn a_trash_row_stays_lit_under_its_buttons() {
+    let h = host();
+    let mut a = app(h);
+    a.data.tasks = (1..=2).map(|id| model::Check { id, text: format!("T{id}"), ..Default::default() }).collect();
+    for id in 1..=2 {
+        delete(&mut a, &Act::ToggleTask(id));
+    }
+    a.go(View::Trash);
+    let at = |act: &Act| a.scene.items.iter().position(|i| i.act.as_ref() == Some(act)).unwrap();
+    let entry = a.data.trash.last().unwrap().id;
+    let rows: Vec<usize> = (0..a.scene.items.len()).filter(|n| a.scene.items[*n].act == Some(Act::Row)).collect();
+    for act in [Act::Restore(entry), Act::Purge(entry)] {
+        assert_eq!(rows.iter().map(|n| a.scene.lit(*n, Some(at(&act)))).collect::<Vec<_>>(), [true, false]);
+    }
+    // SAFETY: fenêtre du test.
+    unsafe { DestroyWindow(h) };
+}
+
+#[test]
+fn a_finished_or_deleted_task_can_be_taken_back() {
+    let h = host();
+    let mut a = app(h);
+    a.data.tasks = (1..=3).map(|id| model::Check { id, text: format!("T{id}"), ..Default::default() }).collect();
+    a.go(View::Tasks);
+    let ids = |a: &App| a.data.tasks.iter().map(|t| (t.id, t.done)).collect::<Vec<_>>();
+    let start = ids(&a);
+
+    perform(&mut a, Act::ToggleTask(2));
+    assert!(a.data.tasks[1].done && a.data.tasks[1].done_at > 0);
+    assert!(a.scene.items.iter().any(|i| i.act == Some(Act::Undo)));
+    perform(&mut a, Act::Undo);
+    assert_eq!((ids(&a), a.data.tasks[1].done_at), (start.clone(), 0));
+    assert!(a.toast.is_none() && !a.scene.items.iter().any(|i| i.act == Some(Act::Undo)));
+
+    // décochée à la main : plus rien à annuler
+    perform(&mut a, Act::ToggleTask(2));
+    perform(&mut a, Act::ToggleTask(2));
+    assert!(a.toast.is_none());
+
+    // supprimée, elle revient à sa place, la dernière comprise
+    for id in [2, 3] {
+        delete(&mut a, &Act::ToggleTask(id));
+        assert_eq!((a.data.tasks.len(), a.data.trash.len()), (2, 1));
+        perform(&mut a, Act::Undo);
+        assert_eq!((ids(&a), a.data.trash.len()), (start.clone(), 0));
+    }
+
+    // la fiche d'un projet n'a pas de bandeau : l'éditeur de note le couvrirait
+    perform(&mut a, Act::ToggleTask(1));
+    a.data.projects.push(model::Project { id: 9, name: "P".into(), ..Default::default() });
+    a.go(View::Project(9));
+    assert!(a.toast.is_none());
+    // SAFETY: fenêtre créée par ce test.
+    unsafe { DestroyWindow(h) };
+}
+
+#[test]
+fn the_home_page_adds_searches_and_folds_without_touching_the_other_pages() {
+    let h = host();
+    let mut a = app(h);
+    a.data.tasks = vec![model::Check { id: 1, text: "Tâche".into(), ..Default::default() }];
+    a.data.projects = vec![model::Project { id: 2, name: "Toiture".into(), state: State::EnCours, ..Default::default() }, model::Project { id: 3, name: "Cave".into(), state: State::Termine, ..Default::default() }];
+    let shown = |a: &App, act: Act| a.scene.items.iter().any(|i| i.act.as_ref() == Some(&act));
+    a.go(View::Home);
+    assert!(a.fields.contains_key("search") && shown(&a, Act::AddMenu));
+    assert!(shown(&a, Act::ToggleTask(1)) && shown(&a, Act::Open(2)) && !shown(&a, Act::Open(3)));
+
+    perform(&mut a, Act::Toggle(Page::Home, Mark::State(State::EnCours)));
+    perform(&mut a, Act::Toggle(Page::Home, Mark::Task(false)));
+    assert!(!shown(&a, Act::ToggleTask(1)) && !shown(&a, Act::Open(2)));
+    a.go(View::List);
+    assert!(shown(&a, Act::Open(2)), "chaque page garde ses propres groupes repliés");
+
+    // le groupe replié s'ouvre pour montrer le champ
+    a.go(View::Home);
+    perform(&mut a, Act::NewTask);
+    assert!(a.fields.contains_key("task"));
+    a.set_field("task", "Autre");
+    assert_eq!(submit(&mut a, "task"), None);
+    assert_eq!(a.data.tasks.len(), 2);
+
+    a.query = "cave".into();
+    assert_eq!(submit(&mut a, "search"), None);
+    assert_eq!(a.view, View::Project(3), "la recherche porte sur tous les projets");
+    back(&mut a);
+    assert_eq!(a.view, View::Home);
+    // SAFETY: fenêtre créée par ce test.
+    unsafe { DestroyWindow(h) };
+}
+
+#[test]
+fn the_add_button_shows_its_field_even_from_the_bottom_of_a_long_page() {
+    let h = host();
+    let mut a = app(h);
+    a.data.tasks = (1..=60).map(|id| model::Check { id, text: format!("T{id}"), done: id > 1, done_at: id }).collect();
+    a.data.projects = (100..160).map(|id| model::Project { id, name: format!("P{id}"), state: State::EnCours, ..Default::default() }).collect();
+    for (view, act, key) in [(View::Tasks, Act::NewTask, "task"), (View::List, Act::NewProject, "client"), (View::Home, Act::NewProject, "client")] {
+        a.go(view);
+        a.scroll = i32::MAX / 2;
+        a.relayout();
+        assert!(a.scroll > 0);
+        perform(&mut a, act);
+        let r = a.scene.fields.iter().find(|f| f.key == key).expect("champ ouvert").outer;
+        assert!(r.top - a.scroll >= a.header() && r.bottom - a.scroll <= a.client().bottom, "{key} hors de la vue");
+    }
+    // SAFETY: fenêtre créée par ce test.
     unsafe { DestroyWindow(h) };
 }

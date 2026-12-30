@@ -1,5 +1,5 @@
 //! Aperçu (`OXYDE_PREVIEW=1`) pour les captures : des projets inventés, dans un dossier temporaire.
-//! `OXYDE_PROJETS_VIEW` = `liste` (défaut), `projet`, `rappel`, `nouveau`, `lien`, `renommer`, `aujourdhui`, `corbeille`, `menu`, `bulle`, `charge` (bas de page : `OXYDE_PROJETS_BAS=1`) ou `vide`.
+//! `OXYDE_PROJETS_VIEW` = `liste` (défaut), `projet`, `projet-termine`, `rappel`, `nouveau`, `lien`, `renommer`, `taches`, `annuler`, `accueil`, `accueil-tache`, `accueil-rappel`, `accueil-recherche`, `rappels`, `termines`, `corbeille`, `menu`, `bulle`, `charge` (bas de page : `OXYDE_PROJETS_BAS=1`) ou `vide`.
 use crate::{app::{self, Form, View}, model::*, trash::What};
 use std::path::PathBuf;
 use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
@@ -15,24 +15,31 @@ fn demo(today: Day) -> Data {
     let names = [("Mairie des Tilleuls", "Rénovation du bureau", State::EnCours), ("Famille Martin", "Voyage à Lisbonne", State::Planifie), ("Club de voile", "Site de l'association", State::EnAttente), ("", "Déclaration annuelle", State::PasCommence), ("Famille Martin", "Déménagement", State::Termine)];
     for (client, name, state) in names {
         let id = d.new_id();
-        let date = if state.date_label().is_some() { today.plus(12).iso() } else { String::new() };
+        let date = match state {
+            State::Planifie | State::EnAttente => today.plus(12).iso(),
+            State::Termine => Day { d: 1, ..today }.iso(),
+            _ => String::new(),
+        };
         d.projects.push(Project { id, client: Some(client.into()), name: name.into(), state, date, ..Default::default() });
     }
-    d.tasks = vec![Check { id: 50, text: "Rappeler le plombier".into(), done: false }, Check { id: 51, text: "Acheter des ampoules".into(), done: true }];
+    let done = |id, text: &str, done_at| Check { id, text: text.into(), done: true, done_at };
+    d.tasks = vec![Check { id: 50, text: "Rappeler le plombier".into(), ..Default::default() }, done(51, "Acheter des ampoules", 1), done(52, "Payer la facture d'eau", 2), Check { id: 53, text: "Réserver la salle pour la réunion du mois prochain et prévenir tous les participants".into(), ..Default::default() }];
     let link = |id, name: &str, url: &str| Link { id, name: name.into(), url: url.into(), ..Default::default() };
     let p = &mut d.projects[0];
     p.links = vec![link(10, "Plan des pièces", "https://example.org/plan"), link(11, "Devis du peintre", "https://example.com/devis")];
-    p.checks = vec![Check { id: 20, text: "Choisir la couleur".into(), done: true }, Check { id: 21, text: "Commander la peinture".into(), done: false }, Check { id: 22, text: "Prévenir les voisins des travaux et réserver une place pour la benne devant l'entrée".into(), done: false }];
+    p.checks = vec![Check { id: 20, text: "Choisir la couleur".into(), done: true, ..Default::default() }, Check { id: 21, text: "Commander la peinture".into(), done: false, ..Default::default() }, Check { id: 22, text: "Prévenir les voisins des travaux et réserver une place pour la benne devant l'entrée".into(), done: false, ..Default::default() }];
     p.notes = vec![Note { id: 30, title: "Mesures".into(), text: "Mur nord : 4,20 m. Fenêtre : 1,40 m.".into(), rtf: r"{\rtf1\ansi Mur nord : 4,20 m.\par{\b Fen\'eatre} : 1,40 m.\par}".into() }];
-    p.reminders = vec![Reminder { id: 40, text: "Appeler le peintre".into(), at: format!("{} 09:00", today.plus(2).iso()), notified: false }];
+    p.reminders = vec![Reminder { id: 40, text: "Appeler le peintre".into(), at: format!("{} 09:00", today.plus(2).iso()), ..Default::default() }];
+    let own = |id, text: &str, day: Day, notified, done| Reminder { id, text: text.into(), at: format!("{} 09:00", day.iso()), notified, done, done_at: 0 };
+    d.reminders = vec![own(70, "Renouveler l'assurance", today.plus(4), false, false), own(71, "Appeler la banque", today, true, false), own(72, "Sortir les poubelles", Day { d: 1, ..today }, true, true)];
     d
 }
 
-unsafe extern "system" fn hover_pin(h: HWND, _: u32, id: usize, _: u32) {
+unsafe extern "system" fn hover_button(h: HWND, _: u32, id: usize, _: u32) {
     // SAFETY: minuterie de la fenêtre.
     unsafe { KillTimer(h, id) };
     app::with(|a| {
-        a.hover = a.scene.items.iter().position(|i| i.act == Some(crate::scene::Act::Pin));
+        a.hover = a.scene.items.iter().position(|i| if a.view == View::Trash { matches!(i.act, Some(crate::scene::Act::Restore(_))) } else { i.act == Some(crate::scene::Act::Pin) });
         a.repaint();
     });
 }
@@ -76,8 +83,10 @@ pub fn start(h: HWND) {
     }
     app::with(|a| {
         let p = a.data.projects[0].id;
+        a.go(View::List);
         match view.as_str() {
             "projet" => a.go(View::Project(p)),
+            "projet-termine" => a.go(View::Project(a.data.projects[4].id)),
             "rappel" => {
                 a.go(View::Project(p));
                 a.picked = Some(a.today.plus(1));
@@ -105,24 +114,56 @@ pub fn start(h: HWND) {
                 for (id, text) in [(31, "Fournisseurs à rappeler"), (32, "Budget")] {
                     project.notes.push(Note { id, text: text.into(), rtf: format!("{{\\rtf1\\ansi {text}}}"), ..Default::default() });
                 }
-                project.reminders.push(Reminder { id: 41, text: "Envoyer le devis signé".into(), at: format!("{} 08:30", today.iso()), notified: true });
+                project.reminders.push(Reminder { id: 41, text: "Envoyer le devis signé".into(), at: format!("{} 08:30", today.iso()), notified: true, ..Default::default() });
                 a.go(View::Project(p));
                 if std::env::var_os("OXYDE_PROJETS_BAS").is_some() {
                     a.scroll = i32::MAX / 2;
                     a.relayout();
                 }
             }
-            "aujourdhui" | "corbeille" | "menu" => {
+            "termines" => {
+                a.data.projects.push(Project { id: 62, name: "Inventaire".into(), state: State::Termine, date: a.today.iso(), ..Default::default() });
+                a.data.projects.push(Project { id: 63, name: "Fin non datée".into(), state: State::Termine, ..Default::default() });
+                a.collapsed.clear();
+                a.relayout();
+            }
+            "taches" | "annuler" | "accueil" | "accueil-tache" | "accueil-rappel" | "accueil-recherche" | "rappels" | "corbeille" | "menu" => {
                 let today = a.today;
                 let project = &mut a.data.projects[0];
-                project.reminders.push(Reminder { id: 41, text: "Envoyer le devis signé".into(), at: format!("{} 23:00", today.iso()), notified: false });
-                a.data.projects[2].date = Day { d: 1, ..today }.iso();
-                for what in [What::Task(51), What::Check(p, 20), What::Link(p, 11), What::Project(a.data.projects[4].id)] {
+                project.reminders.push(Reminder { id: 41, text: "Envoyer le devis signé".into(), at: format!("{} 23:00", today.iso()), ..Default::default() });
+                for (id, client, name, date) in [(60, "Boulangerie Petit", "Nouvelle vitrine", today.plus(3)), (61, "", "Contrat d'entretien de la chaudière et des radiateurs du premier étage", today.plus(1))] {
+                    a.data.projects.push(Project { id, client: Some(client.into()), name: name.into(), state: State::Planifie, date: date.iso(), ..Default::default() });
+                }
+                for what in [What::Task(51), What::Project(a.data.projects[4].id), What::Task(52)] {
                     crate::trash::bin(&mut a.data, what, &today.iso());
                 }
                 match view.as_str() {
-                    "aujourdhui" => a.go(View::Today),
-                    "corbeille" => a.go(View::Trash),
+                    "accueil" => a.go(View::Home),
+                    "rappels" => a.go(View::Reminders),
+                    "accueil-rappel" => {
+                        a.go(View::Home);
+                        crate::actions::perform(a, crate::scene::Act::NewReminder);
+                    }
+                    "accueil-tache" => {
+                        a.go(View::Home);
+                        crate::actions::perform(a, crate::scene::Act::NewTask);
+                    }
+                    "accueil-recherche" => {
+                        a.go(View::Home);
+                        a.set_field("search", "a");
+                        a.query = "a".into();
+                        a.relayout();
+                    }
+                    "taches" => a.go(View::Tasks),
+                    "annuler" => {
+                        a.go(View::Tasks);
+                        crate::actions::perform(a, crate::scene::Act::ToggleTask(50));
+                    }
+                    "corbeille" => {
+                        a.go(View::Trash);
+                        // SAFETY: minuterie de la fenêtre.
+                        unsafe { SetTimer(h, 99, 900, Some(hover_button)) };
+                    }
                     _ => {
                         a.relayout();
                         a.menu = true;
@@ -133,7 +174,7 @@ pub fn start(h: HWND) {
             // l'infobulle de l'épingle, au-dessus de la recherche
             // différée : la mise en place de la capture redimensionne la fenêtre, ce qui retire tout survol
             "bulle" => unsafe {
-                SetTimer(h, 99, 900, Some(hover_pin));
+                SetTimer(h, 99, 900, Some(hover_button));
             },
             "pastille" => {
                 if let Some(file) = std::env::var_os("OXYDE_PROJETS_PNG") {

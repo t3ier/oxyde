@@ -1,17 +1,15 @@
 //! Ce que font les clics, le clavier et les menus.
-use crate::{app::{self, current, App, Form, View}, model::{self, Day, State}, scene::{Act, Page}, status::{self, Mark}, store, system, trash::{self, Thing, What}, web};
+use crate::{agenda, app::{self, current, App, Form, View}, model::{self, Day, State}, scene::{Act, Page}, status::{self, Mark}, store, system, toast::Undo, trash::{self, Thing, What}, web};
 use windows_sys::Win32::{Foundation::POINT, Graphics::Gdi::ClientToScreen};
 use oxyde_common::{design::{self, icon as ic}, dialog};
 
 /// Exécute un élément cliqué.
 pub fn run(act: Act) {
     crate::tip::hide();
-    // les listes déroulantes ont leur propre boucle de messages : hors de l'emprunt de l'état
-    if matches!(act, Act::Add | Act::StateMenu) {
-        return dropdown(act);
-    }
-    // le sélecteur de fichiers et les confirmations ont aussi leur boucle de messages
+    // les menus, le sélecteur de fichiers et les confirmations ont leur boucle de messages : hors de l'emprunt de l'état
     match act {
+        Act::StateMenu => return state_menu(),
+        Act::AddMenu => return add_menu(),
         Act::AddPiece => return pick_pieces(),
         Act::Purge(id) => return purge(Some(id)),
         Act::EmptyTrash => return purge(None),
@@ -30,7 +28,7 @@ pub fn alert(text: &str) {
 }
 
 /// `Some(message)` : une erreur à montrer, une fois l'état relâché.
-fn perform(a: &mut App, act: Act) -> Option<String> {
+pub fn perform(a: &mut App, act: Act) -> Option<String> {
     a.focus = None;
     let project = current(a);
     match act {
@@ -56,21 +54,27 @@ fn perform(a: &mut App, act: Act) -> Option<String> {
         }
         Act::Show(page) => a.go(match page {
             Page::List => View::List,
-            Page::Today => View::Today,
+            Page::Tasks => View::Tasks,
+            Page::Reminders => View::Reminders,
+            Page::Home => View::Home,
             Page::Trash => View::Trash,
         }),
-        Act::Inert | Act::AddPiece | Act::Purge(_) | Act::EmptyTrash => {}
-        Act::Restore(id) => return restore(a, id),
+        Act::Inert | Act::Row | Act::StateMenu | Act::AddMenu | Act::AddPiece | Act::Purge(_) | Act::EmptyTrash => {}
+        Act::Restore(id) => restore(a, id),
         Act::ClearSearch => {
             a.query.clear();
             a.set_field("search", "");
             a.want_focus = Some("search");
             a.relayout();
         }
-        Act::Add | Act::StateMenu => {}
-        Act::NewProject => a.open_form(Some(Form::NewProject), Some("client")),
+        Act::NewProject => {
+            a.scroll = 0;
+            a.open_form(Some(Form::NewProject), Some("client"));
+        }
         Act::NewTask => {
-            a.tasks_folded = false;
+            // filtrée par une recherche, la nouvelle tâche ne se verrait pas
+            a.query.clear();
+            a.collapsed.retain(|(_, mark)| *mark != Mark::Task(false));
             a.scroll = 0;
             a.open_form(Some(Form::NewTask), Some("task"));
         }
@@ -83,26 +87,18 @@ fn perform(a: &mut App, act: Act) -> Option<String> {
             a.open_form(None, None);
         }
         Act::AddCheck => {
-            a.folded.remove("Cases à cocher");
+            a.folded.remove("Tâches");
             a.open_form(Some(Form::NewCheck), Some("check"));
         }
-        Act::Toggle(s) => {
-            if !a.collapsed.remove(&s) {
-                a.collapsed.insert(s);
+        Act::Toggle(page, mark) => {
+            if !a.collapsed.remove(&(page, mark)) {
+                a.collapsed.insert((page, mark));
             }
             a.relayout();
         }
         Act::Open(id) => a.go(View::Project(id)),
-        Act::ToggleTasks => {
-            a.tasks_folded = !a.tasks_folded;
-            a.relayout();
-        }
-        Act::ToggleTask(id) => {
-            let t = a.data.tasks.iter_mut().find(|t| t.id == id)?;
-            t.done = !t.done;
-            a.save();
-            a.relayout();
-        }
+        Act::ToggleTask(id) => toggle_task(a, id)?,
+        Act::Undo => undo(a)?,
         Act::Rename => a.open_form(Some(Form::Rename), Some("name")),
         Act::SetState(s) => set_state(a, project?, s),
         Act::AddLink if a.folded.remove("Liens") => a.open_form(Some(Form::Link(None)), Some("link_name")),
@@ -138,9 +134,17 @@ fn perform(a: &mut App, act: Act) -> Option<String> {
         }
         Act::AddReminder => {
             a.folded.remove("Rappels");
-            open_reminder(a, None);
+            open_reminder(a, Form::Reminder(None));
         }
-        Act::EditReminder(id) => open_reminder(a, Some(id)),
+        Act::EditReminder(id) => open_reminder(a, Form::Reminder(Some(id))),
+        Act::NewReminder => {
+            // comme pour une tâche : le nouveau rappel doit se voir
+            a.query.clear();
+            a.collapsed.retain(|(_, mark)| *mark != Mark::Reminder(false));
+            a.scroll = 0;
+            open_reminder(a, Form::OwnReminder(None));
+        }
+        Act::ToggleReminder(id) => toggle_reminder(a, id)?,
         Act::Month(delta) => {
             a.month = a.month.month_shift(delta);
             a.relayout();
@@ -170,28 +174,33 @@ impl App {
     }
 }
 
-/// Le menu déroulé sous le bouton « + » ou sous le bouton d'état : une fenêtre flottante, rien n'est poussé dans la page.
-fn dropdown(act: Act) {
+/// Le point de l'écran d'où se déroule le menu d'un bouton.
+fn below(a: &App, act: Act) -> Option<POINT> {
+    let r = a.on_screen(a.scene.items.iter().find(|i| i.act.as_ref() == Some(&act))?);
+    let mut pt = POINT { x: r.left, y: r.bottom + a.sc(design::ESP_4) };
+    // SAFETY: fenêtre du fil ; `pt` est converti sur place.
+    unsafe { ClientToScreen(a.hwnd, &mut pt) };
+    Some(pt)
+}
+
+fn add_menu() {
+    let Some(Some((h, pt))) = app::with(|a| Some((a.hwnd, below(a, Act::AddMenu)?))) else { return };
+    match system::menu_at(h, &[(1, "Nouvelle tâche", ic::CHECKBOX_DONE), (2, "Nouveau rappel", ic::BELL), (3, "Nouveau projet", ic::FOLDER)], pt, &[], 0) {
+        1 => run(Act::NewTask),
+        2 => run(Act::NewReminder),
+        3 => run(Act::NewProject),
+        _ => {}
+    }
+}
+
+/// Le menu déroulé sous le bouton d'état : une fenêtre flottante, rien n'est poussé dans la page.
+fn state_menu() {
     let Some(Some((h, pt, current))) = app::with(|a| {
-        let i = a.scene.items.iter().find(|i| i.act.as_ref() == Some(&act))?;
-        let r = a.on_screen(i);
-        let mut pt = POINT { x: r.left, y: r.bottom + a.sc(design::ESP_4) };
-        // SAFETY: fenêtre du fil ; `pt` est converti sur place.
-        unsafe { ClientToScreen(a.hwnd, &mut pt) };
         let current = crate::app::current(a).and_then(|id| a.data.project(id)).map(|p| p.state);
-        Some((a.hwnd, pt, current))
+        Some((a.hwnd, below(a, Act::StateMenu)?, current))
     }) else {
         return;
     };
-    if act == Act::Add {
-        let items = [(1, "Nouveau projet", ic::FOLDER), (2, "Nouvelle tâche", ic::CHECKBOX_DONE)];
-        match system::menu_at(h, &items, pt, &[], 0) {
-            1 => run(Act::NewProject),
-            2 => run(Act::NewTask),
-            _ => {}
-        }
-        return;
-    }
     let items: Vec<(u32, &str, &'static str)> = State::CHOICES.iter().enumerate().map(|(n, s)| (n as u32 + 1, s.label(), "")).collect();
     let images: Vec<_> = State::CHOICES.iter().enumerate().map(|(n, s)| (n as u32 + 1, status::bitmap(Mark::State(*s)))).collect();
     let marked = State::CHOICES.iter().position(|s| Some(*s) == current).map_or(0, |n| n as u32 + 1);
@@ -202,7 +211,7 @@ fn dropdown(act: Act) {
 }
 
 pub fn back(a: &mut App) {
-    let to = if matches!(a.view, View::Project(_)) { a.origin } else { View::List };
+    let to = if matches!(a.view, View::Project(_)) { a.origin } else { View::Home };
     a.go(to);
 }
 
@@ -243,24 +252,71 @@ fn purge(id: Option<u64>) {
     });
 }
 
-fn restore(a: &mut App, id: u64) -> Option<String> {
+fn restore(a: &mut App, id: u64) {
     let (today, time) = system::now();
-    let mut error = None;
-    for t in trash::restore(&mut a.data, id, &format!("{} {time}", today.iso())) {
-        let (Thing::Piece(name), Some(project)) = (&t.thing, t.project) else { continue };
-        let from = store::binned_dir(&a.dir, t.id).join(name);
-        if let Err(e) = store::move_file(&from, &store::pieces_dir(&a.dir, project)) {
-            oxyde_common::guard::crash_log("projets", &format!("restauration d'une pièce jointe : {e}"));
-            error = Some(format!("« {name} » n'a pas pu être restaurée : {e}"));
-            // le fichier est toujours à la corbeille : son entrée y reste
-            a.data.trash.push(t);
-            continue;
-        }
-        let _ = std::fs::remove_dir(store::binned_dir(&a.dir, t.id));
+    trash::restore(&mut a.data, id, &format!("{} {time}", today.iso()));
+    a.save();
+    a.relayout();
+}
+
+/// Coche ou décoche une tâche ; terminée, elle peut être reprise par le bandeau.
+fn toggle_task(a: &mut App, id: u64) -> Option<()> {
+    let t = a.data.tasks.iter_mut().find(|t| t.id == id)?;
+    t.done = !t.done;
+    t.done_at = if t.done { system::now_ms() } else { 0 };
+    if t.done {
+        a.show_toast(Undo::Done(id));
+    } else if a.toast.as_ref().is_some_and(|t| t.undo == Undo::Done(id)) {
+        a.toast = None;
     }
     a.save();
     a.relayout();
-    error
+    Some(())
+}
+
+/// Coche ou décoche un rappel de l'accueil. Passé depuis plus d'un jour, il se terminerait aussitôt : on demande une nouvelle date.
+fn toggle_reminder(a: &mut App, id: u64) -> Option<()> {
+    let (today, time) = system::now();
+    let r = a.data.reminders.iter_mut().find(|r| r.id == id)?;
+    if r.done && r.expired(&format!("{} {time}", today.iso())) {
+        a.scroll = 0;
+        open_reminder(a, Form::OwnReminder(Some(id)));
+        return Some(());
+    }
+    r.done = !r.done;
+    r.done_at = if r.done { system::now_ms() } else { 0 };
+    if r.done {
+        a.show_toast(Undo::ReminderDone(id));
+    } else if a.toast.as_ref().is_some_and(|t| t.undo == Undo::ReminderDone(id)) {
+        a.toast = None;
+    }
+    a.save();
+    a.relayout();
+    Some(())
+}
+
+/// Le bouton du bandeau : la tâche redevient active, ou sort de la corbeille et reprend sa place.
+fn undo(a: &mut App) -> Option<()> {
+    match a.toast.take()?.undo {
+        Undo::Done(id) => {
+            if let Some(t) = a.data.tasks.iter_mut().find(|t| t.id == id) {
+                (t.done, t.done_at) = (false, 0);
+            }
+        }
+        Undo::ReminderDone(id) => {
+            if let Some(r) = a.data.reminders.iter_mut().find(|r| r.id == id) {
+                (r.done, r.done_at) = (false, 0);
+            }
+        }
+        Undo::Deleted { entry, task, before } => {
+            // une tâche n'a pas de rappel : l'heure de la restauration ne sert pas
+            trash::restore(&mut a.data, entry, "");
+            model::move_before(&mut a.data.tasks, |t| t.id, task, before);
+        }
+    }
+    a.save();
+    a.relayout();
+    Some(())
 }
 
 /// Dépose une tâche ou une case devant `before` (`None` : en dernier).
@@ -277,32 +333,49 @@ pub fn move_row(a: &mut App, held: Act, before: Option<u64>) {
 }
 
 fn set_state(a: &mut App, id: u64, state: State) {
+    let date = if state == State::Termine { a.today.iso() } else { String::new() };
     if let Some(p) = a.data.project_mut(id)
         && p.state != state
     {
         p.state = state;
-        p.date.clear();
+        p.date = date;
         p.date_notified = false;
         a.save();
     }
     a.open_form(None, None);
 }
 
-fn open_reminder(a: &mut App, edit: Option<u64>) {
+/// Les rappels que concerne la saisie : ceux du projet ouvert, ou ceux de l'accueil.
+fn reminders_of(a: &mut App, form: Form) -> Option<&mut Vec<model::Reminder>> {
+    match form {
+        Form::OwnReminder(_) => Some(&mut a.data.reminders),
+        _ => current(a).and_then(|p| a.data.project_mut(p)).map(|p| &mut p.reminders),
+    }
+}
+
+fn open_reminder(a: &mut App, form: Form) {
+    let edit = match form {
+        Form::Reminder(id) | Form::OwnReminder(id) => id,
+        _ => return,
+    };
     let day = edit
-        .and_then(|id| a.data.project(current(a)?)?.reminders.iter().find(|r| r.id == id))
+        .and_then(|id| reminders_of(a, form)?.iter().find(|r| r.id == id))
         .and_then(|r| Day::parse_iso(&r.at))
         .unwrap_or_else(|| a.today.plus(1));
     a.picked = Some(day);
     a.month = Day { d: 1, ..day };
-    a.open_form(Some(Form::Reminder(edit)), Some("rem_text"));
+    a.open_form(Some(form), Some("rem_text"));
 }
 
 /// Entrée dans un champ, ou « Enregistrer ». `key` est le champ, vide pour le bouton.
 pub fn submit(a: &mut App, key: &str) -> Option<String> {
     let project = current(a);
     if key == "search" {
-        let first = State::LIST.iter().find_map(|s| model::group(&a.data, *s, &a.query).first().map(|p| p.id))?;
+        let first = match a.view {
+            View::List => State::LIST.iter().find_map(|s| model::group(&a.data, *s, &a.query).first().map(|p| p.id))?,
+            View::Home => agenda::projects(&a.data, a.today, &a.query).first()?.1.first()?.id,
+            _ => return None,
+        };
         a.go(View::Project(first));
         return None;
     }
@@ -310,7 +383,7 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
         let text = a.field_text("check").trim().to_string();
         if !text.is_empty() {
             let id = a.data.new_id();
-            a.data.project_mut(project?)?.checks.push(model::Check { id, text, done: false });
+            a.data.project_mut(project?)?.checks.push(model::Check { id, text, ..Default::default() });
             a.save();
             a.set_field("check", "");
             a.want_focus = Some("check");
@@ -324,7 +397,7 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
         let text = a.field_text("task").trim().to_string();
         if !text.is_empty() {
             let id = a.data.new_id();
-            a.data.tasks.push(model::Check { id, text, done: false });
+            a.data.tasks.push(model::Check { id, text, ..Default::default() });
             a.save();
             a.set_field("task", "");
             a.want_focus = Some("task");
@@ -336,13 +409,16 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
     }
     if key == "date" {
         let text = a.field_text("date");
-        let day = Day::parse_fr(&text, a.today);
+        let ended = a.data.project(project?)?.state == State::Termine;
+        let day = if ended { Day::parse_fr_past(&text, a.today) } else { Day::parse_fr(&text, a.today) };
         if day.is_none() && !text.trim().is_empty() {
             return Some("Date non reconnue : écrivez JJ/MM/AAAA.".into());
         }
         let p = a.data.project_mut(project?)?;
         p.date = day.map_or_else(String::new, Day::iso);
-        p.date_notified = false;
+        // une date déjà arrivée fait passer le projet « En cours » sous les yeux de l'utilisateur : rien à annoncer
+        p.date_notified = day.is_some_and(|d| d <= a.today);
+        model::start_due(&mut a.data, a.today);
         a.save();
         a.open_form(None, None);
         return None;
@@ -355,7 +431,8 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
         }
         return None;
     }
-    match a.form? {
+    let form = a.form?;
+    match form {
         Form::NewTask | Form::NewCheck => {}
         Form::NewProject => {
             let name = a.field_text("name").trim().to_string();
@@ -410,7 +487,7 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
             a.open_form(None, None);
             a.refresh_icons(project?);
         }
-        Form::Reminder(edit) => {
+        Form::Reminder(edit) | Form::OwnReminder(edit) => {
             let text = a.field_text("rem_text").trim().to_string();
             let day = Day::parse_fr(&a.field_text("rem_date"), a.today);
             let time = model::parse_time(&a.field_text("rem_time"));
@@ -423,11 +500,11 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
                 return Some("Ce moment est déjà passé.".into());
             }
             let id = edit.unwrap_or_else(|| a.data.new_id());
-            let p = a.data.project_mut(project?)?;
-            let new = model::Reminder { id, text, at, notified: false };
-            match p.reminders.iter_mut().find(|r| r.id == id) {
+            let new = model::Reminder { id, text, at, ..Default::default() };
+            let list = reminders_of(a, form)?;
+            match list.iter_mut().find(|r| r.id == id) {
                 Some(r) => *r = new,
-                None => p.reminders.push(new),
+                None => list.push(new),
             }
             a.save();
             a.open_form(None, None);
@@ -446,11 +523,9 @@ pub fn context(act: Act) {
     let edit = (EDIT, "Modifier", ic::EDIT);
     let delete = (DELETE, "Supprimer", ic::DELETE);
     let items = match act {
-        // dans « Aujourd'hui », la ligne est un rappel ou une date : « Supprimer » viserait tout le projet
-        Act::Open(_) if app::with(|a| a.view == View::Today) == Some(true) => vec![open],
         Act::Open(_) | Act::OpenNote(_) => vec![open, delete],
         Act::OpenLink(_) => vec![open, edit, delete],
-        Act::ToggleCheck(_) | Act::ToggleTask(_) | Act::EditReminder(_) => vec![edit, delete],
+        Act::ToggleCheck(_) | Act::ToggleTask(_) | Act::ToggleReminder(_) | Act::EditReminder(_) => vec![edit, delete],
         Act::OpenPiece(_) => vec![open, (FOLDER, "Afficher dans le dossier", ic::FOLDER_OPEN), delete],
         Act::Rename => vec![(EDIT, "Renommer", ic::RENAME), (DELETE, "Supprimer le projet", ic::DELETE)],
         _ => return,
@@ -463,6 +538,12 @@ pub fn context(act: Act) {
             Act::OpenLink(id) => _ = app::with(|a| a.open_form(Some(Form::Link(Some(id))), Some("link_name"))),
             Act::ToggleCheck(id) => _ = app::with(|a| a.open_form(Some(Form::Check(id)), Some("check_edit"))),
             Act::ToggleTask(id) => _ = app::with(|a| a.open_form(Some(Form::Task(id)), Some("task_edit"))),
+            Act::ToggleReminder(id) => {
+                app::with(|a| {
+                    a.scroll = 0;
+                    open_reminder(a, Form::OwnReminder(Some(id)));
+                });
+            }
             _ => run(act),
         },
         FOLDER => {
@@ -477,62 +558,81 @@ pub fn context(act: Act) {
     }
 }
 
-/// Met un élément à la corbeille. Un projet demande confirmation : il quitte l'écran avec tout son contenu.
+/// Met un projet ou une tâche à la corbeille ; ce qui compose un projet est supprimé pour de bon. Seule une tâche, que le bandeau
+/// peut reprendre, part sans confirmation.
 fn delete_item(h: windows_sys::Win32::Foundation::HWND, act: Act) {
-    if matches!(act, Act::Open(_) | Act::Rename) && !dialog::confirm(h, "Gestion de projets", "Mettre ce projet à la corbeille ?", "Supprimer", "Annuler", true) {
+    let question = match act {
+        Act::ToggleTask(_) => None,
+        Act::Open(_) | Act::Rename => Some("Mettre ce projet à la corbeille ?"),
+        _ => Some("Supprimer définitivement cet élément ?"),
+    };
+    if question.is_some_and(|q| !dialog::confirm(h, "Gestion de projets", q, "Supprimer", "Annuler", true)) {
         return;
     }
-    let error = app::with(|a| {
-        // la saisie en cours est d'abord enregistrée, sur la note qu'elle concerne
-        a.flush_note();
-        let today = a.today.iso();
-        let pid = current(a);
-        let what = match (&act, pid) {
-            (Act::Open(id), _) => What::Project(*id),
-            (Act::ToggleTask(id), _) => What::Task(*id),
-            (Act::Rename, Some(p)) => What::Project(p),
-            (Act::OpenNote(id), Some(p)) => What::Note(p, *id),
-            (Act::OpenLink(id), Some(p)) => What::Link(p, *id),
-            (Act::ToggleCheck(id), Some(p)) => What::Check(p, *id),
-            (Act::EditReminder(id), Some(p)) => What::Reminder(p, *id),
-            (Act::OpenPiece(name), Some(p)) => return bin_piece(a, p, name),
-            _ => return None,
-        };
-        if trash::bin(&mut a.data, what, &today).is_none() {
-            return None;
-        }
-        a.save();
-        match what {
-            What::Project(_) if pid.is_some() => {
-                a.go(View::List);
-                return None;
-            }
-            What::Note(p, _) => {
-                // l'éditeur ne doit pas rester sur la note supprimée : la saisie suivante serait perdue
-                a.note = a.data.project(p).and_then(|p| p.notes.first()).map(|n| n.id);
-                a.editor = None;
-            }
-            _ => {}
-        }
-        a.open_form(None, None);
-        None
-    });
-    if let Some(Some(e)) = error {
+    if let Some(Some(e)) = app::with(|a| delete(a, &act)) {
         alert(&e);
     }
 }
 
-fn bin_piece(a: &mut App, project: u64, name: &str) -> Option<String> {
-    let mut error = None;
-    let entry = trash::put(&mut a.data, Some(project), Thing::Piece(name.to_string()), &a.today.iso());
-    if let Err(e) = store::move_file(&store::pieces_dir(&a.dir, project).join(name), &store::binned_dir(&a.dir, entry)) {
-        oxyde_common::guard::crash_log("projets", &format!("pièce jointe à la corbeille : {e}"));
-        error = Some(format!("« {name} » n'a pas pu être supprimée : {e}"));
-        a.data.trash.retain(|t| t.id != entry);
+fn delete(a: &mut App, act: &Act) -> Option<String> {
+    // la saisie en cours est d'abord enregistrée, sur la note qu'elle concerne
+    a.flush_note();
+    let today = a.today.iso();
+    let pid = current(a);
+    let what = match (act, pid) {
+        (Act::Open(id), _) => What::Project(*id),
+        (Act::ToggleTask(id), _) => What::Task(*id),
+        (Act::Rename, Some(p)) => What::Project(p),
+        (Act::ToggleReminder(id), _) => {
+            a.data.reminders.retain(|r| r.id != *id);
+            a.save();
+            a.open_form(None, None);
+            return None;
+        }
+        (_, Some(p)) => return delete_part(a, p, act),
+        _ => return None,
+    };
+    let before = match what {
+        What::Task(id) => a.data.tasks.iter().skip_while(|t| t.id != id).nth(1).map(|t| t.id),
+        _ => None,
+    };
+    let entry = trash::bin(&mut a.data, what, &today)?;
+    a.save();
+    match what {
+        What::Project(_) if pid.is_some() => {
+            back(a);
+            return None;
+        }
+        What::Task(task) => a.show_toast(Undo::Deleted { entry, task, before }),
+        _ => {}
+    }
+    a.open_form(None, None);
+    None
+}
+
+/// Supprime un élément du projet `project`.
+fn delete_part(a: &mut App, project: u64, act: &Act) -> Option<String> {
+    if let Act::OpenPiece(name) = act {
+        let gone = std::fs::remove_file(store::pieces_dir(&a.dir, project).join(name));
+        a.open_form(None, None);
+        return gone.err().map(|e| format!("« {name} » n'a pas pu être supprimée : {e}"));
+    }
+    let p = a.data.project_mut(project)?;
+    match act {
+        Act::OpenNote(id) => {
+            p.notes.retain(|n| n.id != *id);
+            // l'éditeur ne doit pas rester sur la note supprimée : la saisie suivante serait perdue
+            a.note = p.notes.first().map(|n| n.id);
+            a.editor = None;
+        }
+        Act::OpenLink(id) => p.links.retain(|l| l.id != *id),
+        Act::ToggleCheck(id) => p.checks.retain(|c| c.id != *id),
+        Act::EditReminder(id) => p.reminders.retain(|r| r.id != *id),
+        _ => return None,
     }
     a.save();
     a.open_form(None, None);
-    error
+    None
 }
 
 /// Déplace un lien à la position `index` de la liste (glisser).

@@ -9,11 +9,8 @@ pub(crate) enum Act2 {
     SetupOlder,
     /// Télécharger et installer la dernière version publiée sur GitHub.
     Update,
-    Debloat(usize, bool), // (indice du groupe dans DB_GROUPS, appliquer ?)
-    DebloatItems,         // les actions cochées de la page du débloat
-    Cleanup,              // les éléments cochés de la page du nettoyage (définitif)
-    /// Une boîte de lecture seule (informations, effets de bord) : un seul bouton, rien à lancer.
-    Info,
+    DebloatItems, // les actions cochées de la page du débloat
+    Cleanup,      // les éléments cochés de la page du nettoyage (définitif)
     EraseData,
     /// Supprimer un point de restauration (son numéro) ou tous (None) : définitif.
     RestoreDelete(Option<u32>),
@@ -204,7 +201,6 @@ pub(crate) unsafe fn finished(hwnd: HWND) {
     JSCROLL.set(0.0);
     JFAIL.set(progress::snapshot().iter().any(|m| m.st == St::Fail));
     PAGE.set(Page::Done);
-    SNAP.take();
     InvalidateRect(hwnd, null(), 0);
 }
 
@@ -264,8 +260,8 @@ pub(crate) fn apply(h: isize) -> Result<String, String> {
     Ok(format!("{done}.{note}"))
 }
 
-/// Lance un travail du débloat hors du fil de l'interface (Oxyde est déjà élevé), puis relit les groupes : la page reste où
-/// elle est, le message dit comment cela s'est passé. `note` s'affiche pendant ce temps.
+/// Lance un travail du débloat ou de l'accélération hors du fil de l'interface (Oxyde est déjà élevé), puis relit l'état du PC :
+/// la page reste où elle est, le message dit comment cela s'est passé. `note` s'affiche pendant ce temps.
 pub(crate) unsafe fn db_job(hwnd: HWND, note: String, job: impl FnOnce() -> Result<String, String> + Send + 'static) {
     BUSY.store(true, Relaxed);
     *MSG.lock_safe() = (note, true);
@@ -275,18 +271,11 @@ pub(crate) unsafe fn db_job(hwnd: HWND, note: String, job: impl FnOnce() -> Resu
     let _ = oxyde_common::guard::spawn("oxyde", "ui#5", move || {
         let _end = JobEnd { hwnd: h, msg: WM_DB, wparam: 0 };
         let done = job();
-        let groups = db_groups();
-        *debloat_ui::DB_ITEMS.lock_safe() = db_items();
-        refresh();
-        let msg = match (done, &groups) {
-            (Err(e), _) => (format!("Erreur : {e}"), false),
-            (Ok(_), Err(e)) => (format!("Erreur : {e}"), false),
-            (Ok(m), Ok(_)) => (m, true),
+        debloat_ui::read_state();
+        *MSG.lock_safe() = match done {
+            Ok(m) => (m, true),
+            Err(e) => (format!("Erreur : {e}"), false),
         };
-        if let Ok(g) = groups {
-            *DB_GROUPS.lock_safe() = g;
-        }
-        *MSG.lock_safe() = msg;
     });
 }
 
@@ -315,13 +304,6 @@ pub(crate) unsafe fn close_dialog(hwnd: HWND, run: bool) {
             oxyde_common::style::reload();
             *MSG.lock_safe() = ("Les anciennes données sont effacées.".to_string(), false);
             changed();
-        }
-        Act2::Info => {}
-        Act2::Debloat(k, apply) => {
-            let Some(DbGroup { name, .. }) = DB_GROUPS.lock_safe().get(k).cloned() else { return };
-            let (doing, done) = if apply { ("Application", "appliqué") } else { ("Annulation", "annulé") };
-            let label = db_label(&name);
-            db_job(hwnd, format!("{doing} de « {label} » en cours…"), move || db_set(&name, apply).map(|_| format!("« {label} » {done}.")))
         }
         Act2::DebloatItems => debloat_ui::run_apply(hwnd),
         Act2::Cleanup => nettoyage_ui::run_clean(hwnd),

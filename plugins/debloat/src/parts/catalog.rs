@@ -151,13 +151,38 @@ pub(super) fn interface_regs() -> Vec<RegItem> {
     ]
 }
 
+const DSH: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Dsh";
+
 /// Widgets : le panneau (actualités, météo, publicités) et son bouton retirés, sans rien remplacer : Windows ne le relance plus.
+/// `AllowNewsAndInterests`, l'ancienne stratégie, est refusée même à un administrateur (voir `WINDOWS_ONLY`).
 pub(super) fn widgets_regs() -> Vec<RegItem> {
-    vec![(r"HKLM\SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0, "le panneau Widgets (actualités, météo, publicités) et son bouton sont retirés")]
+    vec![
+        (DSH, "DisableWidgetsBoard", 1, "le panneau Widgets (actualités, météo, publicités) et son bouton sont retirés"),
+        (DSH, "DisableWidgetsOnLockScreen", 1, "l'écran de verrouillage n'affiche plus de widgets (météo, actualités)"),
+    ]
+}
+
+/// Valeurs que le pilote UCPD de Windows réserve aux programmes de Microsoft : toute autre écriture est refusée (accès refusé),
+/// droits administrateur ou non. Le catalogue n'en contient aucune (test) ; un ancien journal peut en citer.
+pub(super) const WINDOWS_ONLY: &[(&str, &str)] = &[
+    (DSH, "AllowNewsAndInterests"),
+    (ADVANCED, "TaskbarDa"),
+    (r"HKCU\Software\Microsoft\Windows\CurrentVersion\Feeds", "ShellFeedsTaskbarViewMode"),
+    (r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds", "EnableFeeds"),
+];
+
+/// L'ancienne valeur (clé, nom, donnée) dont `value` a pris la suite : posée par une version précédente, elle compte comme
+/// « en place » et se rétablit avec elle.
+pub(super) fn replaces(key: &str, value: &str) -> Option<(&'static str, &'static str, u32)> {
+    (key == DSH && value == "DisableWidgetsBoard").then_some((DSH, "AllowNewsAndInterests", 0))
+}
+
+pub(super) fn windows_only(key: &str, value: &str) -> bool {
+    WINDOWS_ONLY.iter().any(|(k, v)| k.eq_ignore_ascii_case(key) && v.eq_ignore_ascii_case(value))
 }
 
 /// Les processus du panneau Widgets : arrêtés tout de suite pour libérer la mémoire (la stratégie les empêche de revenir).
-pub(super) const WIDGET_PROCS: &[&str] = &["Widgets.exe", "WidgetService.exe"];
+pub(super) const WIDGET_PROCS: &[&str] = &["Widgets.exe", "WidgetBoard.exe", "WidgetService.exe"];
 
 /// Edge : les stratégies qui retirent ses panneaux, ses publicités et ses envois (les mêmes que dans Edge > Paramètres, imposées).
 pub(super) fn edge_regs() -> Vec<RegItem> {

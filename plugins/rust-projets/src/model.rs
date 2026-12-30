@@ -25,7 +25,7 @@ impl State {
         }
     }
 
-    /// Ordre d'affichage de la liste ; « Terminé » forme les archives, en bas.
+    /// Ordre d'affichage de la liste, les terminés en bas.
     pub const LIST: [State; 5] = [State::EnCours, State::Planifie, State::EnAttente, State::PasCommence, State::Termine];
     /// Les états proposés sur la fiche, du début à la fin.
     pub const CHOICES: [State; 5] = [State::PasCommence, State::Planifie, State::EnCours, State::EnAttente, State::Termine];
@@ -41,14 +41,15 @@ impl State {
     }
 
     pub fn group(self) -> &'static str {
-        if self == State::Termine { "Archives" } else { self.label() }
+        if self == State::Termine { "Terminés" } else { self.label() }
     }
 
-    /// La date facultative de l'état : début prévu ou reprise.
+    /// La date facultative de l'état : début prévu, reprise ou fin.
     pub fn date_label(self) -> Option<&'static str> {
         match self {
             State::Planifie => Some("Début prévu"),
             State::EnAttente => Some("Reprise prévue"),
+            State::Termine => Some("Terminé le"),
             _ => None,
         }
     }
@@ -65,12 +66,19 @@ pub struct Link {
     pub icon_b64: String,
 }
 
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
 #[derive(Clone, Default, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Check {
     pub id: u64,
     pub text: String,
     pub done: bool,
+    /// Quand une tâche a été cochée (ms depuis 1970) ; 0 : pas cochée, ou cochée avant ce champ.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub done_at: u64,
 }
 
 #[derive(Clone, Default, Debug, Serialize, Deserialize, PartialEq)]
@@ -91,6 +99,19 @@ pub struct Reminder {
     /// « AAAA-MM-JJ HH:MM », heure du poste : l'ordre des chaînes est celui du temps.
     pub at: String,
     pub notified: bool,
+    /// Rappel de l'accueil seulement : coché, ou passé depuis un jour.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub done: bool,
+    /// Quand il a été terminé (ms depuis 1970).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub done_at: u64,
+}
+
+impl Reminder {
+    /// Passé depuis au moins un jour (`now` : « AAAA-MM-JJ HH:MM »).
+    pub fn expired(&self, now: &str) -> bool {
+        Day::parse_iso(&self.at).is_some_and(|d| format!("{} {}", d.plus(1).iso(), self.at.get(11..).unwrap_or("")).as_str() <= now)
+    }
 }
 
 #[derive(Clone, Default, Debug, Serialize, Deserialize, PartialEq)]
@@ -117,6 +138,9 @@ pub struct Data {
     pub next_id: u64,
     /// La liste de tâches, hors de tout projet.
     pub tasks: Vec<Check>,
+    /// Les rappels de l'accueil, hors de tout projet.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reminders: Vec<Reminder>,
     pub projects: Vec<Project>,
     /// Ce qui a été supprimé, restaurable.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -155,7 +179,7 @@ impl Data {
                 .chain(p.notes.iter().map(|x| x.id))
                 .chain(p.reminders.iter().map(|x| x.id))
         });
-        let tasks = self.tasks.iter().map(|t| t.id);
+        let tasks = self.tasks.iter().map(|t| t.id).chain(self.reminders.iter().map(|r| r.id));
         let binned = self.trash.iter().flat_map(|t| t.ids());
         self.next_id = self.next_id.max(max.chain(tasks).chain(binned).max().unwrap_or(0)) + 1;
         self.next_id
@@ -169,7 +193,7 @@ impl Data {
         self.projects.iter_mut().find(|p| p.id == id)
     }
 
-    /// Ajoute les projets et les tâches importés dont l'identifiant n'existe pas encore : un import relancé ne double rien.
+    /// Ajoute les projets, les tâches et les rappels importés dont l'identifiant n'existe pas encore : un import relancé ne double rien.
     pub fn merge(&mut self, other: Data) -> usize {
         let new: Vec<Project> = other.projects.into_iter().filter(|p| self.project(p.id).is_none() && !self.trash.iter().any(|t| t.ids().contains(&p.id))).collect();
         let n = new.len();
@@ -177,6 +201,11 @@ impl Data {
         for t in other.tasks {
             if !self.tasks.iter().any(|x| x.id == t.id) && !self.trash.iter().any(|x| x.ids().contains(&t.id)) {
                 self.tasks.push(t);
+            }
+        }
+        for r in other.reminders {
+            if !self.reminders.iter().any(|x| x.id == r.id) {
+                self.reminders.push(r);
             }
         }
         n
@@ -228,14 +257,49 @@ pub fn matches(p: &Project, query: &str) -> bool {
     fold(query).split_whitespace().all(|w| all.contains(w))
 }
 
-/// Les projets d'un groupe, filtrés : les datés d'abord (la plus proche en tête), puis par nom.
+/// Les projets d'un groupe, filtrés : les datés d'abord (la date la plus proche en tête ; pour les terminés, la plus récente),
+/// puis par nom.
 pub fn group<'a>(d: &'a Data, s: State, query: &str) -> Vec<&'a Project> {
     let mut v: Vec<&Project> = d.projects.iter().filter(|p| p.state == s && matches(p, query)).collect();
-    v.sort_by_key(|p| {
-        let date = if s.date_label().is_some() && !p.date.is_empty() { p.date.clone() } else { "9999".into() };
-        (date, fold(p.client()), fold(&p.name))
-    });
+    v.sort_by_key(|p| (fold(p.client()), fold(&p.name)));
+    if s == State::Termine {
+        // une date vide est la plus petite : elle finit en dernier
+        v.sort_by(|a, b| b.date.cmp(&a.date));
+    } else if s.date_label().is_some() {
+        v.sort_by_key(|p| (p.date.is_empty(), p.date.clone()));
+    }
     v
+}
+
+/// Chaque mot de `query` se trouve dans `text`.
+fn has_words(text: &str, query: &str) -> bool {
+    let text = fold(text);
+    fold(query).split_whitespace().all(|w| text.contains(w))
+}
+
+/// Les rappels de l'accueil qui répondent à la recherche : à venir, le plus proche en tête, puis terminés, le dernier en tête.
+pub fn split_reminders<'a>(reminders: &'a [Reminder], query: &str) -> (Vec<&'a Reminder>, Vec<&'a Reminder>) {
+    let (mut done, mut active): (Vec<_>, Vec<_>) = reminders.iter().filter(|r| has_words(&r.text, query)).partition(|r| r.done);
+    active.sort_by(|a, b| a.at.cmp(&b.at));
+    done.sort_by_key(|r| std::cmp::Reverse(r.done_at));
+    (active, done)
+}
+
+/// Termine les rappels annoncés depuis un jour ; `true` si l'un d'eux a changé.
+pub fn finish_reminders(d: &mut Data, now: &str, now_ms: u64) -> bool {
+    let mut changed = false;
+    for r in d.reminders.iter_mut().filter(|r| !r.done && r.notified && r.expired(now)) {
+        (r.done, r.done_at) = (true, now_ms);
+        changed = true;
+    }
+    changed
+}
+
+/// Les tâches qui répondent à la recherche : les actives dans leur ordre, puis les terminées, la dernière cochée en tête.
+pub fn split_tasks<'a>(tasks: &'a [Check], query: &str) -> (Vec<&'a Check>, Vec<&'a Check>) {
+    let (mut done, active): (Vec<_>, Vec<_>) = tasks.iter().filter(|t| has_words(&t.text, query)).partition(|t| t.done);
+    done.sort_by_key(|t| std::cmp::Reverse(t.done_at));
+    (active, done)
 }
 
 /// L'adresse telle qu'on l'ouvre : `http` ou `https` seulement, pour qu'une saisie ne devienne jamais une option du navigateur
@@ -300,6 +364,15 @@ impl Day {
 
     /// « 5/3 », « 05/03/2027 », « 5/3/27 » ; sans année : la prochaine fois que ce jour tombe.
     pub fn parse_fr(s: &str, today: Day) -> Option<Day> {
+        Self::parse(s, today, false)
+    }
+
+    /// La même saisie pour une date de fin ; sans année : la dernière fois que ce jour est tombé.
+    pub fn parse_fr_past(s: &str, today: Day) -> Option<Day> {
+        Self::parse(s, today, true)
+    }
+
+    fn parse(s: &str, today: Day, past: bool) -> Option<Day> {
         let v: Vec<&str> = s.trim().split(['/', '.', '-']).collect();
         if v.len() < 2 || v.len() > 3 {
             return None;
@@ -308,7 +381,8 @@ impl Day {
         let mut day = Day { d: n(v[0])?, m: n(v[1])?, y: today.y };
         match v.get(2) {
             Some(y) => day.y = n(y).map(|y| if y < 100 { y + 2000 } else { y })?,
-            None if (day.m, day.d) < (today.m, today.d) => day.y += 1,
+            None if past && (day.m, day.d) > (today.m, today.d) => day.y -= 1,
+            None if !past && (day.m, day.d) < (today.m, today.d) => day.y += 1,
             None => {}
         }
         (day.valid() && (2000..=2100).contains(&day.y)).then_some(day)
@@ -374,34 +448,51 @@ pub fn when_fr(at: &str) -> String {
     }
 }
 
-/// Une notification à montrer : le projet concerné et son texte.
+/// Une notification à montrer : le projet concerné (aucun pour un rappel de l'accueil) et son texte.
 #[derive(Debug, PartialEq)]
 pub struct Due {
-    pub project: u64,
+    pub project: Option<u64>,
     pub name: String,
     pub text: String,
 }
 
-/// L'heure à laquelle la date d'un projet planifié ou en attente est annoncée.
+/// Un projet planifié ou en attente dont la date est arrivée passe « En cours » ; `true` si l'un d'eux a changé. Sa date reste : elle
+/// sert à l'annoncer et à la pastille du jour.
+pub fn start_due(d: &mut Data, today: Day) -> bool {
+    let mut changed = false;
+    for p in d.projects.iter_mut().filter(|p| matches!(p.state, State::Planifie | State::EnAttente)) {
+        if Day::parse_iso(&p.date).is_some_and(|day| day <= today) {
+            p.state = State::EnCours;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// L'heure à laquelle un projet passé « En cours » à sa date est annoncé.
 const DATE_HOUR: &str = "09:00";
 
 /// Les rappels et dates arrivés à `now` (« AAAA-MM-JJ HH:MM »), marqués comme annoncés. Ceux manqués (poste éteint) y sont.
 /// Un projet terminé ne prévient plus.
 pub fn take_due(d: &mut Data, now: &str) -> Vec<Due> {
     let mut out = vec![];
+    for r in d.reminders.iter_mut().filter(|r| !r.done && !r.notified && r.at.as_str() <= now) {
+        r.notified = true;
+        out.push(Due { project: None, name: "Rappel".into(), text: r.text.clone() });
+    }
     for p in d.projects.iter_mut().filter(|p| p.state != State::Termine) {
         let name = p.label();
         for r in p.reminders.iter_mut().filter(|r| !r.notified && r.at.as_str() <= now) {
             r.notified = true;
-            out.push(Due { project: p.id, name: name.clone(), text: r.text.clone() });
+            out.push(Due { project: Some(p.id), name: name.clone(), text: r.text.clone() });
         }
-        if let Some(label) = p.state.date_label()
+        if p.state == State::EnCours
             && !p.date.is_empty()
             && !p.date_notified
             && format!("{} {DATE_HOUR}", p.date).as_str() <= now
         {
             p.date_notified = true;
-            out.push(Due { project: p.id, name: name.clone(), text: format!("{label} : {}", Day::parse_iso(&p.date).map_or(p.date.clone(), Day::fr)) });
+            out.push(Due { project: Some(p.id), name: name.clone(), text: format!("Passé en cours, comme prévu le {}", Day::parse_iso(&p.date).map_or(p.date.clone(), Day::fr)) });
         }
     }
     out
