@@ -487,23 +487,6 @@ pub(crate) unsafe fn card(f: &mut Frame, x0: f32, x1: f32, y: f32, title: &str, 
     y + h + 12.0
 }
 
-/// Une carte-liste (TYP-9) : lignes de 32, texte 12/400, valeur à droite en `atone()`, aucun filet : comme les listes de Fichiers.
-pub(crate) unsafe fn list_card(f: &mut Frame, x0: f32, x1: f32, y: f32, title: &str, rows: &[(&str, &str)]) -> f32 {
-    let ui = f.ui;
-    let h = CARD_HEAD + rows.len() as f32 * H_CONTROL as f32 + 8.0;
-    if y + h >= f.vp[1] && y <= f.vp[3] {
-        f.card_bg([x0, y, x1, y + h]);
-        ui.text(title, [x0 + CARD_PAD, y + 8.0, x1 - CARD_PAD, y + CARD_HEAD - 4.0], design::SECTION, design::texte_2(), T_L);
-        for (i, (label, value)) in rows.iter().enumerate() {
-            let ry = y + CARD_HEAD + i as f32 * H_CONTROL as f32;
-            let vw = ui.text_w(value, design::FILE_TEXT).min(320.0);
-            ui.text(label, [x0 + CARD_PAD, ry, x1 - CARD_PAD - vw - 16.0, ry + H_CONTROL as f32], design::FILE_TEXT, design::texte(), T_L);
-            ui.text(value, [x1 - CARD_PAD - vw, ry, x1 - CARD_PAD, ry + H_CONTROL as f32], design::FILE_TEXT, design::atone(), T_R);
-        }
-    }
-    y + h + 12.0
-}
-
 unsafe fn draw_row(f: &mut Frame, b: Box4, r: Row) {
     let ui = f.ui;
     let mid = b[1] + (b[3] - b[1]) / 2.0;

@@ -108,9 +108,13 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
 /// Vrai pendant une analyse (lecture seule) : la page affiche une barre qui avance, et on peut aller ailleurs.
 pub(crate) static SCANNING: AtomicBool = AtomicBool::new(false);
 
+/// Une analyse a été demandée pendant une autre.
+pub(crate) static MISSED: AtomicBool = AtomicBool::new(false);
+
 /// Lance une analyse hors du fil de l'interface, sans rien verrouiller : la navigation reste libre, la page se redessine à la fin.
 pub(crate) unsafe fn scan_job(hwnd: HWND, work: impl FnOnce() + Send + 'static) {
     if SCANNING.swap(true, Relaxed) {
+        MISSED.store(true, Relaxed); // la page demandée sera lue à la fin de l'analyse en cours
         return;
     }
     SetTimer(hwnd, 1, TIMER_MS, None); // l'animation de la barre
@@ -187,7 +191,8 @@ pub(super) unsafe fn appbar(f: &mut Frame, w: f32, page: Page) {
         bar_button(f, 8.0, icon::BACK, false, go_act(Page::Home));
         left = 8.0 + BAR_BTN + 8.0;
     }
-    let right = w - 3.0 * oxyde_common::frame::BUTTON_W as f32 - 4.0 - BAR_BTN;
+    // les boutons de Windows sont dessinés à l'échelle réelle de l'écran, pas à celle, parfois réduite, de la page
+    let right = w - oxyde_common::frame::buttons_w(main_hwnd()) as f32 / SCALE.get() - BAR_BTN;
     if matches!(page, Page::Home | Page::Module(_) | Page::Settings) {
         bar_button(f, right, icon::SETTINGS, page == Page::Settings, go_act(Page::Settings));
     }

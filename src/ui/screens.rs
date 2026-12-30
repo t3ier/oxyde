@@ -113,9 +113,6 @@ pub(super) unsafe fn page_settings(f: &mut Frame, x0: f32, x1: f32, mut y: f32) 
     let cur = [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark].iter().position(|&m| m == mode);
     let can_off = listed(true).into_iter().any(|i| INSTALLED[i].load(Relaxed));
     y = card(f, x0, x1, y, "Apparence", vec![Row::new("Thème d'affichage", Ctl::Seg(segs, cur), |i| set_theme(i as usize)).hint("« Système » suit Windows. Tous les programmes Oxyde suivent ce choix.")]);
-    for (titre, l) in crate::raccourcis::GROUPES {
-        y = crate::widgets::list_card(f, x0, x1, y, titre, l);
-    }
     y = card(
         f,
         x0,

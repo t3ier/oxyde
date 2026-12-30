@@ -3,6 +3,7 @@
 //!
 //!   projets.exe                   ouvre la fenêtre (démarre le programme au besoin)
 //!   projets.exe --background      démarre sans fenêtre (ouverture de session)
+//!   projets.exe --essai-rappel    envoie une notification d'essai, sans toucher aux projets
 //!   projets.exe --import f.json   ajoute les projets d'un fichier au même format que les données (programme arrêté)
 #![windows_subsystem = "windows"]
 #![allow(unsafe_op_in_unsafe_fn)]
@@ -445,6 +446,11 @@ fn main() {
     let background = args.iter().any(|a| a == "--background");
     // le clic sur une notification relance le programme avec le projet à ouvrir
     let asked = args.iter().find_map(|a| alert::target(a));
+    if args.iter().any(|a| a == "--essai-rappel") {
+        alert::register();
+        alert::show("Essai de rappel", "Cette notification reste à l'écran jusqu'à sa croix.", None);
+        return;
+    }
     // SAFETY: appels Win32 du fil principal ; les chaînes vivent pendant les appels.
     unsafe {
         let running = if preview { null_mut() } else { FindWindowW(wide(contract::PROJECTS_HOST_CLASS).as_ptr(), null()) };

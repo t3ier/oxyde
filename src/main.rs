@@ -13,7 +13,6 @@ mod boost;
 mod cli;
 mod install;
 mod pages;
-mod raccourcis;
 mod charte;
 mod selection;
 mod ui;

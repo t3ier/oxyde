@@ -190,6 +190,9 @@ pub(crate) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
             if !SCANNING.load(Relaxed) && !BUSY.load(Relaxed) {
                 KillTimer(hwnd, 1);
             }
+            if !SCANNING.load(Relaxed) && MISSED.swap(false, Relaxed) {
+                scan_page();
+            }
             InvalidateRect(hwnd, null(), 0);
         }
         WM_TIMER if wp == 2 => script_step(hwnd),

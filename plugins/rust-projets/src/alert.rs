@@ -48,7 +48,7 @@ fn xml(title: &str, text: &str, project: u64) -> String {
     let open = format!("{SCHEME}:{project}");
     let (title, text) = (escape(title), escape(text));
     format!(
-        r#"<toast scenario="reminder" activationType="protocol" launch="{open}"><visual><binding template="ToastGeneric"><text>{title}</text><text>{text}</text></binding></visual><actions><action content="Ouvrir" activationType="protocol" arguments="{open}"/></actions></toast>"#
+        r#"<toast scenario="reminder" activationType="protocol" launch="{open}"><visual><binding template="ToastGeneric"><text>{title}</text><text>{text}</text></binding></visual><actions><action content="Ouvrir" activationType="protocol" arguments="{open}"/><action content="Fermer" activationType="system" arguments="dismiss"/></actions></toast>"#
     )
 }
 
