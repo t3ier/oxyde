@@ -1,0 +1,620 @@
+/*
+ * le logiciel d'origine — styles propres à l'application (interface d'audit du Hub, sous le contrôle de charte CAD-2).
+ * Jetons : ceux desrc/theme/tokens.css) ; composants : src/doc/composants.css, au dessin
+ * du Hub. Règles : docs/CHARTE-GRAPHIQUE.md — aucune couleur en dur (le papier : jeton --uc-papier,
+ * blanc dans les deux thèmes comme le rapport), orange réservé au focus et à la progression,
+ * sélection en anthracite, tailles 12 · 13 · 14 · 16 · 18 · 20 · 22px.
+ */
+
+html, body, #root { height: 100%; margin: 0; }
+body { overflow: hidden; background: var(--uc-fond-2); }
+.racine { height: 100%; background: var(--uc-fond-2); display: flex; flex-direction: column; }
+/* Textes indicatifs (libellés, aides, textes de champ vides) : au moins 4,5:1 sur les trois fonds, dans les
+   deux thèmes (--uc-atone seul donne 4,06:1 sur --uc-fond-3 en thème clair). Mélange de jetons, sans couleur
+   en dur : 5,04:1 au pire en clair, 5,84:1 en sombre. */
+.racine .uc-discret { color: var(--uc-texte-2); }
+.racine .uc-champ__aide { color: color-mix(in srgb, var(--uc-atone) 80%, var(--uc-texte)); }
+/* :where() garde une spécificité nulle : les marges prévues par la charte (titres de section,
+   alertes, encadrés) ne sont plus écrasées par cette remise à zéro. */
+:where(.racine) :where(h1, h2, h3, p) { margin: 0; }
+/* Titre de section : 8px avant son contenu, 24px entre deux sections (charte du Hub) */
+.racine .uc-titre-section { margin: 0 0 var(--uc-esp-8); }
+.racine .uc-titre-section:not(:first-child) { margin-top: var(--uc-esp-24); }
+.racine .uc-titre-section + .uc-discret { margin: 0 0 var(--uc-esp-12); }
+:where(.racine) button { font: inherit; }
+.grow { flex: 1 1 auto; min-width: 0; }
+.fatal { padding: var(--uc-esp-28); color: var(--uc-atone); }
+.empty-hint { padding: var(--uc-esp-12) var(--uc-esp-2); }
+.bloc-espace { margin-bottom: var(--uc-esp-16); }
+
+/* Champs : même rendu que .uc-saisie, appliqué aux champs natifs de l'application */
+.racine :where(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 var(--uc-esp-10);
+  font: inherit;
+  font-size: 12px;
+  color: var(--uc-texte);
+  background: var(--uc-fond);
+  border: 1px solid var(--uc-bord);
+  border-radius: var(--uc-rayon);
+}
+.racine :where(textarea) { height: auto; padding: var(--uc-esp-8) var(--uc-esp-10); resize: vertical; line-height: 1.5; }
+/* liste déroulante : hauteur selon son choix, au moins 34px (dessin commun : src/theme/partages.css) */
+.racine :where(select) { height: auto; }
+.racine :where(input, select, textarea)::placeholder { color: color-mix(in srgb, var(--uc-atone) 80%, var(--uc-texte)); }
+.racine :where(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea):hover:not(:disabled) { border-color: var(--uc-discret); }
+.racine :where(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea):focus { outline: none; border-color: var(--uc-orange); box-shadow: var(--uc-focus); }
+.racine :where(input[type='checkbox'], input[type='radio'], input[type='range']) { accent-color: var(--uc-anthracite); cursor: pointer; }
+.racine :where(input[type='checkbox'], input[type='radio'], input[type='range']):focus-visible { outline: 2px solid var(--uc-orange); outline-offset: 2px; }
+/* Focus clavier (ETA-1, ETA-2) : tout élément focalisable reçoit au moins un contour orange 2px quand on
+   avance avec Tab (:focus-visible : rien au clic de souris). Spécificité minimale (:where) : les dessins
+   propres à un composant (halo des boutons et des champs, contour extérieur d'une zone) passent devant. */
+:where(.racine) :where(button, a[href], summary, [role='button'], [role='radio'], [role='tab'], [role='separator'], [role='menuitem'], [tabindex]:not([tabindex='-1'])):focus-visible { outline: 2px solid var(--uc-orange); outline-offset: -2px; }
+
+.btn-icone-danger:hover:not(:disabled) { background: var(--uc-erreur-doux); color: var(--uc-erreur); }
+.uc-btn .ti { flex: none; }
+
+
+
+.societes { display: flex; flex-direction: column; gap: var(--uc-esp-12); }
+.societe { border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); background: var(--uc-fond); padding: var(--uc-esp-14) var(--uc-esp-16); }
+.societe--groupe { background: var(--uc-fond-2); border-left: 3px solid var(--uc-texte-2); border-radius: 0 var(--uc-rayon) var(--uc-rayon) 0; }
+.societe__titre { display: flex; align-items: center; gap: var(--uc-esp-8); font-weight: 600; color: var(--uc-texte); margin-bottom: var(--uc-esp-12); }
+.societe__titre .ti { color: var(--uc-atone); font-size: 16px; }
+
+/* ---- Éditeur ---- */
+.app { min-height: 0; }
+.workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(480px, 1fr) 6px 42%; }
+.separateur { cursor: col-resize; background: var(--uc-bord); touch-action: none; }
+/* survol et glisser en gris (ETA-3) ; à la souris seulement, sans arrêt au Tab (ETA-7) */
+.separateur:hover, .separateur:active { background: var(--uc-discret); }
+.editor { overflow: auto; min-width: 0; }
+
+/* Arbre des chapitres */
+.grip { color: var(--uc-discret); cursor: grab; display: inline-flex; align-items: center; flex: none; font-size: 16px; }
+
+/* Chapitre */
+.chapter-editor { max-width: 920px; margin: 0 auto; padding: var(--uc-esp-24) var(--uc-esp-28) var(--uc-esp-28); }
+.chapter-head { display: flex; align-items: center; gap: var(--uc-esp-10); margin-bottom: var(--uc-esp-16); padding-bottom: var(--uc-esp-10); border-bottom: 1px solid var(--uc-bord); }
+.chapter-num { font-size: 20px; font-weight: 600; color: var(--uc-atone); }
+.racine .chapter-title { height: auto; border-color: transparent; background: transparent; font-size: 20px; font-weight: 600; color: var(--uc-texte); padding: var(--uc-esp-2) var(--uc-esp-6); }
+.racine .chapter-title:hover { border-color: var(--uc-bord); }
+/* titre d'un chapitre du modèle : lecture seule, rien ne bouge au survol (CHP-6) */
+.racine .chapter-title[readonly]:hover { border-color: transparent; cursor: default; }
+
+/* Blocs de contenu */
+.block { position: relative; background: var(--uc-fond); border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); margin-bottom: var(--uc-esp-12); }
+/* outils du bloc (monter, descendre, supprimer) : petite barre posée sur le bord haut, à droite, montrée au
+   survol du bloc ou quand le clavier y est ; le bloc n'a plus de bandeau de titre */
+.block-outils { position: absolute; top: 0; right: 12px; z-index: 1; transform: translateY(-50%); display: flex; align-items: center; gap: var(--uc-esp-2); padding: var(--uc-esp-2); background: var(--uc-fond); border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); box-shadow: var(--uc-ombre); opacity: 0; pointer-events: none; }
+.block:hover > .block-outils, .block:focus-within > .block-outils { opacity: 1; pointer-events: auto; }
+.block-head { display: flex; align-items: center; gap: var(--uc-esp-4); padding: var(--uc-esp-8) var(--uc-esp-6) 0 var(--uc-esp-14); border-bottom: 0; background: transparent; border-radius: var(--uc-rayon) var(--uc-rayon) 0 0; }
+.racine .inline-select { width: auto; height: 28px; min-height: 28px; font-size: 11px; margin-left: var(--uc-esp-8); }
+/* encadré de l'éditeur : liseré 3px et fond doux de son type, comme dans le rapport (BLO-6) */
+.block.block-callout { border-left: 3px solid var(--uc-alerte); }
+.block.callout-warning { border-left-color: var(--uc-alerte); background: var(--uc-alerte-doux); }
+.block.callout-positive { border-left-color: var(--uc-succes); background: var(--uc-succes-doux); }
+.block.callout-info { border-left-color: var(--uc-info); background: var(--uc-info-doux); }
+.block.callout-measures { border-left-color: var(--uc-anthracite); background: var(--uc-fond-2); }
+.block-pagebreak { background: var(--uc-fond-2); }
+/* encadrés composés par l'éditeur (page « Fonctionnement »…) : comme dans le rapport, une ligne seule n'a pas
+   de puce, plusieurs lignes ont la puce ronde orange de toutes les listes (composants.css, BLO-7) */
+.uc-encadre .uc-liste > li:only-child { padding-left: 0; }
+.uc-encadre .uc-liste > li:only-child::before { display: none; }
+.pagebreak-line { text-align: center; color: var(--uc-atone); font-size: 11px; padding: var(--uc-esp-10) 0; }
+.block-options { display: flex; gap: var(--uc-esp-16); align-items: center; padding: var(--uc-esp-10) var(--uc-esp-14); font-size: 11px; color: var(--uc-texte-2); }
+.block-options.wrap { flex-wrap: wrap; }
+.block-options label { display: inline-flex; align-items: center; gap: var(--uc-esp-8); min-width: 0; max-width: 100%; }
+.racine .block-options select { width: auto; height: 28px; min-height: 28px; max-width: min(560px, 100%); font-size: 11px; }
+/* Barre « Ajouter » : un seul aspect (AJO-2) */
+:is(.add-block) { display: flex; align-items: center; gap: var(--uc-esp-6); flex-wrap: wrap; padding: var(--uc-esp-8) var(--uc-esp-12); border: 0; border-radius: var(--uc-rayon); background: var(--uc-fond-3); margin: 0 0 var(--uc-esp-16); }
+:is(.add-block) .uc-champ__libelle { margin: 0 var(--uc-esp-4) 0 0; }
+.menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; background: var(--uc-fond); border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); box-shadow: var(--uc-ombre-forte); padding: var(--uc-esp-4); min-width: 240px; display: flex; flex-direction: column; }
+.menu button { border: 0; background: none; text-align: left; padding: var(--uc-esp-6) var(--uc-esp-10); border-radius: 4px; cursor: pointer; font-size: 12px; color: var(--uc-texte); }
+.menu button:hover:not(:disabled) { background: var(--uc-fond-3); }
+.menu button:focus-visible { outline: 2px solid var(--uc-orange); outline-offset: -2px; }
+/* action impossible à cet endroit (première ligne : « Monter »…) : grisée, pas masquée (ICB-3, ETA-4) */
+.menu button:disabled { opacity: 0.45; cursor: not-allowed; background: none; }
+
+
+/* Images */
+.images-block.drag-over { background: var(--uc-fond-2); }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--uc-esp-10); padding: var(--uc-esp-4) var(--uc-esp-14) var(--uc-esp-14); }
+.thumb { margin: 0; position: relative; display: flex; flex-direction: column; gap: var(--uc-esp-6); }
+.thumb-img { position: relative; background: var(--uc-fond-2); border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); height: 130px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.thumb-img img { max-width: 100%; max-height: 100%; object-fit: contain; padding-bottom: var(--uc-esp-28); }
+.thumb-actions { position: absolute; top: 4px; right: 4px; display: none; background: var(--uc-fond); border-radius: var(--uc-rayon); box-shadow: var(--uc-ombre); }
+.thumb:hover .thumb-actions, .thumb:focus-within .thumb-actions { display: inline-flex; align-items: center; }
+/* croix de suppression, en haut à gauche de l'image (bloc d'images, logo du client) : au survol et au clavier */
+.image-supprimer { position: absolute; top: 6px; left: 6px; z-index: 1; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--uc-fond); color: var(--uc-texte); box-shadow: var(--uc-ombre); cursor: pointer; font-size: 14px; opacity: 0; }
+.thumb-img:hover .image-supprimer, .logo-client__image:hover .image-supprimer, .image-supprimer:focus-visible { opacity: 1; }
+.image-supprimer:hover { background: var(--uc-erreur-doux); color: var(--uc-erreur); }
+.image-supprimer:focus-visible { outline: none; box-shadow: var(--uc-focus); }
+/* légende dans le cadre de l'image, sur sa partie basse */
+.racine .thumb-caption { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; width: 100%; height: 28px; font-size: 11px; border: 0; border-top: 1px solid var(--uc-bord); border-radius: 0; background: color-mix(in srgb, var(--uc-fond) 88%, transparent); }
+.racine .thumb-caption:focus { background: var(--uc-fond); }
+.thumb-add { height: 130px; border: 1px solid var(--uc-discret); border-radius: var(--uc-rayon); background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--uc-esp-4); color: var(--uc-texte); padding: var(--uc-esp-8); text-align: center; font-size: 12px; font-weight: 600; }
+.thumb-add .ti { width: 24px; height: 24px; color: var(--uc-texte-2); }
+.thumb-add:hover:not(:disabled) { background: var(--uc-fond-2); }
+.thumb-add:focus-visible { outline: none; border-color: var(--uc-orange); box-shadow: var(--uc-focus); }
+.thumb-add small { color: var(--uc-atone); font-size: 11px; font-weight: 400; }
+
+/* Tableaux éditables */
+.table-scroll { overflow-x: auto; border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); }
+.table-block { padding: var(--uc-esp-12) var(--uc-esp-14) var(--uc-esp-14); display: flex; flex-direction: column; gap: var(--uc-esp-10); }
+table.grid { border-collapse: collapse; width: 100%; }
+/* Grille : chaque cellule porte ses filets droit et bas, la première colonne le filet gauche, l'en-tête le
+   filet haut. Les actions de ligne et de colonne passent par le menu contextuel (clic droit, MenuContextuel) :
+   plus d'outils à droite des lignes ni dans les en-têtes. */
+table.grid th, table.grid td { border-right: 1px solid var(--uc-bord); border-bottom: 1px solid var(--uc-bord); padding: 0; vertical-align: top; }
+table.grid thead th { border-top: 1px solid var(--uc-bord); }
+table.grid tr > :first-child { border-left: 1px solid var(--uc-bord); }
+table.grid th { background: var(--uc-fond); min-width: 118px; }
+.th-inner { display: flex; align-items: center; }
+.racine table.grid th input { border: 0; background: transparent; border-radius: 0; height: 34px; font-size: 11px; font-weight: 600; color: var(--uc-atone); }
+.racine table.grid :is(th input, td textarea, td select):focus { box-shadow: inset 0 0 0 2px var(--uc-orange); }
+.racine table.grid td textarea, .racine table.grid td select { border: 0; border-radius: 0; background: transparent; display: block; }
+.racine table.grid td textarea { field-sizing: content; min-height: 34px; padding: var(--uc-esp-6) var(--uc-esp-10); resize: none; overflow: hidden; }
+table.grid tbody tr:hover td { background: var(--uc-fond-3); }
+/* barre « Ajouter » au-dessus d'un tableau : l'écart vient du conteneur (gap), pas de marge en plus */
+.table-block > .add-block, .mini-table > .add-block { margin: 0; }
+.racine .caption-input { font-style: italic; }
+.chart-block { padding-bottom: var(--uc-esp-14); }
+.racine .chart-block .caption-input { margin: 0 var(--uc-esp-14); width: calc(100% - 28px); }
+.racine .detail-conformite { margin: var(--uc-esp-8) var(--uc-esp-14); padding-left: var(--uc-esp-16); }
+.chart-preview { padding: var(--uc-esp-6) var(--uc-esp-14) var(--uc-esp-12); display: flex; align-items: center; justify-content: center; }
+.chart-preview svg { max-width: 460px; width: 100%; height: auto; }
+
+/* ---- Préconisations ---- */
+.recos { margin-top: var(--uc-esp-8); display: flex; flex-direction: column; gap: var(--uc-esp-12); }
+.recos-bar { display: flex; align-items: center; gap: var(--uc-esp-8); flex-wrap: wrap; }
+.reco-group { margin-top: var(--uc-esp-12); }
+.reco-card { margin-bottom: var(--uc-esp-12); border-left: 3px solid var(--uc-discret); border-radius: 0 var(--uc-rayon-panneau) var(--uc-rayon-panneau) 0; overflow: visible; }
+/* Priorités : critique = rouge plein, moyenne = ambre --uc-alerte (jamais l'orange de marque, COU-5),
+   faible = vert. Le rouge est le seul en aplat. Liseré 3px (FOR-2). */
+.reco-card.reco-erreur { border-left-color: var(--uc-erreur); }
+.reco-card.reco-alerte { border-left-color: var(--uc-alerte); }
+.reco-card.reco-succes { border-left-color: var(--uc-succes); }
+.prio-badge--critique { background: var(--uc-erreur); color: var(--uc-sur-anthracite); }
+.prio-badge--moyenne { background: var(--uc-alerte-doux); color: var(--uc-alerte); }
+.prio-badge--faible { background: var(--uc-succes-doux); color: var(--uc-succes); }
+.reco-card > header { display: flex; align-items: center; gap: var(--uc-esp-10); padding: var(--uc-esp-8) var(--uc-esp-8) var(--uc-esp-8) var(--uc-esp-12); }
+.reco-card > header:hover { background: var(--uc-fond-3); }
+.reco-bascule { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: var(--uc-esp-10); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.reco-title { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reco-theme { white-space: nowrap; }
+.reco-tools { display: inline-flex; align-items: center; }
+.reco-fields { padding: var(--uc-esp-16); border-top: 1px solid var(--uc-bord); }
+.reco-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--uc-esp-16); }
+.prio-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--uc-discret); }
+.prio-dot--erreur { background: var(--uc-erreur); border-radius: 2px; }
+.prio-dot--alerte { background: var(--uc-alerte); }
+.prio-dot--succes { background: var(--uc-succes); }
+
+/* Bibliothèque de modèles */
+.library { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--uc-esp-20); min-height: 460px; }
+.library aside { display: flex; flex-direction: column; gap: var(--uc-esp-10); min-height: 0; }
+.library-list { flex: 1; overflow: auto; border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); padding: var(--uc-esp-4); max-height: 54vh; background: var(--uc-fond); }
+.library-item { display: flex; align-items: center; gap: var(--uc-esp-10); width: 100%; border: 0; background: none; text-align: left; padding: var(--uc-esp-6) var(--uc-esp-8); border-radius: 4px; cursor: pointer; font-size: 12px; color: var(--uc-texte); }
+.library-item:hover { background: var(--uc-fond-3); }
+.library-item.selected { background: var(--uc-fond-3); font-weight: 600; }
+.library-item:focus-visible { outline: 2px solid var(--uc-orange); outline-offset: -2px; }
+.library-item small { display: block; font-weight: 400; }
+.library-edit { min-width: 0; color: var(--uc-texte); }
+.library-edit .reco-fields { padding: 0; border-top: 0; margin-bottom: var(--uc-esp-12); }
+.library-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--uc-esp-8); margin-bottom: var(--uc-esp-16); }
+
+
+/* ---- Aperçu ---- */
+.preview { background: var(--uc-fond-3); display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--uc-bord); }
+.preview-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--uc-esp-8); padding: var(--uc-esp-8) var(--uc-esp-16); background: var(--uc-fond); border-bottom: 1px solid var(--uc-bord); flex: none; font-size: 11px; font-weight: 600; color: var(--uc-atone); }
+.preview-head .uc-discret { font-weight: 400; }
+.preview-scroll { flex: 1; overflow: auto; padding: var(--uc-esp-16); min-height: 0; }
+.preview-pages { display: flex; flex-direction: column; gap: var(--uc-esp-10); }
+/* page blanche comme le papier, quel que soit le thème ; seuls les titres de chapitre y sont cliquables */
+.preview-page { position: relative; background: var(--uc-papier); box-shadow: var(--uc-ombre); cursor: default; }
+.preview-page img { width: 100%; height: 100%; display: block; user-select: none; }
+.preview-error { margin: var(--uc-esp-12); flex: none; }
+
+/* ---- Fenêtres (FEN-1, dessin commun : src/theme/partages.css) ---- */
+.pied-gauche { margin-right: auto; }
+.dialogue-texte { color: var(--uc-texte-2); white-space: pre-line; }
+/* la fenêtre se focalise elle-même quand elle n'a ni champ ni choix : pas de contour */
+.racine dialog:focus { outline: none; }
+/* ouverture (ANI-2) : l'animation de la fenêtre commune (.uc-fenetre[open], partages.css) ; ses images clés sont
+   dans la feuille du Hub, que l'audit ne charge pas */
+@keyframes uc-entree { from { opacity: 0; transform: translateY(8px); } }
+
+/* bibliothèque de préconisations remplacée au lancement : avis durable, fermé à la main, posé au bas de la pile
+   des messages communs (.uc-messages, src/theme/messages.css), qui ne prend pas les clics : lui les prend */
+.avis-bibliotheque { max-width: min(560px, calc(100vw - 40px)); box-shadow: var(--uc-ombre-forte); border-radius: var(--uc-rayon); pointer-events: auto; }
+.avis-bibliotheque .uc-alerte__texte { color: var(--uc-texte); overflow-wrap: anywhere; }
+.avis-bibliotheque__action { margin-top: var(--uc-esp-8); }
+.uc-messages:has(.avis-bibliotheque) { max-width: min(560px, calc(100vw - 40px)); }
+
+/* ---- Arbre : recherche, avancement ---- */
+.search-hit { display: block; width: 100%; text-align: left; border: 0; background: none; padding: var(--uc-esp-8) var(--uc-esp-10); border-radius: var(--uc-rayon); cursor: pointer; color: var(--uc-texte); font-size: 12px; }
+.search-hit:hover, .search-hit.selected { background: var(--uc-fond-3); }
+.search-hit:focus-visible { outline: 2px solid var(--uc-orange); outline-offset: -2px; }
+.search-hit strong { display: block; font-weight: 600; }
+.search-hit small { display: block; color: var(--uc-atone); font-size: 11px; margin-top: var(--uc-esp-2); }
+.avancement { width: 8px; height: 8px; border-radius: 50%; flex: none; margin: 0 var(--uc-esp-4); border: 1.5px solid var(--uc-discret); }
+.menu-sep { height: 1px; background: var(--uc-bord); margin: var(--uc-esp-4) 0; }
+
+/* ---- Modèles regroupés par thème ---- */
+.library-theme .library-item { padding-left: var(--uc-esp-28); }
+
+/* ---- Suivi du document, synthèse, points de contrôle ---- */
+.suivi { display: flex; flex-direction: column; gap: var(--uc-esp-16); margin-top: var(--uc-esp-16); }
+.mini-table { display: flex; flex-direction: column; gap: var(--uc-esp-8); align-items: flex-start; }
+.mini-table .table-scroll { width: 100%; }
+table.grid th.th-fixe { padding: var(--uc-esp-8) var(--uc-esp-10); text-align: left; font-size: 11px; font-weight: 600; color: var(--uc-atone); }
+.controle-entete { align-items: center; }
+.controles { list-style: none; margin: 0; padding: 0; }
+.controle { padding: var(--uc-esp-8) var(--uc-esp-12) var(--uc-esp-8) var(--uc-esp-16); border-bottom: 1px solid var(--uc-bord); }
+.controle:last-child { border-bottom: 0; }
+.controle__ligne { display: flex; align-items: center; gap: var(--uc-esp-10); font-size: 12px; }
+.controle__etat { font-size: 16px; color: var(--uc-discret); flex: none; }
+.controle--ok .controle__etat { color: var(--uc-succes); }
+.controle--ko .controle__etat { color: var(--uc-erreur); }
+.controle__choix { display: inline-flex; align-items: center; border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); overflow: hidden; flex: none; }
+.controle__btn { display: inline-flex; align-items: center; justify-content: center; height: 28px; border: 0; border-right: 1px solid var(--uc-bord); background: var(--uc-fond); padding: 0 var(--uc-esp-8); font-size: 11px; font-weight: 600; color: var(--uc-texte-2); cursor: pointer; white-space: nowrap; }
+.controle__btn:last-child { border-right: 0; }
+.controle__btn:hover { background: var(--uc-fond-3); }
+.controle__btn:focus-visible { outline: 2px solid var(--uc-orange); outline-offset: -2px; }
+.controle__btn.actif { background: var(--uc-anthracite); color: var(--uc-sur-anthracite); }
+.controle--ok .controle__btn.actif { background: var(--uc-succes); }
+.controle--ko .controle__btn.actif { background: var(--uc-erreur); }
+.racine .controle__note { margin: var(--uc-esp-8) 0 var(--uc-esp-2) var(--uc-esp-28); width: calc(100% - 28px); field-sizing: content; min-height: 34px; font-size: 11px; }
+
+/* ---- Bloc « Fonctionnement » (cases à cocher) ---- */
+.fonction { padding: var(--uc-esp-14); display: flex; flex-direction: column; gap: var(--uc-esp-14); }
+.fonction__ligne { padding: var(--uc-esp-4) 0; }
+.fonction__ligne > .uc-case { display: flex; align-items: center; }
+.fonction__ligne.cochee .uc-case span { font-weight: 600; }
+.fonction__champs { display: flex; align-items: center; flex-wrap: wrap; gap: var(--uc-esp-6); margin: var(--uc-esp-6) 0 var(--uc-esp-4) var(--uc-esp-24); }
+.racine .fonction__champs :is(input, select) { width: auto; flex: 1 1 150px; height: 28px; font-size: 11px; }
+.racine .fonction__champs .fn-nombre { flex: 0 0 90px; }
+.fonction__commentaire-champ { flex: 1 1 100%; }
+.fonction__texte { display: flex; flex-direction: column; gap: var(--uc-esp-10); background: var(--uc-fond-2); border-left: 3px solid var(--uc-texte-2); border-radius: 0 var(--uc-rayon) var(--uc-rayon) 0; padding: var(--uc-esp-12) var(--uc-esp-16); }
+.fonction__texte p { margin: 0 0 var(--uc-esp-8); line-height: 1.6; font-size: 12px; }
+.fonction__texte p:last-child { margin-bottom: 0; }
+.constat-etat { margin-left: var(--uc-esp-4); height: 18px; font-size: 11px; }
+/* Aperçu du rendu : tuiles de chiffres clés et fiches par rubrique, comme dans le rapport */
+.tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--uc-esp-8); }
+.tuile { background: var(--uc-fond-2); border-left: 3px solid var(--uc-texte-2); border-radius: 0 var(--uc-rayon) var(--uc-rayon) 0; padding: var(--uc-esp-8) var(--uc-esp-12); display: flex; flex-direction: column; gap: var(--uc-esp-2); min-width: 0; }
+.tuile strong { font-size: 16px; font-weight: 600; color: var(--uc-texte); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tuile .uc-libelle { font-size: 11px; }
+.fiches { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--uc-esp-10); }
+.fiche { padding: 0; font-size: 12px; }
+.fiche .uc-liste { padding: var(--uc-esp-8) var(--uc-esp-12) var(--uc-esp-10); }
+.fonction .uc-encadre { background: var(--uc-fond); font-size: 12px; }
+
+/* ---- Contrôle avant export, versions ---- */
+.controle-export { list-style: none; margin: 0 0 var(--uc-esp-12); padding: 0; border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); }
+.controle-export li { display: flex; align-items: center; gap: var(--uc-esp-10); padding: var(--uc-esp-8) var(--uc-esp-12); border-bottom: 1px solid var(--uc-bord); font-size: 12px; }
+.controle-export li:last-child { border-bottom: 0; }
+.controle-export strong { display: block; font-weight: 600; }
+.controle-export small { display: block; color: var(--uc-atone); font-size: 11px; }
+.version-choix { display: flex; flex-direction: column; gap: var(--uc-esp-10); align-items: flex-start; }
+.version-champs { width: 100%; padding: var(--uc-esp-4) 0 var(--uc-esp-8) var(--uc-esp-24); }
+.menu--flottant { position: fixed; z-index: 1300; min-width: 220px; max-width: 320px; }
+
+/* ---- Points de contrôle : radar, préconisation liée ---- */
+
+/* ---- Choix de la marque par logos ---- */
+.marques { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--uc-esp-8); }
+.marque { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: var(--uc-esp-6); height: 96px; padding: var(--uc-esp-10) var(--uc-esp-8) var(--uc-esp-8); border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); background: var(--uc-fond); cursor: pointer; font-size: 11px; font-weight: 600; color: var(--uc-texte-2); }
+.marque img { max-width: 100%; height: 50px; object-fit: contain; }
+.marque:hover { border-color: var(--uc-discret); }
+.marque.selected { border-color: var(--uc-anthracite); box-shadow: inset 0 0 0 1px var(--uc-anthracite); color: var(--uc-anthracite); }
+.marque:focus-visible { outline: none; border-color: var(--uc-orange); box-shadow: var(--uc-focus); }
+
+.reco-card.reco-soldee { opacity: 0.6; }
+.reco-card.reco-soldee .reco-title { text-decoration: line-through; }
+
+/* Graphiques et logos : dessinés pour un fond clair (papier), quel que soit le thème */
+[data-uc-theme='sombre'] :is(.chart-preview, .marque img, .logo-client__ligne img) { background: var(--uc-papier); border-radius: var(--uc-rayon); }
+[data-uc-theme='sombre'] .marque img { padding: var(--uc-esp-4); }
+
+/* ---- Action principale d'une page, options repliées ---- */
+.action-page { display: flex; align-items: center; gap: var(--uc-esp-12); flex-wrap: wrap; margin: 0 0 var(--uc-esp-16); }
+/* ---- Démarrage d'un audit en deux questions ---- */
+.depart__etapes { display: flex; align-items: center; gap: var(--uc-esp-6); list-style: none; margin: 0 0 var(--uc-esp-16); padding: 0; }
+.depart__etapes li { flex: 1; height: 4px; border-radius: 2px; background: var(--uc-bord); }
+.depart__etapes li.faite { background: var(--uc-discret); }
+.depart__etapes li.active { background: var(--uc-anthracite); }
+.depart__question { margin: 0 0 var(--uc-esp-16); font-size: 20px; font-weight: 600; color: var(--uc-texte); }
+/* ---- Priorité : trois couleurs à cliquer ---- */
+.library-echange { display: flex; flex-wrap: wrap; align-items: center; gap: var(--uc-esp-6); justify-content: space-between; }
+/* rubrique d'un bloc « Fonctionnement » : titre de section (13/600, sans capitales : elles sont réservées aux en-têtes de tableau) */
+.fonction__section { margin: var(--uc-esp-12) 0 var(--uc-esp-4); font-size: 12px; font-weight: 600; color: var(--uc-texte); }
+.fonction__section:first-of-type { margin-top: var(--uc-esp-2); }
+.prio-ligne { display: flex; align-items: center; gap: var(--uc-esp-14); flex-wrap: wrap; }
+.prio-ligne .uc-champ__libelle { margin: 0; }
+.reco-row.empile { grid-template-columns: minmax(0, 1fr); }
+/* segments (CHX-4) : boutons accolés, option non choisie à pleine opacité sur fond neutre (ETA-5), pastille
+   de la couleur de la priorité ; option choisie en anthracite */
+.prio-choix { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 0; border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); overflow: hidden; }
+.racine .prio-choix__btn { display: inline-flex; align-items: center; gap: var(--uc-esp-6); height: 34px; padding: 0 var(--uc-esp-12); border: 0; border-right: 1px solid var(--uc-bord); border-radius: 0; background: var(--uc-fond); color: var(--uc-texte-2); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.racine .prio-choix__btn:last-child { border-right: 0; }
+.racine .prio-choix__btn:hover { background: var(--uc-fond-3); color: var(--uc-texte); }
+.racine .prio-choix__btn.selected { background: var(--uc-anthracite); color: var(--uc-sur-anthracite); }
+.preview-page canvas { display: block; width: 100%; height: 100%; }
+/* titres de chapitre : seules zones cliquables de l'aperçu */
+.racine .preview-zone { position: absolute; left: 9%; width: 82%; min-height: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.racine .preview-zone:hover { background: color-mix(in srgb, var(--uc-atone) 14%, transparent); }
+.racine .preview-zone:focus-visible { outline: 2px solid var(--uc-orange); outline-offset: 2px; }
+/* ---- Recherche dans l'audit ---- */
+.recherche__champ { margin-bottom: var(--uc-esp-10); }
+.recherche__resultats { max-height: 52vh; overflow: auto; }
+.recherche__compte { margin: 0 0 var(--uc-esp-6); font-size: 11px; }
+.barre-plus .menu button { display: flex; align-items: center; gap: var(--uc-esp-8); white-space: nowrap; }
+/* ---- Ce qu'il reste à faire ---- */
+.reste__liste { list-style: none; margin: 0 0 var(--uc-esp-12); padding: 0; }
+.reste__liste li { display: flex; align-items: center; gap: var(--uc-esp-12); padding: var(--uc-esp-10) 0; border-bottom: 1px solid var(--uc-bord); }
+.reste__liste li:last-child { border-bottom: 0; }
+.reste__liste strong { display: block; color: var(--uc-texte); font-size: 12px; font-weight: 600; }
+.reste__liste small { display: block; font-size: 11px; }
+
+/* ---- Parcours guidé : bandeau d'étapes, pied Précédent / Suivant, volet du plan ---- */
+.guide { flex: none; background: var(--uc-fond); border-bottom: 1px solid var(--uc-bord); }
+.guide-ligne { display: flex; align-items: center; gap: var(--uc-esp-4); padding: var(--uc-esp-8) var(--uc-esp-10); min-width: 0; }
+.etapes { display: flex; align-items: center; gap: var(--uc-esp-4); min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; }
+.etapes::-webkit-scrollbar { display: none; }
+/* quand des chapitres dépassent : le texte s'efface en fondu du côté où il en reste (masque : seule l'opacité du jeton compte), et une flèche y mène */
+.guide-ligne.reste-gauche .etapes { -webkit-mask-image: linear-gradient(to right, transparent 0, var(--uc-fond) 36px); mask-image: linear-gradient(to right, transparent 0, var(--uc-fond) 36px); }
+.guide-ligne.reste-droite .etapes { -webkit-mask-image: linear-gradient(to left, transparent 0, var(--uc-fond) 36px); mask-image: linear-gradient(to left, transparent 0, var(--uc-fond) 36px); }
+.guide-ligne.reste-gauche.reste-droite .etapes { -webkit-mask-image: linear-gradient(to right, transparent 0, var(--uc-fond) 36px, var(--uc-fond) calc(100% - 36px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, var(--uc-fond) 36px, var(--uc-fond) calc(100% - 36px), transparent 100%); }
+.racine .guide-fleche { flex: none; width: 28px; height: 34px; display: grid; place-items: center; border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); background: var(--uc-fond); color: var(--uc-texte); cursor: pointer; font-size: 16px; }
+.racine .guide-fleche:hover:not(:disabled) { background: var(--uc-fond-3); }
+.racine .guide-fleche:disabled { visibility: hidden; }
+.guide-ligne:not(.reste-gauche):not(.reste-droite) .guide-fleche { display: none; }
+.etape { position: relative; flex: none; display: inline-flex; flex-direction: column; justify-content: center; gap: var(--uc-esp-4); max-width: 250px; min-height: 40px; padding: var(--uc-esp-6) var(--uc-esp-12); border: 1px solid transparent; border-radius: var(--uc-rayon); background: transparent; color: var(--uc-texte-2); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.etape__ligne { display: inline-flex; align-items: center; gap: var(--uc-esp-6); min-width: 0; }
+.etape:hover { background: var(--uc-fond-3); }
+.etape.active { background: var(--uc-anthracite); border-color: var(--uc-anthracite); color: var(--uc-sur-anthracite); font-weight: 600; }
+.etape__num { font-size: 11px; font-weight: 600; color: var(--uc-atone); font-variant-numeric: tabular-nums; }
+.etape__titre { overflow: hidden; text-overflow: ellipsis; }
+.etape.masquee, .sous-chapitre.masquee { opacity: 0.45; }
+.racine .guide-ajout { flex: none; width: 34px; height: 34px; display: grid; place-items: center; margin-left: var(--uc-esp-4); border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); background: var(--uc-fond); color: var(--uc-texte-2); cursor: pointer; font-size: 16px; }
+.racine .guide-ajout:hover { background: var(--uc-fond-3); }
+/* progression : une barre sous le nom de chaque chapitre */
+.etape__barre { display: block; width: 100%; height: 3px; border-radius: 2px; background: var(--uc-bord); overflow: hidden; }
+.etape__barre.neutre { background: var(--uc-anthracite); }
+.etape.active .etape__barre.neutre { background: color-mix(in srgb, var(--uc-sur-anthracite) 55%, transparent); }
+.etape__barre > span { display: block; height: 100%; border-radius: 2px; background: var(--uc-orange); transition: width 0.2s; }
+.etape__barre.pleine > span { background: var(--uc-succes); }
+.etape.active .etape__barre:not(.neutre) { background: color-mix(in srgb, var(--uc-sur-anthracite) 30%, transparent); }
+/* glisser-déposer : repère à l'endroit du dépôt, un filet anthracite (pas une ombre : OMB-2) */
+.etape.depot-avant::before, .etape.depot-apres::after { content: ""; position: absolute; top: 0; bottom: 0; width: 3px; background: var(--uc-anthracite); }
+.etape.depot-avant::before { left: -4px; }
+.etape.depot-apres::after { right: -4px; }
+.sous-chapitre.depot-avant::before, .sous-chapitre.depot-apres::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: var(--uc-anthracite); }
+.sous-chapitre.depot-avant::before { top: -2px; }
+.sous-chapitre.depot-apres::after { bottom: -2px; }
+/* liste des sous-chapitres d'un chapitre */
+.sous-menu { min-width: 300px; max-width: 380px; max-height: 70vh; overflow: auto; }
+.racine .menu button.sous-chapitre { position: relative; display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; column-gap: var(--uc-esp-6); row-gap: var(--uc-esp-4); width: 100%; padding: var(--uc-esp-6) var(--uc-esp-10); cursor: pointer; }
+.sous-chapitre .etape__titre { grid-column: 3; text-align: left; }
+.sous-chapitre .etape__barre { grid-column: 1 / -1; }
+.sous-chapitre.discrete { grid-template-columns: 1fr; font-style: italic; color: var(--uc-texte-2); }
+.sous-chapitre.discrete .etape__titre { grid-column: 1; }
+.racine .menu button.sous-chapitre.active { background: var(--uc-fond-3); font-weight: 600; }
+.racine .menu--flottant button { display: flex; align-items: center; gap: var(--uc-esp-8); }
+.racine .menu button.danger { color: var(--uc-erreur); }
+.racine .menu button.danger:hover:not(:disabled) { background: var(--uc-erreur-doux); }
+/* menu contextuel (clic droit sur une ligne ou un en-tête de tableau) : menu flottant posé au curseur,
+   rendu en portail dans .uc-racine, au-dessus des fenêtres (z-index 1300, échelle 2.7) */
+.menu-contexte { user-select: none; }
+.guide-pied { position: sticky; bottom: 0; z-index: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--uc-esp-12); padding: var(--uc-esp-10) var(--uc-esp-28); background: var(--uc-fond); border-top: 1px solid var(--uc-bord); }
+.guide-pied > :first-child { justify-self: start; }
+.guide-pied > :last-child { justify-self: end; grid-column: 3; }
+.guide-suivant { max-width: 100%; }
+.guide-suivant__texte { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+/* éditeur avec pied Précédent / Suivant (classe posée par App.tsx : un :has() ici recalculait les styles
+   de toute la page à chaque frappe) */
+.editor.editor--pied { display: flex; flex-direction: column; }
+.editor.editor--pied > :first-child { flex: 1 0 auto; width: 100%; box-sizing: border-box; }
+
+
+
+/* ---- Plan de sauvegarde guidé ---- */
+.plan-guide { gap: var(--uc-esp-16); }
+.pastilles { display: flex; flex-wrap: wrap; gap: var(--uc-esp-8); align-items: center; }
+/* choix à cocher : segments accolés (CHX-4), 34px, cadre commun au rayon 6px, choisi en anthracite, focus orange */
+.uc-segments { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0; border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); overflow: hidden; }
+.pastille { height: 34px; padding: 0 var(--uc-esp-12); border: 0; border-right: 1px solid var(--uc-bord); border-radius: 0; background: var(--uc-fond); color: var(--uc-texte); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.pastille:last-child { border-right: 0; }
+.pastille:hover { background: var(--uc-fond-3); }
+.pastille.selected { background: var(--uc-anthracite); color: var(--uc-sur-anthracite); }
+.racine .pastille:focus-visible { outline: 2px solid var(--uc-orange); outline-offset: -2px; }
+.racine .pastille-libre { width: 170px; height: 34px; font-size: 11px; }
+.categorie { margin-top: var(--uc-esp-20); }
+.categorie__titre { display: flex; align-items: center; gap: var(--uc-esp-8); margin: 0 0 var(--uc-esp-8); font-size: 12px; font-weight: 600; color: var(--uc-texte); }
+.serveur { margin-bottom: var(--uc-esp-12); display: flex; flex-direction: column; gap: var(--uc-esp-10); align-items: flex-start; }
+.serveur .societe__titre { width: 100%; margin-bottom: 0; }
+.serveur table.grid { border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); }
+
+/* ---- Logo du client ---- */
+.logo-client { margin-top: var(--uc-esp-16); }
+.logo-client__ligne { display: flex; align-items: center; gap: var(--uc-esp-10); }
+.logo-client__ligne img { height: 64px; max-width: 220px; object-fit: contain; border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); padding: var(--uc-esp-4); background: var(--uc-fond); display: block; }
+.logo-client__image { position: relative; display: inline-block; }
+.logo-client__image .image-supprimer { top: 4px; left: 4px; width: 22px; height: 22px; }
+
+
+/* ---- Aperçu : zoom ---- */
+.preview-head .grow { text-align: left; }
+.zoom-valeur { min-width: 56px; font-variant-numeric: tabular-nums; }
+
+
+/* Fenêtre étroite (RES-1) */
+@media (max-width: 999px) {
+  .library { grid-template-columns: 1fr; }
+  .library-list { max-height: 180px; }
+  .racine .uc-formulaire--2col { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .racine .uc-fenetre[open] { animation: none; }
+  .racine * { transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* ==== Interface allégée ================================================== */
+/* -- Textes longs : ils passent à la ligne au lieu de sortir de leur cadre -- */
+.tuile strong, .tuile .uc-libelle { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+
+.block .table-scroll { border-width: 1px 0 0; border-radius: 0; }
+.editor .uc-panneau .table-scroll { border-radius: var(--uc-rayon); }
+
+
+/* -- Outils affichés au survol ou quand le clavier est dans le bloc -- */
+.block-head .uc-btn--icone { opacity: 0; }
+.block:hover .block-head .uc-btn--icone, .block:focus-within .block-head .uc-btn--icone { opacity: 1; }
+
+
+/* -- Barre des chapitres : numéros discrets -- */
+.etape.active .etape__num { color: inherit; opacity: 0.6; }
+
+/* -- Grilles de l'éditeur : les filets des cellules suffisent, pas de cadre autour -- */
+.block .table-scroll, .editor .uc-panneau .table-scroll { border: 0; border-radius: 0; }
+
+/* -- Constats rédigés : les encadrés seuls, sans conteneur ni trait autour -- */
+.fonction__texte--nu { background: none; border-left: 0; border-radius: 0; padding: 0; }
+.fonction .fonction__texte--nu .uc-encadre { background: var(--uc-fond-2); }
+
+/* -- Rubriques de « Fonctionnement » et des constats : catégories pliables communes (CategoriePliable,
+   PLI-1) ; les cases sont en retrait sous le titre de la catégorie (ESP-2) -- */
+.fonction__categories .fonction__ligne { padding-left: var(--uc-esp-24); }
+.cat-pliable { margin-top: var(--uc-esp-8); border-bottom: 1px solid var(--uc-bord); }
+.cat-pliable--ouverte { padding-bottom: var(--uc-esp-12); }
+.cat-pliable__titre { margin: 0; }
+.cat-pliable__bascule {
+  display: flex; align-items: center; gap: var(--uc-esp-8); width: 100%;
+  padding: var(--uc-esp-8) var(--uc-esp-4); border: 0; background: none; cursor: pointer;
+  font: inherit; color: inherit; text-align: left; border-radius: var(--uc-rayon);
+}
+.cat-pliable__bascule:hover { background: var(--uc-fond-3); }
+.cat-pliable__bascule:focus-visible { outline: 2px solid var(--uc-orange); outline-offset: -2px; }
+.cat-pliable__bascule .ti { color: var(--uc-discret); }
+.cat-pliable--ouverte > .cat-pliable__titre { margin-bottom: var(--uc-esp-8); }
+
+/* -- Points de contrôle affichés sous le graphique de conformité -- */
+.controle-integre { margin-top: var(--uc-esp-28); }
+
+/* Tableaux : pleine largeur, colonnes réparties selon leur contenu
+   Comme dans le rapport : le tableau occupe toute la largeur et le navigateur (disposition « auto »)
+   répartit les colonnes d'après deux mesures de chacune. Largeur naturelle : sa ligne la plus longue,
+   que donne un calque invisible (::after) portant le même texte que le champ, posé par-dessus en position
+   absolue. Largeur minimale : son plus long mot, le calque ne coupant pas les mots (un mot de plus de 18
+   caractères y reçoit une coupure tous les 14 caractères, voir texteDeMesure). Une colonne courte
+   (cellule-auto--court) ne passe jamais à la ligne. Une liste (Système, État) est posée de même sur un
+   calque portant son choix (cellule-choix) : la colonne prend la largeur du choix affiché, pas celle de
+   l'option la plus longue. S'il reste de la place, chaque colonne s'élargit selon
+   sa largeur naturelle ; sinon les colonnes longues passent à la ligne, aux espaces. */
+.table-block table.grid--contenu { width: 100%; table-layout: auto; }
+table.grid--contenu th { min-width: 0; position: relative; }
+.cellule-auto { position: relative; display: block; flex: 1 1 auto; min-width: 5ch; font-size: 12px; line-height: 1.5; }
+.cellule-auto::after, .racine table.grid--contenu .cellule-auto > textarea {
+  box-sizing: border-box;
+  padding: var(--uc-esp-6) var(--uc-esp-10);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.racine table.grid--contenu .cellule-auto > textarea { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; field-sizing: fixed; resize: none; overflow: hidden; border: 0; border-radius: 0; background: transparent; }
+.racine table.grid--contenu th textarea:focus { box-shadow: inset 0 0 0 2px var(--uc-orange); }
+/* le calque ne coupe pas les mots : la colonne ne descend pas sous son plus long mot (le champ, lui, coupe
+   où il faut si la colonne est plus étroite) ; 2 px de marge en plus : le champ, arrondi au pixel, ne coupe
+   pas un mot qui tient tout juste */
+.cellule-auto::after { content: attr(data-texte) ' '; display: block; min-height: 34px; visibility: hidden; pointer-events: none; overflow-wrap: normal; padding-right: var(--uc-esp-12); }
+/* colonne courte : son contenu reste sur une ligne */
+.cellule-auto--court::after, .racine table.grid--contenu .cellule-auto--court > textarea { white-space: pre; }
+/* liste sur son calque : place à droite pour la flèche (28px, avec un écart de 4px entre le choix et la flèche) */
+.cellule-choix::after { padding-right: var(--uc-esp-28); }
+.racine table.grid--contenu .cellule-choix > select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; gap: var(--uc-esp-4); }
+
+/* ==== Harmonie visuelle ================================================== */
+/* -- Listes déroulantes : texte et flèche sur la même ligne -- */
+.racine table.grid td select { display: flex; align-items: center; }
+/* hauteur des listes compactes : celle des champs voisins (et non 34 px imposés partout) */
+.racine .fonction__champs select { min-height: 28px; }
+.racine select:is(.inline-select, .block-options select, .fonction__champs select) { padding-block: 0; }
+
+/* -- Barres de défilement à la charte (fines, sans flèches), dans les deux thèmes -- */
+.racine ::-webkit-scrollbar { width: 10px; height: 10px; }
+.racine ::-webkit-scrollbar-track, .racine ::-webkit-scrollbar-corner { background: transparent; }
+.racine ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--uc-atone) 40%, transparent); border: 2px solid transparent; border-radius: 5px; background-clip: padding-box; }
+.racine ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--uc-atone) 70%, transparent); }
+.racine ::-webkit-scrollbar-button { display: none; }
+
+/* -- Cases à cocher : une seule taille (celle des cases de la charte) -- */
+.racine :where(input[type='checkbox'], input[type='radio']) { width: 16px; height: 16px; }
+
+
+
+/* -- Encadrés rédigés : teinte et titre de leur type, comme dans le rapport -- */
+.fonction .uc-encadre.uc-encadre--alerte { background: var(--uc-alerte-doux); }
+.fonction .uc-encadre.uc-encadre--succes { background: var(--uc-succes-doux); }
+.fonction .uc-encadre.uc-encadre--info { background: var(--uc-info-doux); }
+.fonction .uc-encadre__titre { font-weight: 600; }
+.fonction .uc-encadre--alerte .uc-encadre__titre { color: var(--uc-alerte); }
+.fonction .uc-encadre--succes .uc-encadre__titre { color: var(--uc-succes); }
+.fonction .uc-encadre--info .uc-encadre__titre { color: var(--uc-info); }
+
+
+
+.reste__liste li > .ti { flex: none; }
+
+/* listes (OS, état) : largeur de leur choix le plus long, dans la même limite */
+.racine table.grid--contenu td select { width: 100%; min-width: 9ch; max-width: calc(18ch + 30px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* en-tête : même gabarit, 12/600 atone ; ses mots ne sont pas coupés quand le tableau doit se resserrer (comme dans le rapport) */
+.cellule-auto--entete::after, .racine table.grid--contenu .cellule-auto--entete > textarea { padding: var(--uc-esp-8) var(--uc-esp-10); font-size: 11px; font-weight: 600; line-height: 1.5; color: var(--uc-atone); overflow-wrap: break-word; }
+
+/* jamais de texte à droite d'un bouton. Dans une rangée d'actions (.bouton-aide et .action-page), les boutons restent côte à côte et tout autre enfant
+   (aide, état, source) passe sur sa propre ligne, sous les boutons. */
+.bouton-aide, .action-page { display: flex; flex-wrap: wrap; align-items: center; }
+:is(.bouton-aide, .action-page) > :not(button, .uc-btn, .ti) { flex: 1 0 100%; min-width: 0; margin: 0; }
+
+/* ==== Coquille de l'interface ==================================== */
+/* zone de dépôt des images atteinte au clavier */
+.images-block:focus-visible { outline: 2px solid var(--uc-orange); outline-offset: 2px; box-shadow: var(--uc-focus); }
+/* filet de sécurité : partie de l'écran qui n'a pas pu s'afficher */
+.garde { margin: var(--uc-esp-16); }
+.garde .uc-alerte__texte { overflow-wrap: anywhere; }
+.garde__action, .uc-alerte__action { margin-top: var(--uc-esp-10); }
+.editor.editor--pied > .garde:first-child { flex: none; width: auto; margin: var(--uc-esp-16) var(--uc-esp-16) auto; }
+.garde--flottante { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 1100; width: min(640px, calc(100vw - 48px)); margin: 0; box-shadow: var(--uc-ombre-forte); }
+/* aperçu impossible à calculer : message à la place des pages */
+.apercu-calcul { margin: var(--uc-esp-12); flex: none; }
+/* contrôle avant export : actions d'un point, chapitres vides regroupés */
+.controle-export__actions { display: flex; align-items: center; gap: var(--uc-esp-6); flex-wrap: wrap; justify-content: flex-end; flex: none; }
+.controle-export__vides { width: 100%; }
+.controle-export__vides > summary { cursor: pointer; font-size: 11px; color: var(--uc-texte-2); margin-top: var(--uc-esp-4); }
+.controle-export__vides > summary:focus-visible { outline: 2px solid var(--uc-orange); outline-offset: 2px; }
+.controle-export__vides ul { list-style: none; margin: var(--uc-esp-6) 0 0; padding: 0; }
+.controle-export__vides li { border-bottom: 0; padding: var(--uc-esp-4) 0; }
+.controle-export li.controle-export__ligne-vides { flex-wrap: wrap; }
+/* liste des chapitres vides dépliée : icône et « Masquer du rapport » restent à hauteur du titre de la ligne */
+li.controle-export__ligne-vides:has(> .grow > .controle-export__vides[open]) { align-items: flex-start; }
+li.controle-export__ligne-vides:has(> .grow > .controle-export__vides[open]) > .ti { margin-top: var(--uc-esp-2); }
+.racine :is(.controle-export, .reste__liste) small { color: var(--uc-texte-2); }
+.reste__liste .controle-export__vides li { border-bottom: 0; padding: var(--uc-esp-4) 0; }
+
+/* pas de barre propre à l'audit. Ses outils utiles (état de l'enregistrement, export PDF,
+   autres actions) sont posés par App.tsx sur la ligne du fil d'Ariane du Hub. */
+/* le menu « Plus d'actions », ouvert depuis la ligne du fil d'Ariane du Hub : en haut à droite du cadre */
+.menu-du-hub { top: 4px; right: 12px; left: auto; }
+
+/* Icônes en SVG (charte du Hub, ICO-1) : posées sur la ligne du texte comme l'était le caractère de la police. */
+.ti { flex: none; vertical-align: -0.125em; }
+
+/* exemplaires supplémentaires d'une case du bloc « Fonctionnement » (second pare-feu, autre box…). */
+.fonction__autre { align-items: center; margin-top: var(--uc-esp-6); }
+.fonction__autre-rang { flex: 0 0 100%; font-size: 11px; font-weight: 600; }
+.fonction__ajouter { margin: var(--uc-esp-6) 0 var(--uc-esp-4) var(--uc-esp-24); }
+.racine .reco-saut { display: flex; align-items: center; gap: var(--uc-esp-8); }
+/* case « Afficher le graphique « État des postes » » sous le tableau des postes. */
+.racine .table-graphique { margin-top: var(--uc-esp-8); }

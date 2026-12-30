@@ -14,12 +14,14 @@ pub const TITRE_COPIE: &str = "Enregistrer une copie sous";
 /// Nom du filtre des boîtes d'audit (extension [`EXTENSION`]).
 pub const NOM_FILTRE: &str = "Document technique";
 /// Extension des audits, sans le point.
-pub const EXTENSION: &str = "audit";
+pub const EXTENSION: &str = "oxydoc";
+/// Ancienne extension, toujours lue.
+pub const ANCIENNE_EXTENSION: &str = "audit";
 /// Titre de la boîte « Enregistrer sous » de l'export PDF (`render_pdf`).
 pub const TITRE_PDF: &str = "Exporter le rapport en PDF";
 
 /// Extension des audits avec son point, telle qu'elle est ajoutée aux noms.
-const POINT_AUDIT: &str = ".audit";
+const POINT_AUDIT: &str = ".oxydoc";
 
 /// `{ sessionId, path }` (`Session`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -96,6 +98,12 @@ pub fn nouveau(chemins: &Chemins, sessions: &Sessions, audit: &Json) -> Resultat
     let _un_nom_a_la_fois = fichiers::verrou(&CHOIX_DU_NOM);
     let fichier = propose_sans_verrou(chemins, audit)?;
     creer_verrouille(chemins, sessions, audit, &fichier)
+}
+
+/// Création au chemin choisi par l'utilisateur.
+pub fn nouveau_dans(chemins: &Chemins, sessions: &Sessions, audit: &Json, destination: &Path) -> Resultat<SessionCreee> {
+    let _un_enregistrement_a_la_fois = session::verrou_des_dossiers();
+    creer_verrouille(chemins, sessions, audit, destination)
 }
 
 /// Commande `audit_open` une fois le fichier connu (01 § 3.3) : fichier inexistant →

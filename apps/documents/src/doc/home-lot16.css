@@ -1,0 +1,5 @@
+/* Choix de l'auditeur, tous les logos sur une seule ligne. */
+.marques.marques--ligne { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--uc-esp-6); }
+.marques--ligne .marque { flex: 1 1 0; min-width: 0; height: 72px; padding: var(--uc-esp-6) var(--uc-esp-4); gap: var(--uc-esp-4); font-size: 11px; }
+.marques--ligne .marque img { height: 34px; max-width: 100%; }
+.marques--ligne .marque span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

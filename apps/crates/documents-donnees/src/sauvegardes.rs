@@ -8,7 +8,7 @@ use crate::Chemins;
 pub const COPIES_GARDEES: usize = 10;
 
 /// Fin de nom des copies.
-const SUFFIXE: &str = ".audit.bak";
+const SUFFIXE: &str = ".oxydoc.bak";
 
 /// `backupExisting` : si `fichier` existe, le copie dans `Audits\Sauvegardes` sous
 /// `<nom sans .audit> <AAAA-MM-JJ-HH-mm>.audit.bak` (horodatage **UTC** à la minute), puis ne
@@ -54,7 +54,7 @@ fn est_une_copie_de(prefixe: &str, copie: &str) -> bool {
 /// `path.basename(file, '.audit')` : l'extension n'est retirée que si elle est écrite ainsi,
 /// en minuscules, et que le nom ne se réduit pas à elle.
 fn nom_sans_extension(nom: &str) -> &str {
-    match nom.strip_suffix(".audit") {
+    match nom.strip_suffix(".oxydoc") {
         Some(base) if !base.is_empty() => base,
         _ => nom,
     }

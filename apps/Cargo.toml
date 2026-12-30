@@ -1,7 +1,7 @@
 # Applications d'Oxyde à interface web. Espace de travail séparé : leurs dépendances (Typst, Tauri)
 # ne ralentissent pas la compilation d'Oxyde. Versions reprises du Cargo.lock d'origine (rendu identique).
 [workspace]
-members = ["crates/documents-donnees", "crates/documents-rendu"]
+members = ["crates/documents-donnees", "crates/documents-rendu", "documents/src-tauri"]
 resolver = "2"
 
 [workspace.package]
@@ -29,6 +29,12 @@ typst-svg = "=0.14.2"
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 windows = "0.62.2"
+
+tauri = { version = "2.12.6" }
+tauri-build = { version = "2.7.5", features = [] }
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-opener = "2.7.3"
+tauri-plugin-dialog = "2.8.4"
 
 # Sans LTO : reconstruction bien plus rapide pour un exe à peine plus gros.
 [profile.release]

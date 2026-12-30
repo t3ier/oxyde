@@ -1,3 +1,4 @@
 target/
 node_modules/
 dist/
+documents/src-tauri/gen/

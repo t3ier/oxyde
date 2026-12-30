@@ -1,0 +1,239 @@
+/*
+ * Interface d'audit — classes de composants uc-*, alignées sur celles du Hub.
+ * Jetons : ceux desrc/theme/tokens.css, importé par src/doc/main.tsx). Les classes communes
+ * au Hub ont ici le même dessin que dans src/doc/composants.css ; celles propres à l'audit
+ * (encadrés, panneaux à en-tête…) sont dessinées selon docs/CHARTE-GRAPHIQUE.md ; pastille, encadré
+ * d'état, fenêtre, champ à loupe et listes déroulantes sont dans src/theme/partages.css (communs).
+ * Aucune couleur en dur ; tailles dans l'échelle de la charte (TYP-1) ; orange réservé au focus clavier (COU-5) ; sélection en anthracite (COU-4).
+ */
+
+/* ---------- Base ---------- */
+.uc-racine {
+  font: 12px/1.5 var(--uc-police);
+  color: var(--uc-texte);
+  background: var(--uc-fond);
+  -webkit-font-smoothing: antialiased;
+}
+body.uc-racine,
+body:has(.uc-racine) { margin: 0; }
+.uc-racine *,
+.uc-racine *::before,
+.uc-racine *::after { box-sizing: border-box; }
+
+.uc-num { font-variant-numeric: tabular-nums; } /* TYP-5 */
+
+/* ---------- Typographie (TYP-1, TYP-2, TYP-3) ---------- */
+.uc-discret { color: var(--uc-atone); font-size: 11px; }
+
+/* CHP-1 : libellé d'un champ, 12/600, sans capitales */
+.uc-libelle { display: block; font-size: 11px; font-weight: 600; }
+/* SEC-1 : titre de section 13/600 à la couleur du texte, sans capitales (réservées aux en-têtes de
+   tableau), 8px avant son contenu ; même dessin que dans le Hub */
+.uc-titre-section {
+  display: flex;
+  align-items: center;
+  gap: var(--uc-esp-8);
+  margin: 0 0 var(--uc-esp-8);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--uc-texte);
+  line-height: 1.5;
+}
+.uc-note { font-size: 11px; color: var(--uc-atone); }
+
+/* ---------- Icônes : couleur héritée, ou couleur d'état (jamais l'orange en décor) ---------- */
+.uc-icone--atone { color: var(--uc-atone); }
+.uc-icone--alerte { color: var(--uc-alerte); }
+
+/* ---------- BTN-1 : boutons (même dessin que le Hub) ---------- */
+.uc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--uc-esp-6);
+  height: 34px; /* HAU-1 */
+  padding: 0 var(--uc-esp-14);
+  border: 1px solid var(--uc-bord);
+  border-radius: var(--uc-rayon);
+  background: var(--uc-fond);
+  color: var(--uc-texte);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer; /* ANI-1 : survol immédiat, sans transition */
+}
+.uc-btn:hover:not(:disabled) { background: var(--uc-fond-3); border-color: var(--uc-discret); }
+.uc-btn:focus-visible { outline: none; box-shadow: var(--uc-focus); border-color: var(--uc-orange); }
+.uc-btn:disabled,
+.uc-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+/* secondaire = le bouton par défaut du Hub (bordé) ; la classe reste pour le code de l'audit */
+.uc-btn--secondaire { background: var(--uc-fond); border-color: var(--uc-bord); color: var(--uc-texte); }
+.uc-btn--primaire { background: var(--uc-anthracite); border-color: var(--uc-anthracite); color: var(--uc-sur-anthracite); }
+.uc-btn--primaire:hover:not(:disabled) { background: var(--uc-anthracite-2); border-color: var(--uc-anthracite-2); }
+.uc-btn--discret { background: transparent; border-color: transparent; color: var(--uc-texte-2); }
+.uc-btn--discret:hover:not(:disabled) { border-color: transparent; color: var(--uc-texte); }
+.uc-btn--danger { border-color: var(--uc-erreur); color: var(--uc-erreur); }
+.uc-btn--danger:hover:not(:disabled) { background: var(--uc-erreur-doux); border-color: var(--uc-erreur); }
+.uc-btn--petit { height: 28px; padding: 0 var(--uc-esp-8); font-size: 11px; }
+.uc-btn--icone { width: 34px; padding: 0; }
+.uc-btn--petit.uc-btn--icone { width: 28px; }
+
+/* ---------- PAN-1, PAN-3 : panneau (encadré de page), rayon 10px, sans ombre (OMB-1) ; dans l'audit, son
+   contenu est dans __corps (16px, MAR-1), sous un en-tête facultatif ---------- */
+.uc-panneau {
+  position: relative;
+  background: var(--uc-fond);
+  border: 1px solid var(--uc-bord);
+  border-radius: var(--uc-rayon-panneau);
+  overflow: hidden;
+}
+.uc-panneau__entete {
+  display: flex;
+  align-items: center;
+  gap: var(--uc-esp-12);
+  padding: var(--uc-esp-12) var(--uc-esp-16);
+  border-bottom: 1px solid var(--uc-bord);
+}
+.uc-panneau__titre { margin: 0; font-size: 16px; font-weight: 600; color: var(--uc-texte); }
+.uc-panneau__actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--uc-esp-8); }
+.uc-panneau__corps { padding: var(--uc-esp-16); } /* MAR-1 */
+
+/* ---------- Encadrés (mise en avant) : fond doux, liseré 3px de leur état seulement (FOR-2) ---------- */
+.uc-encadre {
+  padding: var(--uc-esp-12) var(--uc-esp-16);
+  background: var(--uc-fond-2);
+  border-radius: var(--uc-rayon);
+  color: var(--uc-texte);
+}
+.uc-encadre--succes,
+.uc-encadre--alerte,
+.uc-encadre--info { border-left: 3px solid; border-radius: 0 var(--uc-rayon) var(--uc-rayon) 0; }
+.uc-encadre--succes { border-left-color: var(--uc-succes); }
+.uc-encadre--alerte { border-left-color: var(--uc-alerte); }
+.uc-encadre--info { border-left-color: var(--uc-info); }
+.uc-encadre__titre { margin: 0 0 var(--uc-esp-4); font-weight: 600; color: var(--uc-texte); }
+.uc-encadre > :last-child { margin-bottom: 0; }
+
+/* ---------- Listes à puces (puce ronde 5px, jamais de carré : BLO-7) ; puce en --uc-texte-2 ---------- */
+.uc-liste { margin: 0; padding: 0; list-style: none; }
+.uc-liste > li { position: relative; padding-left: var(--uc-esp-16); margin: var(--uc-esp-4) 0; }
+.uc-liste > li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.62em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--uc-texte-2);
+}
+
+/* ---------- Formulaires (CHP-1, CHP-2) ---------- */
+.uc-champ { display: flex; flex-direction: column; gap: var(--uc-esp-4); min-width: 0; }
+.uc-champ__libelle { font-size: 11px; font-weight: 600; color: var(--uc-texte); }
+.uc-champ__requis { color: var(--uc-erreur); margin-left: var(--uc-esp-2); }
+.uc-champ__aide { font-size: 11px; color: var(--uc-atone); }
+
+.uc-saisie {
+  width: 100%;
+  min-width: 0;
+  height: 34px; /* HAU-1 */
+  padding: 0 var(--uc-esp-10);
+  font: inherit;
+  font-size: 12px;
+  color: var(--uc-texte);
+  background: var(--uc-fond);
+  border: 1px solid var(--uc-bord);
+  border-radius: var(--uc-rayon);
+}
+.uc-saisie::placeholder { color: var(--uc-atone); }
+.uc-saisie:hover:not(:disabled) { border-color: var(--uc-discret); }
+.uc-saisie:focus { outline: none; border-color: var(--uc-orange); box-shadow: var(--uc-focus); }
+.uc-saisie:disabled { background: var(--uc-fond-2); color: var(--uc-atone); cursor: not-allowed; }
+
+.uc-case {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--uc-esp-6);
+  padding: var(--uc-esp-4) var(--uc-esp-8);
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--uc-texte);
+}
+.uc-case:hover:not(:has(input:disabled)) { background: var(--uc-fond-3); }
+.uc-case:has(input:disabled) { cursor: not-allowed; }
+.uc-case input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--uc-anthracite);
+  cursor: pointer;
+}
+.uc-case input:focus-visible { outline: 2px solid var(--uc-orange); outline-offset: 2px; }
+.uc-case:not(:last-child) { margin-right: var(--uc-esp-8); }
+
+.uc-formulaire { display: grid; gap: var(--uc-esp-12); }
+.uc-formulaire--2col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* ---------- Tableaux (TAB-1, TAB-3) : intitulés 12/600 atone sans fond, cellules 6px 8px ---------- */
+.uc-tableau { width: 100%; border-collapse: collapse; font-size: 12px; }
+.uc-tableau th {
+  height: 34px;
+  padding: 0 var(--uc-esp-8);
+  text-align: left;
+  border-bottom: 1px solid var(--uc-bord);
+  background: var(--uc-fond);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--uc-atone);
+  white-space: nowrap;
+}
+.uc-tableau td {
+  padding: var(--uc-esp-6) var(--uc-esp-8);
+  border-bottom: 1px solid var(--uc-bord);
+  color: var(--uc-texte);
+  text-align: left;
+  vertical-align: middle;
+}
+.uc-tableau tbody tr:last-child td { border-bottom: 0; }
+.uc-tableau tbody tr:hover td { background: var(--uc-fond-3); }
+
+/* ---------- ONG-2 : nombre en pastille (catégories, onglets) ---------- */
+.uc-onglet__compteur {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 var(--uc-esp-6);
+  line-height: 1;
+  border-radius: 999px;
+  background: var(--uc-fond-3);
+  color: var(--uc-texte-2);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Progression : piste de 6px, rayon 2px (FOR-5) ---------- */
+.uc-progression { display: flex; flex-direction: column; gap: var(--uc-esp-6); }
+.uc-progression__entete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: 11px; color: var(--uc-texte-2); }
+.uc-progression__valeur { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--uc-texte); }
+.uc-progression__piste { height: 6px; border-radius: 2px; background: var(--uc-fond-3); overflow: hidden; }
+.uc-progression__avance { height: 100%; border-radius: 2px; background: var(--uc-anthracite); }
+
+/* ---------- VID-1 : état vide ---------- */
+.uc-vide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--uc-esp-8);
+  padding: var(--uc-esp-28) var(--uc-esp-24);
+}
+.uc-vide > .ti { width: 36px; height: 36px; color: var(--uc-discret); }
+.uc-vide__titre { margin: 0; font-size: 16px; font-weight: 600; color: var(--uc-texte); }
+.uc-vide__texte { margin: 0; max-width: 420px; color: var(--uc-texte-2); }
+.uc-vide__actions { margin-top: var(--uc-esp-8); display: flex; flex-wrap: wrap; align-items: center; gap: var(--uc-esp-8); }

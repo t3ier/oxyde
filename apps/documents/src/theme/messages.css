@@ -1,0 +1,19 @@
+/* ---------- ALE-1 : messages en bas à droite, communs au Hub et à l'audit ---------- */
+.uc-messages { position: fixed; right: 20px; bottom: 20px; z-index: 1200; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: var(--uc-esp-8); width: max-content; max-width: min(440px, calc(100vw - 40px)); pointer-events: none; } /* ZIX-1 */
+.uc-message { display: flex; align-items: center; gap: var(--uc-esp-10); max-width: 100%; padding: var(--uc-esp-10) var(--uc-esp-8) var(--uc-esp-10) var(--uc-esp-12); border: 1px solid var(--uc-bord); border-left: 3px solid var(--uc-info); border-radius: 0 var(--uc-rayon) var(--uc-rayon) 0; background: var(--uc-fond); color: var(--uc-texte); box-shadow: var(--uc-ombre-forte); pointer-events: auto; animation: uc-message-entree 0.2s ease-out both; }
+.uc-message > svg { flex: none; color: var(--uc-info); }
+.uc-message--succes { border-left-color: var(--uc-succes); }
+.uc-message--succes > svg { color: var(--uc-succes); }
+.uc-message--alerte { border-left-color: var(--uc-alerte); }
+.uc-message--alerte > svg { color: var(--uc-alerte); }
+.uc-message--erreur { border-left-color: var(--uc-erreur); }
+.uc-message--erreur > svg { color: var(--uc-erreur); }
+.uc-message--sortie { animation: uc-message-sortie 0.2s ease-in both; pointer-events: none; }
+.uc-message__contenu { flex: 1; min-width: 0; }
+.uc-message__texte { margin: 0; overflow-wrap: anywhere; user-select: text; }
+.uc-message__action { margin-top: var(--uc-esp-8); }
+@keyframes uc-message-entree { from { opacity: 0; transform: translateY(8px); } }
+@keyframes uc-message-sortie { to { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .uc-message, .uc-message--sortie { animation: none !important; }
+}

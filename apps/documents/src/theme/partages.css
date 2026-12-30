@@ -1,0 +1,123 @@
+/* Composants communs au Hub et à l'interface d'audit (chargée par les deux : src/main.tsx et
+   src/doc/main.tsx). Un composant n'a qu'un dessin : il est ici, nulle part ailleurs. */
+
+/* ---------- PAS-1 : pastille (étiquette en pilule) ; STA-1 : couleur du statut d'un ticket ---------- */
+/* PAS-1 : fond neutre un ton plus soutenu (--uc-bord) : sur le fond d'un panneau, --uc-fond-3 se distinguait à peine */
+/* ALI-1 : aucune retouche optique : les métriques de Manrope sont recentrées dans manrope.css, la pilule est symétrique (20px, texte centré) */
+.uc-pastille { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 20px; padding: 0 var(--uc-esp-8); line-height: 1; white-space: nowrap; /* STA-1 : jamais sur deux lignes */ border-radius: 999px; background: var(--uc-bord); color: var(--uc-texte-2); font-size: 11px; font-weight: 600; }
+.uc-pastille--alerte { background: var(--uc-alerte-doux); color: var(--uc-alerte); }
+.uc-pastille--succes { background: var(--uc-succes-doux); color: var(--uc-succes); }
+.uc-pastille--info { background: var(--uc-info-doux); color: var(--uc-info); }
+.uc-pastille--erreur { background: var(--uc-erreur-doux); color: var(--uc-erreur); }
+
+/* ---------- ERR-1 : encadré d'état, un seul pour le Hub et l'audit ---------- */
+.uc-alerte { display: flex; align-items: center; gap: var(--uc-esp-8); padding: var(--uc-esp-10) var(--uc-esp-12); border-radius: var(--uc-rayon); background: var(--uc-info-doux); color: var(--uc-texte); user-select: text; }
+.uc-alerte > svg { flex: none; color: var(--uc-info); }
+.uc-alerte__contenu { flex: 1; min-width: 0; }
+.uc-alerte__titre { margin: 0 0 var(--uc-esp-2); font-weight: 600; }
+.uc-alerte__texte { margin: 0; }
+.uc-alerte--succes { background: var(--uc-succes-doux); }
+.uc-alerte--succes > svg { color: var(--uc-succes); }
+.uc-alerte--alerte { background: var(--uc-alerte-doux); }
+.uc-alerte--alerte > svg { color: var(--uc-alerte); }
+.uc-alerte--erreur { background: var(--uc-erreur-doux); }
+.uc-alerte--erreur > svg { color: var(--uc-erreur); }
+
+/* ---------- FEN-1 : fenêtre modale (<dialog>), RES-4 : ses trois tailles ---------- */
+.uc-fenetre {
+  width: 500px;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
+  padding: var(--uc-esp-20) var(--uc-esp-24);
+  border: 1px solid var(--uc-bord);
+  border-radius: var(--uc-rayon-panneau);
+  background: var(--uc-fond);
+  color: var(--uc-texte);
+  box-shadow: var(--uc-ombre-forte);
+}
+.uc-fenetre[open] { animation: uc-entree 0.2s ease-out; } /* ANI-2 */
+.uc-fenetre::backdrop { background: var(--uc-voile); }
+/* SUP-1 : popup, calendrier ou panneau en attente que les pages web soient masquées : invisibles, sans mouvement */
+[data-attente] { visibility: hidden; animation: none; }
+.uc-fenetre__tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--uc-esp-12); margin-bottom: var(--uc-esp-8); }
+.uc-fenetre__titre { font-size: 18px; font-weight: 600; line-height: 1.3; }
+/* corps et pied (fenêtres de l'audit) : la fenêtre défile entière, comme <Fenetre> ; dans une fenêtre --large
+   (hauteur fixe), seul le corps défile. Pied : boutons en bas à droite, « Annuler » avant la primaire */
+.uc-fenetre--large > .uc-fenetre__corps { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.uc-fenetre__pied { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--uc-esp-8); padding-top: var(--uc-esp-16); }
+.uc-fenetre--large { width: calc(100vw - 48px); height: calc(100vh - 48px); display: flex; flex-direction: column; }
+.uc-fenetre--large[open] { display: flex; }
+.uc-fenetre--ample { width: min(1000px, calc(100vw - 96px)); max-height: calc(100vh - 96px); }
+/* part du haut, 12px sous la barre de l'application (52px, HAU-1), au lieu d'être centrée ; même largeur que le champ de recherche de la barre (BAR-5, 60 % de la fenêtre) */
+.uc-fenetre--haut { width: 60vw; min-width: 420px; top: 64px; bottom: auto; margin: 0 auto; max-height: calc(100vh - 88px); }
+
+/* ---------- CHP-1 : toute liste déroulante a le même dessin, liste ouverte comprise : le chevron
+   de la charte (posé en masque, peint d'un jeton) et le menu de la charte ---------- */
+select, select::picker(select) { appearance: base-select; }
+select { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--uc-esp-8); cursor: pointer; min-width: 0; max-width: 100%; height: auto; min-height: 34px; white-space: normal; text-align: left; line-height: 1.3; }
+/* flèche : le chevron Tabler des autres menus, posé en masque et peint d'un jeton (le dessin n'a pas de couleur à l'écran) */
+select::picker-icon { content: ""; flex: none; width: 14px; height: 14px; background-color: var(--uc-atone); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6l6 -6'/%3E%3C/svg%3E") center / 14px 14px no-repeat; transition: rotate 0.12s; }
+select:open::picker-icon { rotate: 180deg; }
+/* la liste ouverte a la largeur du champ, jamais plus ; une barre de défilement fine, sans flèches */
+select::picker(select) {
+  box-sizing: border-box; width: anchor-size(width); margin-top: var(--uc-esp-4); padding: var(--uc-esp-4); border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); background: var(--uc-fond);
+  box-shadow: var(--uc-ombre-forte); font: inherit; font-size: 12px; color: var(--uc-texte); max-height: 320px;
+  scrollbar-width: thin; scrollbar-color: var(--uc-discret) transparent;
+}
+select option { padding: var(--uc-esp-6) var(--uc-esp-10); border-radius: 4px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+select option:hover, select option:focus-visible { background: var(--uc-fond-3); }
+select option:focus-visible { outline: 2px solid var(--uc-orange); outline-offset: -2px; }
+select option:checked { background: var(--uc-fond-3); font-weight: 600; }
+select option::checkmark { display: none; }
+
+/* ---------- CHP-3 : champ de recherche, une loupe à gauche (Hub et audit) ---------- */
+.uc-saisie-icone { position: relative; display: flex; align-items: center; }
+.uc-saisie-icone > svg { position: absolute; left: 8px; color: var(--uc-atone); pointer-events: none; }
+.uc-saisie-icone > .uc-saisie, .uc-saisie-icone > input { flex: 1; min-width: 0; padding-left: var(--uc-esp-28); border-radius: 999px; } /* CHP-3 : champ de recherche en pilule */
+
+/* ---------- RIC-1 : éditeur de texte riche, un seul pour l'audit et les blocs-notes d'un projet ---------- */
+/* Texte riche */
+.rt-toolbar { display: flex; align-items: center; gap: var(--uc-esp-2); padding: var(--uc-esp-4) var(--uc-esp-8); border-bottom: 1px solid var(--uc-bord); }
+.rt-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 var(--uc-esp-6); border: 0; border-radius: 4px; background: none; cursor: pointer; font-size: 11px; color: var(--uc-texte-2); } /* HAU-1 : petit bouton ; ALI-1 (2) : contenu centré */
+.rt-btn:hover { background: var(--uc-fond-3); color: var(--uc-texte); }
+.rt-btn.active { background: var(--uc-anthracite); color: var(--uc-sur-anthracite); }
+.rt-btn:focus-visible { outline: 2px solid var(--uc-orange); outline-offset: -2px; }
+.rt-sep { width: 1px; height: 16px; background: var(--uc-bord); margin: 0 var(--uc-esp-4); }
+.rt-link { display: flex; align-items: center; gap: var(--uc-esp-6); padding: var(--uc-esp-6) var(--uc-esp-8); border-bottom: 1px solid var(--uc-bord); background: var(--uc-fond-2); }
+.rt-content .ProseMirror { padding: var(--uc-esp-12) var(--uc-esp-16); min-height: 84px; outline: none; line-height: 1.6; font-size: 12px; }
+.richtext.compact .rt-content .ProseMirror { min-height: 52px; }
+/* le halo de focus est celui du cadre (:focus-within) ; la zone de saisie (tabindex posé par TipTap) n'en dessine pas un second à l'intérieur */
+.rt-content .ProseMirror:focus-visible { box-shadow: none; border-color: transparent; }
+.rt-content .ProseMirror p { margin: 0 0 var(--uc-esp-8); }
+.rt-content .ProseMirror p:last-child { margin-bottom: 0; }
+.rt-content .ProseMirror ul, .rt-content .ProseMirror ol { margin: 0 0 var(--uc-esp-8); padding-left: var(--uc-esp-20); }
+.rt-content .ProseMirror ul li::marker { color: var(--uc-texte-2); }
+/* liste de cases à cocher (TaskList) : la case à gauche, le texte à côté, sans puce */
+.rt-content .ProseMirror ul[data-type="taskList"] { padding-left: 0; list-style: none; }
+.rt-content .ProseMirror ul[data-type="taskList"] li { display: flex; align-items: center; gap: var(--uc-esp-8); }
+.rt-content .ProseMirror ul[data-type="taskList"] li > label { flex: none; display: flex; align-items: center; height: 1.6em; }
+.rt-content .ProseMirror ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
+.rt-content .ProseMirror ul[data-type="taskList"] li > div > p { margin: 0; }
+.rt-content .ProseMirror li p { margin-bottom: var(--uc-esp-2); }
+.rt-content .ProseMirror a { color: var(--uc-lien); text-decoration: underline; cursor: text; }
+.uc-champ > .richtext { border: 1px solid var(--uc-bord); border-radius: var(--uc-rayon); background: var(--uc-fond); }
+.uc-champ > .richtext:focus-within { border-color: var(--uc-orange); box-shadow: var(--uc-focus); }
+
+/* ---------- INF-1 : infobulle maison (Hub et audit : `<Infobulles>`) ---------- */
+/* popover : on retire les marges et le cadre que le navigateur lui donne */
+.uc-bulle[popover] { inset: auto; margin: 0; border: 0; overflow: visible; }
+.uc-bulle {
+  position: fixed;
+  z-index: 2000; /* ZIX-1 */
+  max-width: 340px;
+  padding: var(--uc-esp-6) var(--uc-esp-10);
+  border-radius: var(--uc-rayon);
+  background: var(--uc-anthracite);
+  color: var(--uc-sur-anthracite);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  box-shadow: var(--uc-ombre-forte);
+  pointer-events: none;
+}

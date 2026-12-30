@@ -1,0 +1,210 @@
+/* Jetons : couleurs de la charte d'Oxyde (common/src/design.rs), mêmes noms dans les deux thèmes. */
+:root,
+[data-uc-theme="clair"] {
+  /* Couleurs de marque */
+  --uc-anthracite: #1A1D24;
+  --uc-anthracite-2: #2F45C4;
+  --uc-sur-anthracite: #FFFFFF;
+  --uc-orange: #3B55E6;
+  --uc-lien: #3B55E6;
+  --uc-lien-survol: #2F45C4;
+
+  /* Textes */
+  --uc-texte: #1A1D24;
+  --uc-texte-2: #4A4F59;
+  --uc-atone: #646973;
+  --uc-discret: #A3ABBA;
+
+  /* Fonds et bordures */
+  --uc-fond: #FFFFFF;
+  --uc-fond-2: #F5F6F8;
+  --uc-fond-3: #EDF0F5;
+  --uc-bord: #D3D8E2;
+
+  /* États */
+  --uc-succes: #1A7741; /* COU-7 : 5,6:1 sur --uc-fond, 5,0:1 sur --uc-succes-doux (#1F8A4C n'en faisait que 4,4 et 3,9) */
+  --uc-succes-doux: #E8F5EE;
+  --uc-alerte: #8F6400;
+  --uc-alerte-doux: #FFF6D6;
+  --uc-erreur: #C0392B;
+  --uc-erreur-doux: #FBECEA;
+  --uc-info: #1C6D9E;
+  --uc-info-doux: #EAF2F8;
+  --uc-planifie: #6B4FBB; /* KAN-1 : l'état « Planifié » (violet) */
+  /* COU-6 : teintes de nature, pour les icônes seulement */
+  --uc-teinte: var(--uc-texte-2); /* teinte courante, posée par [data-teinte] */
+  --uc-etat: var(--uc-atone); /* KAN-1 : couleur de l'état d'une colonne du Kanban, posée par [data-statut] */
+  --uc-teinte-clients: #5A6472;
+  --uc-teinte-audit: #A8437A;
+  --uc-teinte-schema: #3F7F3A;
+  --uc-teinte-projets: #8A5A2B;
+
+  /* Formes */
+  --uc-rayon: 0px;
+  --uc-rayon-panneau: 0px;
+  --uc-ombre: 0 1px 2px rgba(43, 47, 54, 0.06), 0 4px 12px rgba(43, 47, 54, 0.08);
+  --uc-ombre-forte: 0 12px 32px rgba(43, 47, 54, 0.18);
+  --uc-police: 'Figtree', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --uc-focus: 0 0 0 3px rgba(59, 85, 230, 0.3);
+
+  /* Espacements (ESP-1) : échelle fermée, identique dans les deux thèmes. */
+  --uc-esp-2: 2px;
+  --uc-esp-4: 4px;
+  --uc-esp-6: 6px;
+  --uc-esp-8: 8px;
+  --uc-esp-10: 10px;
+  --uc-esp-12: 12px;
+  --uc-esp-14: 14px;
+  --uc-esp-16: 16px;
+  --uc-esp-20: 20px;
+  --uc-esp-24: 24px;
+  --uc-esp-28: 28px;
+
+  /* Barre d'application et voile */
+  --uc-barre: #1A1D24;
+  --uc-sur-barre: #FFFFFF;
+  --uc-barre-survol: rgba(255, 255, 255, 0.08);
+  /* États posés sur la barre (toujours sombre) : mêmes valeurs dans les deux thèmes */
+  --uc-barre-succes: #5CC98A;
+  --uc-barre-alerte: #F5B454;
+  --uc-barre-erreur: #F08A7E;
+  --uc-voile: rgba(30, 34, 40, 0.45);
+
+  /* Papier (CAD-2) : aperçu des pages du rapport, logos et graphiques dessinés pour lui. Blanc dans les deux thèmes. */
+  --uc-papier: #FFFFFF;
+
+  /* Schéma réseau (SCH-4, format 2) : trait d'une liaison selon son type, couleurs des VLAN
+     (texte --uc-sur-anthracite dessus), zones selon leur nature (trait et bandeau ; fond). Jamais d'orange. */
+  --uc-schema-lien: #71787F;
+  --uc-schema-fibre: #2F6FB5;
+  --uc-schema-wifi: #6B5BB5;
+  --uc-schema-wan: #2B2F36;
+  --uc-schema-vpn: #1E8574;
+  --uc-schema-vlan-1: #2F6FB5;
+  --uc-schema-vlan-2: #1F7A45;
+  --uc-schema-vlan-3: #6B5BB5;
+  --uc-schema-vlan-4: #B83A3A;
+  --uc-schema-vlan-5: #137A7A;
+  --uc-schema-vlan-6: #8A5A2B;
+  --uc-schema-vlan-7: #A8437A;
+  --uc-schema-vlan-8: #4F5B6B;
+  --uc-schema-zone-lan: #2F6FB5;
+  --uc-schema-zone-lan-fond: #EEF4FB;
+  --uc-schema-zone-serveurs: #137A7A;
+  --uc-schema-zone-serveurs-fond: #EAF5F5;
+  --uc-schema-zone-dmz: #B83A3A;
+  --uc-schema-zone-dmz-fond: #FBEFEF;
+  --uc-schema-zone-wan: #4F5B6B;
+  --uc-schema-zone-wan-fond: #F0F2F4;
+  --uc-schema-zone-invites: #6B5BB5;
+  --uc-schema-zone-invites-fond: #F2F0FA;
+  --uc-schema-zone-gestion: #8A5A2B;
+  --uc-schema-zone-gestion-fond: #F7F1EA;
+  --uc-schema-zone-libre: #666D74;
+  --uc-schema-zone-libre-fond: #F2F4F7;
+
+  color-scheme: light;
+}
+
+[data-uc-theme="sombre"] {
+  /* Couleurs de marque */
+  --uc-anthracite: #E8EAF0;
+  --uc-anthracite-2: #9AAAFF;
+  --uc-sur-anthracite: #101218;
+  --uc-orange: #8093FF;
+  --uc-lien: #8093FF;
+  --uc-lien-survol: #9AAAFF;
+
+  /* Textes */
+  --uc-texte: #E8EAF0;
+  --uc-texte-2: #C2C7D2;
+  --uc-atone: #9AA1B0;
+  --uc-discret: #747B8A;
+
+  /* Fonds et bordures */
+  --uc-fond: #16181E;
+  --uc-fond-2: #1D2027;
+  --uc-fond-3: #282C36;
+  --uc-bord: #343A47;
+
+  /* États */
+  --uc-succes: #5CC98A;
+  --uc-succes-doux: #163024;
+  --uc-alerte: #F2CB4E;
+  --uc-alerte-doux: #372E0A;
+  --uc-erreur: #F08A7E;
+  --uc-erreur-doux: #3A1F1C;
+  --uc-info: #6DB3E0;
+  --uc-info-doux: #16293A;
+  --uc-planifie: #B3A3F0;
+  --uc-teinte: var(--uc-texte-2);
+  --uc-etat: var(--uc-atone);
+  --uc-teinte-clients: #AEB6C2;
+  --uc-teinte-audit: #E890BD;
+  --uc-teinte-schema: #8CCB86;
+  --uc-teinte-projets: #D9A46E;
+
+  /* Formes */
+  --uc-rayon: 0px;
+  --uc-rayon-panneau: 0px;
+  --uc-ombre: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 12px rgba(0, 0, 0, 0.35);
+  --uc-ombre-forte: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --uc-police: 'Figtree', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --uc-focus: 0 0 0 3px rgba(59, 85, 230, 0.3);
+
+  /* Espacements (ESP-1) : échelle fermée, identique dans les deux thèmes. */
+  --uc-esp-2: 2px;
+  --uc-esp-4: 4px;
+  --uc-esp-6: 6px;
+  --uc-esp-8: 8px;
+  --uc-esp-10: 10px;
+  --uc-esp-12: 12px;
+  --uc-esp-14: 14px;
+  --uc-esp-16: 16px;
+  --uc-esp-20: 20px;
+  --uc-esp-24: 24px;
+  --uc-esp-28: 28px;
+
+  /* Barre d'application et voile */
+  --uc-barre: #1D2027;
+  --uc-sur-barre: #E6E8EB;
+  --uc-barre-survol: rgba(255, 255, 255, 0.08);
+  --uc-barre-succes: #5CC98A;
+  --uc-barre-alerte: #F5B454;
+  --uc-barre-erreur: #F08A7E;
+  --uc-voile: rgba(0, 0, 0, 0.6);
+
+  /* Papier : même valeur que dans le thème clair (le papier reste blanc) */
+  --uc-papier: #FFFFFF;
+
+  /* Schéma réseau (SCH-4) : couleurs claires, texte sombre (--uc-sur-anthracite) sur les VLAN et les bandeaux */
+  --uc-schema-lien: #9AA1A9;
+  --uc-schema-fibre: #7FB0E8;
+  --uc-schema-wifi: #A99CEB;
+  --uc-schema-wan: #E6E8EB;
+  --uc-schema-vpn: #6FCDBB;
+  --uc-schema-vlan-1: #7FB0E8;
+  --uc-schema-vlan-2: #7FD3A2;
+  --uc-schema-vlan-3: #B3A8EE;
+  --uc-schema-vlan-4: #F29A90;
+  --uc-schema-vlan-5: #6FCFCF;
+  --uc-schema-vlan-6: #D9A46E;
+  --uc-schema-vlan-7: #E890BD;
+  --uc-schema-vlan-8: #AEB6C2;
+  --uc-schema-zone-lan: #7FB0E8;
+  --uc-schema-zone-lan-fond: #1D2A3A;
+  --uc-schema-zone-serveurs: #6FCFCF;
+  --uc-schema-zone-serveurs-fond: #17302F;
+  --uc-schema-zone-dmz: #F29A90;
+  --uc-schema-zone-dmz-fond: #3A2220;
+  --uc-schema-zone-wan: #AEB6C2;
+  --uc-schema-zone-wan-fond: #262C33;
+  --uc-schema-zone-invites: #B3A8EE;
+  --uc-schema-zone-invites-fond: #29253A;
+  --uc-schema-zone-gestion: #D9A46E;
+  --uc-schema-zone-gestion-fond: #33291E;
+  --uc-schema-zone-libre: #9AA1A9;
+  --uc-schema-zone-libre-fond: #2C323A;
+
+  color-scheme: dark;
+}

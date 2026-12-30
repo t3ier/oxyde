@@ -1,0 +1,18 @@
+/* Charte d'Oxyde : police Figtree (celle des autres applications) et ligne du haut de la fenêtre. */
+@font-face { font-family: 'Figtree'; font-weight: 100 500; src: url('../../../../common/assets/fonts/Figtree-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Figtree'; font-weight: 600 900; src: url('../../../../common/assets/fonts/Figtree-Bold.ttf') format('truetype'); }
+
+body { display: flex; flex-direction: column; height: 100vh; margin: 0; font-family: var(--uc-police); }
+#root { flex: 1; min-height: 0; }
+#root > .uc-racine { height: 100%; }
+
+.barre-fenetre { flex: none; display: flex; align-items: center; height: 40px; background: var(--uc-fond); border-bottom: 1px solid var(--uc-bord); color: var(--uc-texte); user-select: none; }
+.barre-fenetre__titre { padding: 0 var(--uc-esp-12); font-size: 13px; font-weight: 600; }
+.barre-fenetre__outils { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: var(--uc-esp-8); height: 100%; padding-right: var(--uc-esp-8); }
+.barre-fenetre__bouton { width: 46px; height: 100%; padding: 0; border: 0; background: none; color: inherit; }
+.barre-fenetre__bouton:hover { background: var(--uc-fond-3); }
+.barre-fenetre__bouton--fermer:hover { background: var(--uc-erreur); color: var(--uc-fond); }
+.barre-fenetre__bouton svg { width: 10px; height: 10px; fill: none; stroke: currentColor; }
+
+.accueil { height: 100%; justify-content: center; }
+.accueil__actions { display: flex; gap: var(--uc-esp-8); }
