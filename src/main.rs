@@ -69,6 +69,7 @@ struct Plugin {
     installed: fn() -> bool,
     actions: Option<(fn() -> Result<(), String>, fn() -> Result<(), String>)>, // (install, uninstall); None = stub
     glyph: &'static str, // Segoe Fluent Icons (design::icon)
+    icon: u16,           // l'icône d'une application (ressource d'app.rc) ; 0 pour un module, qui n'a que son symbole
 }
 const PLUGINS: &[Plugin] = &[
     Plugin {
@@ -87,6 +88,7 @@ const PLUGINS: &[Plugin] = &[
         installed: || boost_dir().join(oxyde_common::contract::DEBLOAT_EXE).is_file(),
         actions: Some((boost_install, boost_uninstall)),
         glyph: icon::DIAGNOSTIC,
+        icon: 0,
     },
     Plugin {
         name: "debloat",
@@ -104,6 +106,7 @@ const PLUGINS: &[Plugin] = &[
         installed: || db_dir().join(oxyde_common::contract::DEBLOAT_EXE).is_file(),
         actions: Some((db_install, db_uninstall)),
         glyph: icon::SHIELD,
+        icon: 0,
     },
     Plugin {
         name: "rust-cleanup",
@@ -121,6 +124,7 @@ const PLUGINS: &[Plugin] = &[
         installed: || cl_dir().join("cleanup.exe").is_file(),
         actions: Some((cl_install, cl_uninstall)),
         glyph: icon::DELETE,
+        icon: 0,
     },
     Plugin {
         name: "rust-capture",
@@ -138,6 +142,7 @@ const PLUGINS: &[Plugin] = &[
         installed: || cap_dir().join(oxyde_common::contract::CAPTURE_EXE).is_file(),
         actions: Some((cap_install, cap_uninstall)),
         glyph: icon::CAMERA,
+        icon: 2,
     },
     Plugin {
         name: "rust-projets",
@@ -155,6 +160,7 @@ const PLUGINS: &[Plugin] = &[
         installed: || pj_dir().join(oxyde_common::contract::PROJECTS_EXE).is_file(),
         actions: Some((pj_install, pj_uninstall)),
         glyph: icon::FOLDER,
+        icon: 3,
     },
     Plugin {
         name: "rust-photos",
@@ -172,6 +178,7 @@ const PLUGINS: &[Plugin] = &[
         installed: || photos_dir().join("oxyde-photos.exe").is_file(),
         actions: Some((photos_install, photos_uninstall)),
         glyph: icon::PICTURE,
+        icon: 4,
     },
 ];
 
@@ -280,6 +287,15 @@ mod tests {
                 assert!(!long(l), "{} : ligne de plus de 90 caractères : {l}", p.name);
             }
         }
+    }
+
+    #[test]
+    fn every_application_has_its_own_icon() {
+        let icons: Vec<u16> = PLUGINS.iter().filter(|p| !p.module).map(|p| p.icon).collect();
+        let mut unique = icons.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert!(icons.iter().all(|&i| i > 1) && unique.len() == icons.len(), "{icons:?}");
     }
 
     #[test]

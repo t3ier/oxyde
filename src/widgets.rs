@@ -168,12 +168,34 @@ impl Ui {
         SelectClipRgn(self.dc, null_mut());
         GdipResetClip(self.g);
     }
+    /// L'icône d'une application (ressource `id` de l'exécutable), à la taille exacte de l'écran.
+    pub(crate) unsafe fn app_icon(&self, id: u16, x: f32, y: f32, size: f32) {
+        let px = self.px(size);
+        let icon = app_icon_at(id, px);
+        if !icon.is_null() {
+            DrawIconEx(self.dc, self.px(x), self.px(y), icon, px, px, 0, null_mut(), DI_NORMAL);
+        }
+    }
     /// Le logo : symbole blanc sur fond sombre (barre d'application), principal sur fond clair.
     pub(crate) unsafe fn logo(&self, x: f32, y: f32, size: f32, white: bool) {
         let Some(img) = logo_bitmap(white) else { return };
         GdipSetInterpolationMode(self.g, 7); // HighQualityBicubic : 1024 px réduits à 24
         GdipDrawImageRectI(self.g, img as *mut GpImage, self.px(x), self.px(y), self.px(size), self.px(size));
     }
+}
+
+/// Chaque icône est chargée une fois par taille (le partage de Windows rendrait toujours la première taille demandée).
+fn app_icon_at(id: u16, px: i32) -> HICON {
+    thread_local! { static ICONS: RefCell<Vec<(u16, i32, usize)>> = const { RefCell::new(Vec::new()) }; }
+    ICONS.with_borrow_mut(|all| {
+        if let Some(&(.., h)) = all.iter().find(|(i, s, _)| (*i, *s) == (id, px)) {
+            return h as HICON;
+        }
+        // SAFETY: un identifiant de ressource passe comme pointeur (MAKEINTRESOURCE) ; le module est celui de l'exe.
+        let h = unsafe { LoadImageW(GetModuleHandleW(null()), id as usize as *const u16, IMAGE_ICON, px, px, LR_DEFAULTCOLOR) } as HICON;
+        all.push((id, px, h as usize));
+        h
+    })
 }
 
 /// Le PNG décodé une fois par GDI+ (le flux mémoire reste ouvert pour toute la vie du processus).

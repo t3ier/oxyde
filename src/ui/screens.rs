@@ -30,8 +30,12 @@ pub(super) unsafe fn module_grid(f: &mut Frame, x0: f32, x1: f32, y0: f32, list:
         ui.round(b, R_CARD as f32, if hot { design::row_hover() } else { f.surface() }, if hot { design::discret() } else { design::bord() });
         let p = &PLUGINS[i];
         let chip = [x0 + 16.0, cy + (ROW_H - 40.0) / 2.0, x0 + 56.0, cy + (ROW_H + 40.0) / 2.0];
-        ui.round(chip, R_CONTROL as f32, design::fond_2(), design::bord());
-        ui.glyph(p.glyph, [chip[0] + 8.0, chip[1] + 8.0, chip[2] - 8.0, chip[3] - 8.0], 20, design::texte());
+        if p.module {
+            ui.round(chip, R_CONTROL as f32, design::fond_2(), design::bord());
+            ui.glyph(p.glyph, [chip[0] + 8.0, chip[1] + 8.0, chip[2] - 8.0, chip[3] - 8.0], 20, design::texte());
+        } else {
+            ui.app_icon(p.icon, chip[0], chip[1], 40.0);
+        }
         let right = if p.module {
             ui.glyph(icon::CHEVRON_RIGHT, [x1 - 36.0, cy, x1 - 16.0, cy + ROW_H], 12, design::atone());
             x1 - 36.0
@@ -94,7 +98,12 @@ pub(super) unsafe fn state_card(f: &mut Frame, x0: f32, x1: f32, y: f32, i: usiz
             f.button([right - w, by, right, by + BTN_H], label, kind, false, !BUSY.load(Relaxed), Rc::new(move |_| toggle_module(i)));
             right -= w + 8.0;
         }
-        ui.text("Présentation", [x0 + CARD_PAD, y + 8.0, right, y + CARD_HEAD - 4.0], SECTION, design::texte_2(), T_L);
+        let mut left = x0 + CARD_PAD;
+        if !p.module {
+            ui.app_icon(p.icon, left, y + (CARD_HEAD - 24.0) / 2.0 + 2.0, 24.0);
+            left += 32.0;
+        }
+        ui.text("Présentation", [left, y + 8.0, right, y + CARD_HEAD - 4.0], SECTION, design::texte_2(), T_L);
         let mut by = y + CARD_HEAD;
         for ((t, soft), bh) in bullets.iter().zip(&hs) {
             bullet(f, x0 + CARD_PAD + 12.0, by, tw, t, if *soft { CAPTION } else { BODY }, design::discret(), if *soft { design::atone() } else { design::texte() });

@@ -1,2 +1,5 @@
 1 ICON "app.ico"
+2 ICON "assets/brand/app-capture.ico"
+3 ICON "assets/brand/app-projets.ico"
+4 ICON "assets/brand/app-photos.ico"
 1 24 "app.manifest"
