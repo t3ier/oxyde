@@ -40,12 +40,7 @@ pub(super) unsafe fn module_grid(f: &mut Frame, x0: f32, x1: f32, y0: f32, list:
             ui.glyph(icon::CHEVRON_RIGHT, [x1 - 36.0, cy, x1 - 16.0, cy + ROW_H], 12, design::atone());
             x1 - 36.0
         } else {
-            let on = INSTALLED[i].load(Relaxed);
-            let (label, kind) = if on { ("Désinstaller", Btn::Secondary) } else { ("Installer", Btn::Primary) };
-            let w = f.btn_w(label, false).max(104.0);
-            let by = cy + (ROW_H - BTN_H) / 2.0;
-            f.button([x1 - 16.0 - w, by, x1 - 16.0, by + BTN_H], label, kind, false, !BUSY.load(Relaxed), Rc::new(move |_| toggle_module(i)));
-            x1 - 16.0 - w
+            app_buttons(f, x1 - 16.0, cy + (ROW_H - BTN_H) / 2.0, i)
         };
         let tx = x0 + 72.0;
         ui.text(p.label, [tx, cy + 13.0, right - 16.0, cy + 34.0], BODY_STRONG, design::texte(), T_L);
@@ -79,6 +74,39 @@ pub(super) unsafe fn page_module(f: &mut Frame, i: usize, x0: f32, x1: f32, mut 
 }
 
 /// La carte de présentation : ce que ça fait, en puces ; pour une application, son bouton « Installer » / « Désinstaller ».
+/// Les boutons d'une application, alignés à droite de `right` : « Installer », ou « Ouvrir » puis
+/// « Désinstaller ». Renvoie le bord gauche occupé.
+unsafe fn app_buttons(f: &mut Frame, right: f32, by: f32, i: usize) -> f32 {
+    let idle = !BUSY.load(Relaxed);
+    let on = INSTALLED[i].load(Relaxed);
+    let (label, kind) = if on { ("Désinstaller", Btn::Secondary) } else { ("Installer", Btn::Primary) };
+    let mut left = right - f.btn_w(label, false).max(104.0);
+    f.button([left, by, right, by + BTN_H], label, kind, false, idle, Rc::new(move |_| toggle_module(i)));
+    if on {
+        let end = left - 8.0;
+        left = end - f.btn_w("Ouvrir", false).max(104.0);
+        f.button([left, by, end, by + BTN_H], "Ouvrir", Btn::Primary, false, idle, Rc::new(move |_| open_app(i)));
+    }
+    left
+}
+
+/// Lance l'application avec le jeton du bureau (Oxyde, lui, est élevé).
+fn open_app(i: usize) {
+    let p = &PLUGINS[i];
+    let (exe, arg) = match p.name {
+        // déjà en mémoire près de l'horloge : l'ouvrir, c'est lancer une capture de zone
+        "rust-capture" => (crate::install::cap_dir().join(oxyde_common::contract::CAPTURE_EXE), " --region"),
+        "rust-projets" => (crate::install::pj_dir().join(oxyde_common::contract::PROJECTS_EXE), ""),
+        _ => (crate::install::photos_exe(), ""),
+    };
+    let line = format!("\"{}\"{arg}", exe.display());
+    let _ = oxyde_common::guard::spawn("oxyde", "ouvrir", move || {
+        if !oxyde_common::launch::command_line(&line) {
+            oxyde_common::dialog::alert(null_mut(), p.label, "L'application n'a pas pu être lancée.");
+        }
+    });
+}
+
 pub(super) unsafe fn state_card(f: &mut Frame, x0: f32, x1: f32, y: f32, i: usize) -> f32 {
     let ui = f.ui;
     let p = &PLUGINS[i];
@@ -91,12 +119,7 @@ pub(super) unsafe fn state_card(f: &mut Frame, x0: f32, x1: f32, y: f32, i: usiz
         f.card_bg([x0, y, x1, y + h]);
         let mut right = x1 - CARD_PAD;
         if !p.module {
-            let on = INSTALLED[i].load(Relaxed);
-            let (label, kind) = if on { ("Désinstaller", Btn::Secondary) } else { ("Installer", Btn::Primary) };
-            let w = f.btn_w(label, false).max(104.0);
-            let by = y + (CARD_HEAD - BTN_H) / 2.0 + 2.0;
-            f.button([right - w, by, right, by + BTN_H], label, kind, false, !BUSY.load(Relaxed), Rc::new(move |_| toggle_module(i)));
-            right -= w + 8.0;
+            right = app_buttons(f, right, y + (CARD_HEAD - BTN_H) / 2.0 + 2.0, i) - 8.0;
         }
         let mut left = x0 + CARD_PAD;
         if !p.module {

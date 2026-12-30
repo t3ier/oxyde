@@ -1,6 +1,11 @@
 # Oxyde
 
-Optimisation de Windows en Rust : accélération de Windows, visionneuse d'images, capture d'écran, gestion de projets, débloat (Widgets compris) et nettoyage du PC. L'Explorateur de fichiers, l'application Paramètres de Windows, la barre des tâches, le menu Démarrer et le bureau ne sont jamais remplacés. Les modules (Accélération Windows, Débloat, Nettoyage) se règlent et les applications (Capture d'écran, Gestion de projets, Photos) s'installent depuis une seule application (`Oxyde.exe`). Interface 100 % française, style plat à angles droits. Chaque modification du système est inscrite dans un journal avant d'être faite : tout peut être annulé (Réglages : « Supprimer Oxyde »).
+**La boîte à outils Windows.** Une seule application (`Oxyde.exe`), écrite en Rust, qui réunit de quoi remettre un PC au propre et travailler dessus :
+
+- **Modules**, intégrés à Oxyde : Accélération Windows, Débloat (Widgets compris) et Nettoyage.
+- **Applications**, installées à la demande : Capture d'écran, Gestion de projets et Photos.
+
+L'Explorateur de fichiers, l'application Paramètres de Windows, la barre des tâches, le menu Démarrer et le bureau ne sont jamais remplacés. Interface 100 % française, style plat à angles droits. Chaque modification du système est inscrite dans un journal avant d'être faite : tout peut être annulé (Réglages : « Supprimer Oxyde »).
 
 Rien n'est installé ni modifié avant votre choix. Oxyde ne contacte le réseau que pour chercher sa propre mise à jour (désactivable dans Réglages). Le module Gestion de projets, s'il est activé, demande en plus leur icône aux sites des liens que vous y enregistrez.
 

@@ -29,6 +29,10 @@ fn assoc_changed() {
     unsafe { windows_sys::Win32::UI::Shell::SHChangeNotify(0x0800_0000, 0, null(), null()) }; // SHCNE_ASSOCCHANGED
 }
 
+pub(crate) fn photos_exe() -> PathBuf {
+    photos_dir().join(keys::EXE)
+}
+
 pub(crate) fn photos_install() -> Result<(), String> {
     progress::plan(&["Extraction des fichiers", "Copie de Photos", "Création du raccourci du menu Démarrer", "Inscription comme programme d'ouverture des images (registre)"]);
     let first = !photos_dir().join(keys::EXE).is_file(); // une mise à jour ne rouvre pas les Réglages
