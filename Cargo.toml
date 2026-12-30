@@ -1,6 +1,6 @@
 [package]
 name = "oxyde"
-version = "0.9.64"
+version = "0.9.65"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 

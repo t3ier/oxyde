@@ -202,6 +202,10 @@ impl App {
         self.editor = None;
         if matches!(view, View::Project(_)) {
             self.toast = None;
+            // une fiche s'ouvre toujours entièrement dépliée
+            if view != self.view {
+                self.folded.clear();
+            }
         } else if view != current(self).map_or(self.view, |_| self.origin) {
             // une recherche ne suit pas d'une page à l'autre ; elle est gardée au retour d'une fiche
             self.query.clear();

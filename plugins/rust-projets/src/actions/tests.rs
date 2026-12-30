@@ -295,6 +295,12 @@ fn pieces_are_icons_with_their_name_as_a_tip_and_notes_come_last() {
     assert_eq!(place(devis.clone()).top, place(plan).top, "côte à côte");
     let order = [place(Act::Fold("Tâches")).top, place(Act::Fold("Rappels")).top, place(Act::Fold("Pièces jointes")).top, place(Act::Fold("Notes")).top];
     assert!(order.is_sorted());
+    // replié, puis la fiche rouverte : tout est de nouveau déplié
+    perform(&mut a, Act::Fold("Notes"));
+    assert!(a.folded.contains("Notes"));
+    a.go(View::List);
+    a.go(View::Project(1));
+    assert!(a.folded.is_empty());
     let _ = std::fs::remove_dir_all(&a.dir);
     // SAFETY: fenêtre du test.
     unsafe { DestroyWindow(h) };
