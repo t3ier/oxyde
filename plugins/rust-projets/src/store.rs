@@ -54,15 +54,16 @@ pub fn binned_dir(dir: &Path, entry: u64) -> PathBuf {
     dir.join("pieces").join("corbeille").join(entry.to_string())
 }
 
-/// (nom, taille), par nom.
-pub fn pieces(dir: &Path, project: u64) -> Vec<(String, u64)> {
-    let mut v: Vec<(String, u64)> = fs::read_dir(pieces_dir(dir, project))
+/// Les noms des pièces jointes, triés.
+pub fn pieces(dir: &Path, project: u64) -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(pieces_dir(dir, project))
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|e| Some((e.file_name().to_string_lossy().into_owned(), e.metadata().ok().filter(|m| m.is_file())?.len())))
+        .filter(|e| e.metadata().is_ok_and(|m| m.is_file()))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
-    v.sort_by_key(|x| model::fold(&x.0));
+    v.sort_by_key(|x| model::fold(x));
     v
 }
 

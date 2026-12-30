@@ -278,6 +278,29 @@ fn the_menu_is_in_alphabetical_order_with_the_trash_last() {
 }
 
 #[test]
+fn pieces_are_icons_with_their_name_as_a_tip_and_notes_come_last() {
+    let h = host();
+    let mut a = app(h);
+    a.dir = std::env::temp_dir().join(format!("oxyde-projets-icones-{}", std::process::id()));
+    a.data.projects.push(model::Project { id: 1, name: "P".into(), ..Default::default() });
+    let folder = store::pieces_dir(&a.dir, 1);
+    std::fs::create_dir_all(&folder).unwrap();
+    for name in ["Devis.pdf", "Plan.png"] {
+        std::fs::write(folder.join(name), b"x").unwrap();
+    }
+    a.go(View::Project(1));
+    let place = |act: Act| a.scene.items.iter().find(|i| i.act.as_ref() == Some(&act)).unwrap().r;
+    let (devis, plan) = (Act::OpenPiece("Devis.pdf".into()), Act::OpenPiece("Plan.png".into()));
+    assert!(a.scene.tips.contains(&(devis.clone(), "Devis.pdf".into())));
+    assert_eq!(place(devis.clone()).top, place(plan).top, "côte à côte");
+    let order = [place(Act::Fold("Tâches")).top, place(Act::Fold("Rappels")).top, place(Act::Fold("Pièces jointes")).top, place(Act::Fold("Notes")).top];
+    assert!(order.is_sorted());
+    let _ = std::fs::remove_dir_all(&a.dir);
+    // SAFETY: fenêtre du test.
+    unsafe { DestroyWindow(h) };
+}
+
+#[test]
 fn a_trash_row_stays_lit_under_its_buttons() {
     let h = host();
     let mut a = app(h);

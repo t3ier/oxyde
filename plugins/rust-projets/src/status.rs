@@ -1,6 +1,6 @@
 //! Les pastilles rondes des états et des tâches, dessinées en lissé (GDI+) : la progression se lit du pointillé au disque plein.
 use crate::model::State;
-use oxyde_common::design;
+use oxyde_common::design::{self, Teinte};
 use std::ptr::null_mut;
 use windows_sys::Win32::{
     Foundation::RECT,
@@ -14,6 +14,10 @@ pub enum Mark {
     Task(bool),
     /// Celle d'un rappel de l'accueil.
     Reminder(bool),
+    /// Le titre des tâches : une liste.
+    Tasks,
+    /// Le titre des rappels : une cloche.
+    Reminders,
 }
 
 /// `PixelFormat32bppPARGB` : alpha prémultiplié, ce qu'attend le menu.
@@ -32,6 +36,8 @@ unsafe fn paint(g: *mut GpGraphics, mark: Mark, x: f32, y: f32, s: f32) {
         Mark::State(state) => state.color(),
         Mark::Task(true) | Mark::Reminder(true) => design::principal(),
         Mark::Task(false) | Mark::Reminder(false) => design::discret(),
+        Mark::Tasks => design::teinte(Teinte::Turquoise),
+        Mark::Reminders => design::teinte(Teinte::Jaune),
     });
     let stroke = s * 0.11;
     let (rx, ry, d) = (x + stroke, y + stroke, s - 2.0 * stroke);
@@ -83,6 +89,22 @@ unsafe fn paint(g: *mut GpGraphics, mark: Mark, x: f32, y: f32, s: f32) {
                 tick(if mark == Mark::State(State::Termine) { design::fond() } else { design::sur_principal() });
             }
             Mark::Task(false) | Mark::Reminder(false) => _ = ring(),
+            Mark::Tasks => {
+                ring();
+                for fy in [0.39, 0.61] {
+                    let (dot, a, b) = (at(0.31, fy), at(0.48, fy), at(0.68, fy));
+                    GdipFillEllipse(g, fill, dot.0 - stroke * 0.55, dot.1 - stroke * 0.55, stroke * 1.1, stroke * 1.1);
+                    GdipDrawLine(g, pen, a.0, a.1, b.0, b.1);
+                }
+            }
+            Mark::Reminders => {
+                ring();
+                let (dome, body, rim, clapper) = (at(0.36, 0.27), at(0.36, 0.41), at(0.30, 0.56), at(0.44, 0.63));
+                GdipFillPie(g, fill, dome.0, dome.1, s * 0.28, s * 0.28, 180.0, 180.0);
+                GdipFillRectangle(g, fill, body.0, body.1 - 0.5, s * 0.28, s * 0.16 + 0.5);
+                GdipFillRectangle(g, fill, rim.0, rim.1, s * 0.40, s * 0.07);
+                GdipFillPie(g, fill, clapper.0, clapper.1 - s * 0.03, s * 0.12, s * 0.12, 0.0, 180.0);
+            }
         }
         GdipDeleteBrush(fill);
         GdipDeletePen(pen);

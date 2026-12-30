@@ -163,8 +163,13 @@ fn group_head(b: &mut Builder, mark: Option<Mark>, title: &str, count: usize, op
     b.glyph(rect(b.x, b.y, b.sc(G20), height), if open { ic::CHEVRON_DOWN } else { ic::CHEVRON_RIGHT }, design::atone());
     let mut left = b.x + b.sc(G24);
     if let Some(mark) = mark {
-        let draw = if mark == Mark::Reminder(false) { Draw::Glyph { g: ic::BELL, px: design::ICON_S, color: design::principal() } } else { Draw::Mark(mark) };
-        b.push(rect(left, b.y, b.sc(G20), height), draw);
+        // au titre d'un groupe, un cercle vide passerait pour une case à cocher
+        let shown = match mark {
+            Mark::Task(false) => Mark::Tasks,
+            Mark::Reminder(false) => Mark::Reminders,
+            other => other,
+        };
+        b.push(rect(left, b.y, b.sc(G20), height), Draw::Mark(shown));
         left += b.sc(G26);
     }
     let text = if count > 0 { format!("{title}  ·  {count}") } else { title.to_string() };

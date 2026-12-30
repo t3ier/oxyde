@@ -16,9 +16,9 @@ pub(super) fn page(b: &mut Builder, app: &App, id: u64) {
     state(b, p);
     links(b, app, p);
     checks(b, app, p);
-    notes(b, app, p);
     reminders(b, app, p);
     pieces(b, app, id);
+    notes(b, app, p);
 }
 
 /// Le client puis le titre, en entier ; un clic les modifie.
@@ -70,23 +70,31 @@ fn section(b: &mut Builder, app: &App, title: &'static str, count: usize, add: O
     open
 }
 
+/// Des icônes côte à côte, à la ligne quand la place manque ; le nom de chacune est en infobulle.
+fn icon_grid(b: &mut Builder, cells: Vec<(Act, Draw, String)>) {
+    let (cell, icon, gap) = (b.sc(G40), b.sc(G20), b.sc(G6));
+    let per_row = ((b.w + gap) / (cell + gap)).max(1);
+    let lines = (cells.len() as i32 + per_row - 1) / per_row;
+    for (i, (act, draw, name)) in cells.into_iter().enumerate() {
+        let (col, line) = (i as i32 % per_row, i as i32 / per_row);
+        let r = rect(b.x + col * (cell + gap), b.y + line * (cell + gap), cell, cell);
+        b.hit(r, act.clone(), Some(oxyde_common::style::card()), Some(design::bord()), design::fond_3());
+        b.push(rect(r.left + (cell - icon) / 2, r.top + (cell - icon) / 2, icon, icon), draw);
+        b.scene.tips.push((act, name));
+    }
+    b.y += lines * (cell + gap);
+}
+
 fn links(b: &mut Builder, app: &App, p: &model::Project) {
     let all = (p.links.len() > 1).then_some(Act::OpenAll);
     if !section(b, app, "Liens", p.links.len(), Some((Act::AddLink, "Ajouter un lien")), all) {
         return;
     }
-    // les icônes côte à côte, à la ligne quand la place manque ; le titre est en infobulle
-    let (cell, icon, gap) = (b.sc(G40), b.sc(G20), b.sc(G6));
-    let per_row = ((b.w + gap) / (cell + gap)).max(1);
-    for (i, l) in p.links.iter().enumerate() {
-        let (col, line) = (i as i32 % per_row, i as i32 / per_row);
-        let r = rect(b.x + col * (cell + gap), b.y + line * (cell + gap), cell, cell);
-        b.hit(r, Act::OpenLink(l.id), Some(oxyde_common::style::card()), Some(design::bord()), design::fond_3());
-        b.push(rect(r.left + (cell - icon) / 2, r.top + (cell - icon) / 2, icon, icon), Draw::SiteIcon(web::icon_path(&app.dir, &l.url)));
+    let cells = p.links.iter().map(|l| {
         let name = if l.name.is_empty() { model::host_of(&l.url) } else { &l.name };
-        b.scene.tips.push((Act::OpenLink(l.id), name.to_string()));
-    }
-    b.y += (p.links.len() as i32 + per_row - 1) / per_row * (cell + gap);
+        (Act::OpenLink(l.id), Draw::SiteIcon(web::icon_path(&app.dir, &l.url)), name.to_string())
+    });
+    icon_grid(b, cells.collect());
     if let Some(Form::Link(edit)) = app.form {
         let old = edit.and_then(|i| p.links.iter().find(|l| l.id == i));
         let form = begin_form(b, if old.is_some() { "Modifier le lien" } else { "Nouveau lien" });
@@ -224,16 +232,12 @@ fn pieces(b: &mut Builder, app: &App, id: u64) {
     if !section(b, app, "Pièces jointes", files.len(), Some((Act::AddPiece, "Joindre un fichier")), None) {
         return;
     }
-    if !files.is_empty() {
-        let card = b.open_card();
-        for (i, (name, size)) in files.iter().enumerate() {
-            let shown = if *size >= 1 << 20 { format!("{:.1} Mo", *size as f64 / (1 << 20) as f64).replace('.', ",") } else { format!("{} Ko", size.div_ceil(1024).max(1)) };
-            let glyph = file_glyph(name);
-            let color = design::glyphe_teinte(glyph).unwrap_or_else(design::atone);
-            card_row(b, i == 0, Act::OpenPiece(name.clone()), Draw::Glyph { g: glyph, px: design::ICON_S, color }, name, design::texte(), Some((shown, design::atone())), 0);
-        }
-        b.close_card(card);
-    }
+    let cells = files.into_iter().map(|name| {
+        let g = file_glyph(&name);
+        let color = design::glyphe_teinte(g).unwrap_or_else(design::atone);
+        (Act::OpenPiece(name.clone()), Draw::Glyph { g, px: design::ICON_M, color }, name)
+    });
+    icon_grid(b, cells.collect());
     b.text(rect(b.x, b.y, b.w, b.sc(G20)), "Aussi : Ctrl+V ou glisser-déposer. 50 Mo au plus.", design::CAPTION, design::atone(), LEFT);
     b.y += b.sc(G20);
 }
