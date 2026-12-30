@@ -1,7 +1,7 @@
 """Les icônes d'Oxyde et de ses applications : un carré arrondi du même bleu pour toutes et un symbole blanc net propre à chacune, lisible
 à 16 px comme à 256. Source de VÉRITÉ des app.ico (tests de charte `*_icon_is_its_own`) : ce script écrit les .ico de
 assets/brand et les copie à leur place. Usage : python generer-ico.py"""
-import os, shutil
+import os, runpy, shutil
 from PIL import Image, ImageDraw
 
 BLEU = (59, 85, 230, 255)  # le bleu principal de la charte, pour toutes les applications
@@ -19,11 +19,14 @@ def trait(d, points, largeur, couleur):
         d.ellipse([x - largeur / 2, y - largeur / 2, x + largeur / 2, y + largeur / 2], fill=couleur)
 
 
-def oxyde(d, petit, _plaque):
-    """L'anneau fendu en diagonale du logo."""
-    e = 148 if petit else 112
-    for debut, fin in ((143, 307), (-37, 127)):
-        d.arc([212, 212, 812, 812], debut, fin, fill=BLANC, width=e)
+def oxyde(im, petit):
+    """Le logo lui-même (generer-logo.py), en blanc sur la plaque, centré sur son encre (les deux moitiés sont décalées)."""
+    logo = runpy.run_path(os.path.join(ICI, 'generer-logo.py'))['symbole']
+    cote = 760 if petit else 680
+    # sous 32 px le logo a sa géométrie simplifiée, choisie d'après la taille demandée
+    sym = logo(32 if petit else cote, 8 if petit else 3, 'blanc').resize((cote, cote), Image.LANCZOS)
+    g, h, dr, bas = sym.getchannel('A').point(lambda a: 255 if a > 127 else 0).getbbox()
+    im.alpha_composite(sym, ((K - g - dr) // 2, (K - h - bas) // 2))
 
 
 def capture(d, petit, _plaque):
@@ -58,7 +61,10 @@ def icone(symbole, plaque, n):
     petit = n <= 24
     marge = 0 if petit else 32
     d.rounded_rectangle([marge, marge, K - marge - 1, K - marge - 1], radius=224, fill=plaque)
-    symbole(d, petit, plaque)
+    if symbole is oxyde:
+        oxyde(im, petit)
+    else:
+        symbole(d, petit, plaque)
     return im.resize((n, n), Image.LANCZOS)
 
 

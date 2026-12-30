@@ -1,6 +1,6 @@
 [package]
 name = "oxyde"
-version = "0.9.67"
+version = "0.9.68"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
@@ -34,6 +34,7 @@ embed-resource = "3"
 
 # One workspace: one Cargo.lock, one target\ (every exe lands in target\release), shared dependencies are built once.
 [workspace]
+exclude = ["apps"]
 members = [
     "common",
     "plugins/rust-photos",
