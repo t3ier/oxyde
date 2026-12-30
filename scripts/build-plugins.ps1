@@ -16,11 +16,21 @@ function Build([string]$dir, [string[]]$a) {
 $all = $Only.Count -eq 0
 if ($all) { Build $root '--workspace', '--exclude', 'oxyde' } # the launcher embeds payload\, so it is built after the copy
 else { Build $root ($Only | ForEach-Object { '-p'; $_ }) }
+# Les applications à interface web ont leur propre espace de travail (apps\) : toujours en release.
+if ($all -or $Only -contains 'documents-techniques') {
+    Push-Location "$root\apps\documents"
+    try {
+        if (-not (Test-Path node_modules)) { npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw 'npm ci failed' } }
+        npm run build; if ($LASTEXITCODE) { throw 'npm run build failed' }
+        cargo build --release -p documents-techniques; if ($LASTEXITCODE) { throw 'cargo build failed in apps' }
+    } finally { Pop-Location }
+}
 New-Item -ItemType Directory -Force "$root\payload" | Out-Null
 foreach ($l in Get-Content "$root\payload.txt") {
     if ($l -match '^\s*(#|$)') { continue }
     $name, $src = $l -split '=', 2
-    $src = $src.Trim() -replace '/release/', "/$prof/"
+    $src = $src.Trim()
+    if ($src -notlike 'apps/*') { $src = $src -replace '/release/', "/$prof/" }
     $from = Join-Path $root $src
     if (-not $all -and -not (Test-Path $from)) { continue } # -Only: keep whatever payload\ already holds
     Copy-Item $from (Join-Path "$root\payload" $name.Trim()) -Force

@@ -9,6 +9,7 @@ pub const CAPTURE_HOST_CLASS: &str = "OxydeCaptureHost";
 pub const WM_CAPTURE_TRIGGER: u32 = 0x8000 + 2; // WM_APP + 2
 
 pub const PROJECTS_EXE: &str = "projets.exe";
+pub const DOCUMENTS_EXE: &str = "documents-techniques.exe";
 /// Fenêtre de « Gestion de projets » : l'application racine lui envoie ces messages (l'ouvrir, relire son raccourci clavier).
 pub const PROJECTS_HOST_CLASS: &str = "OxydeProjetsHost";
 pub const WM_PROJECTS_SHOW: u32 = 0x8000 + 2; // WM_APP + 2

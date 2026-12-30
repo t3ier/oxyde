@@ -55,6 +55,17 @@ def projets(d, petit, plaque):
     trait(d, [(cx - 172, cy + 4), (cx - 48, cy + 124), (cx + 180, cy - 112)], 92 if petit else 68, plaque)
 
 
+def documents(d, petit, plaque):
+    """Une page au coin replié et ses lignes."""
+    g, h, dr, bas, pli = (240, 168, 784, 856, 176) if petit else (268, 196, 756, 828, 156)
+    d.polygon([(g, h), (dr - pli, h), (dr, h + pli), (dr, bas), (g, bas)], fill=BLANC)
+    d.polygon([(dr - pli, h), (dr, h + pli), (dr - pli, h + pli)], fill=(190, 200, 255, 255))
+    e = 92 if petit else 56
+    for y, fin in ((0.48, 1.0), (0.64, 1.0), (0.80, 0.6)):
+        yy = h + (bas - h) * y
+        trait(d, [(g + 100, yy), (g + 100 + (dr - g - 200) * fin, yy)], e, plaque)
+
+
 def icone(symbole, plaque, n):
     im = Image.new('RGBA', (K, K), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -73,6 +84,7 @@ ICONES = [
     ('app-capture.ico', capture, BLEU, ['plugins/rust-capture/app.ico']),
     ('app-photos.ico', photos, BLEU, ['plugins/rust-photos/app.ico']),
     ('app-projets.ico', projets, BLEU, ['plugins/rust-projets/app.ico']),
+    ('app-documents.ico', documents, BLEU, ['apps/documents/src-tauri/icons/icon.ico']),
 ]
 
 if __name__ == '__main__':

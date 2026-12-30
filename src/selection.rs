@@ -102,12 +102,13 @@ pub(crate) enum StartPage {
 }
 
 /// Every module page: its slug and the other names it answers to (the program names, for the programs that call Oxyde).
-pub(crate) const MODULE_PAGES: [(&str, &[&str]); 6] = [
+pub(crate) const MODULE_PAGES: [(&str, &[&str]); 7] = [
     ("debloat", &["debloat", "débloat"]),
     ("acceleration", &["accélération", "accélération windows", "vitesse"]),
     ("photos", &["rust-photos", "visionneuse", "images"]),
     ("nettoyage", &["rust-cleanup", "cleanup", "nettoyer"]),
     ("projets", &["rust-projets", "gestion de projets", "gestion-projets"]),
+    ("documents", &["documents techniques", "documents-techniques"]),
     ("capture", &["rust-capture", "capture", "capture d'ecran", "capture d'écran", "screenshot"]),
 ];
 

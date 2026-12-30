@@ -138,6 +138,37 @@ pub(crate) fn cap_uninstall() -> Result<(), String> {
     Ok(())
 }
 
+// ---------- documents techniques : une application à fenêtre ; documents et modèle restent au retrait ----------
+
+pub(crate) fn documents_dir() -> PathBuf {
+    program_files().join("documents-techniques")
+}
+
+const DOCUMENTS_CLASS: &str = r"HKCU\Software\Classes\Oxyde.Document";
+const DOCUMENTS_EXT: &str = r"HKCU\Software\Classes\.oxydoc";
+
+pub(crate) fn documents_install() -> Result<(), String> {
+    progress::plan(&["Extraction des fichiers", "Copie du programme et raccourci du menu Démarrer", "Ouverture des fichiers .oxydoc"]);
+    progress::step("Copie du programme et raccourci du menu Démarrer");
+    tool_install(oxyde_common::contract::DOCUMENTS_EXE, &documents_dir(), Some("Documents techniques"))?;
+    progress::step("Ouverture des fichiers .oxydoc");
+    let command = format!("\"{}\" \"%1\"", documents_dir().join(oxyde_common::contract::DOCUMENTS_EXE).display());
+    let shell = format!(r"{DOCUMENTS_CLASS}\shell\open\command");
+    soft("les fichiers .oxydoc ne s'ouvrent pas d'un double-clic", run("reg", &["add", &shell, "/ve", "/t", "REG_SZ", "/d", &command, "/f"]));
+    soft("les fichiers .oxydoc ne s'ouvrent pas d'un double-clic", run("reg", &["add", DOCUMENTS_EXT, "/ve", "/t", "REG_SZ", "/d", "Oxyde.Document", "/f"]));
+    Ok(())
+}
+
+pub(crate) fn documents_uninstall() -> Result<(), String> {
+    progress::plan(&["Arrêt et suppression des fichiers"]);
+    progress::step("Arrêt et suppression des fichiers");
+    tool_remove(oxyde_common::contract::DOCUMENTS_EXE, &documents_dir(), Some("Documents techniques"));
+    for key in [DOCUMENTS_CLASS, DOCUMENTS_EXT] {
+        let _ = run("reg", &["delete", key, "/f"]);
+    }
+    Ok(())
+}
+
 // ---------- projets: the project folders, resident in the notification area; the user's data stays when it is removed ----------
 
 pub(crate) fn pj_dir() -> PathBuf {
