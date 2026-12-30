@@ -122,3 +122,5 @@ svg { flex: none; }
 .pied { align-items: center; }
 .pied .menu__liste { top: auto; bottom: 32px; right: auto; left: 0; }
 .pied .outil { height: 24px; border: 0; }
+/* les formes sont dessinées pour le papier : leur aperçu reste sur fond clair */
+[data-uc-theme='sombre'] .palette__formes svg { background: #fbfcfe; }

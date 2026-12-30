@@ -211,7 +211,21 @@ export function FicheReseau(p: EditeurReseau) {
         {s.vlans.map((v) => (
           <div key={v.id} className="vlan">
             <i className={`nuance nuance--${v.couleur}`} />
-            <input type="number" min={1} max={4094} aria-label="Numéro du VLAN" value={v.numero} onChange={(e) => Number(e.target.value) > 0 && p.modifier(changerVlan(s, v.id, { numero: Number(e.target.value) }), `${v.id}:numero`)} />
+            <input
+              key={`${v.id}:${v.numero}`}
+              type="number"
+              min={1}
+              max={4094}
+              aria-label="Numéro du VLAN"
+              defaultValue={v.numero}
+              // pris en compte à la sortie du champ : chaque frappe renuméroterait les équipements au passage
+              onBlur={(e) => {
+                const numero = Number(e.target.value);
+                if (Number.isInteger(numero) && numero >= 1 && numero <= 4094 && !s.vlans.some((x) => x.numero === numero)) p.modifier(changerVlan(s, v.id, { numero }));
+                else e.target.value = String(v.numero);
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            />
             <input type="text" aria-label={`Nom du VLAN ${v.numero}`} placeholder="Nom" value={v.nom} onChange={(e) => p.modifier(changerVlan(s, v.id, { nom: e.target.value }), `${v.id}:nom`)} />
             <select aria-label={`Couleur du VLAN ${v.numero}`} value={v.couleur} onChange={(e) => p.modifier(changerVlan(s, v.id, { couleur: Number(e.target.value) }))}>
               {COULEURS_VLAN.map((c, i) => (

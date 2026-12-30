@@ -301,7 +301,8 @@ const noeudNeuf = (id: string, g: Genre, nom: string, p: { x: number; y: number 
 export function ajouterNoeud(s: Schema, g: Genre, vers: { x: number; y: number }): Schema {
   let p = placer(vers.x, vers.y);
   // à droite du précédent, puis à la ligne : jamais deux boîtes l'une sur l'autre
-  while (s.noeuds.some((n) => n.x === p.x && n.y === p.y)) p = p.x + 2 * (BOITE.l + 3 * PAS) <= PLAN.l ? placer(p.x + BOITE.l + 3 * PAS, p.y) : placer(vers.x, p.y + BOITE.h + 3 * PAS);
+  // borné : au bas du plan, plus aucune place libre ne se trouve et la boîte en recouvre une
+  for (let essai = 0; essai < 200 && s.noeuds.some((n) => n.x === p.x && n.y === p.y); essai++) p = p.x + 2 * (BOITE.l + 3 * PAS) <= PLAN.l ? placer(p.x + BOITE.l + 3 * PAS, p.y) : placer(vers.x, p.y + BOITE.h + 3 * PAS);
   const n = noeudNeuf(nouvelId(), g, nomNouveau(s, g), p);
   return affecterZones({ ...s, noeuds: [...s.noeuds, n] }, [n.id], s);
 }

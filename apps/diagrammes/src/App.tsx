@@ -5,7 +5,7 @@ import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconDeviceFloppy,
 import { creerEnregistreur } from '../../documents/src/enregistreur';
 import { nouvelleForme } from './formes';
 import { hote, type Fichier } from './hote';
-import { aimanter, aligner, annuler, avecGroupes, cadre, copier, deplacer, empiler, historique, noter, nouvelId, pageReseau, pageSansContenu, pageVide, relire, retablir, supprimer, vide, type Diagramme, type Forme, type Lien, type Page, type Point } from './modele';
+import { aimanter, aligner, annuler, avecGroupes, cadre, contient, copier, deplacer, empiler, historique, noter, nouvelId, pageReseau, pageSansContenu, pageVide, relire, retablir, supprimer, vide, type Diagramme, type Forme, type Lien, type Page, type Point } from './modele';
 import { Menu, Palette, Reglages, type Actions } from './panneaux';
 import { POLICE, etendue, svgPage, type Mesure } from './rendu';
 import { Toile, type Vue } from './Toile';
@@ -13,7 +13,7 @@ import { FicheReseau, PaletteReseau } from './reseau/Panneaux';
 import { clavier as clavierReseau, svgReseau, type PressePapiers } from './reseau/operations';
 import { ToileReseau } from './reseau/ToileReseau';
 import { cadrage } from '../../documents/src/schemaRendu';
-import { PAS, ajouterNoeud, ajouterVm, ajouterZone, relire as relireSchema, serveurs, type Genre, type Schema } from '../../documents/src/schema';
+import { PAS, PLAN, ajouterNoeud, cadre as cadreNoeud, ajouterVm, ajouterZone, relire as relireSchema, serveurs, type Genre, type Schema } from '../../documents/src/schema';
 
 const contexte = document.createElement('canvas').getContext('2d')!;
 const mesure: Mesure = (t, corps) => {
@@ -77,6 +77,13 @@ export default function App() {
   const dire = useCallback((e: unknown) => setMessage(e instanceof Error ? e.message : String(e)), []);
 
   // ---- enregistrement : dans le fichier s'il existe, sinon en brouillon
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  /** Valide la saisie en cours (son `onBlur` l'écrit) et laisse React la prendre en compte. */
+  const validerSaisie = async () => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    await new Promise((ok) => setTimeout(ok, 30));
+  };
   const cheminRef = useRef<string | null>(null);
   cheminRef.current = chemin;
   const [enregistreur] = useState(() =>
@@ -89,9 +96,12 @@ export default function App() {
       },
     ),
   );
-  const initial = useRef<Diagramme>(doc);
+  // le diagramme tel qu'ouvert, jusqu'au premier changement : revenir ensuite à lui s'enregistre aussi
+  const initial = useRef<Diagramme | null>(doc);
   useEffect(() => {
-    if (doc !== initial.current) enregistreur.noter({ chemin: cheminRef.current, texte: JSON.stringify(doc) });
+    if (doc === initial.current) return;
+    initial.current = null;
+    enregistreur.noter({ chemin: cheminRef.current, texte: JSON.stringify(doc) });
   }, [doc, enregistreur]);
 
   const charger = useCallback((d: Diagramme, c: string | null) => {
@@ -108,11 +118,19 @@ export default function App() {
     setVue(e ? { z: 1, x: 40 - e.x, y: 40 - e.y } : VUE);
   }, []);
 
+  /** Les pages du brouillon en attente, puis celles du schéma repris. */
+  const avecBrouillon = (d: Diagramme): Diagramme => {
+    const b = attente.current;
+    attente.current = null;
+    return b ? { format: 1, pages: [...b.pages, ...d.pages] } : d;
+  };
+
   /** Avant de remplacer le diagramme : tout écrire, et demander pour un diagramme jamais enregistré. */
   const quitter = async () => {
+    await validerSaisie();
     await enregistreur.vider();
     if (echec.current && !(await demander(`Les dernières modifications n'ont pas pu être enregistrées (${echec.current}). Les abandonner ?`))) return false;
-    const perdu = !cheminRef.current && hist.present.pages.some((q) => !pageSansContenu(q));
+    const perdu = !cheminRef.current && docRef.current.pages.some((q) => !pageSansContenu(q));
     if (perdu && !(await demander("Le diagramme en cours n'est pas enregistré dans un fichier. L'abandonner ?"))) return false;
     enregistreur.abandonner();
     echec.current = '';
@@ -124,13 +142,17 @@ export default function App() {
     try {
       const { diagramme: d, schema } = lireFichier(f);
       if (!(await quitter())) return;
-      charger(d, schema ? null : f.chemin);
-      if (schema) await hote.brouillon(JSON.stringify(d));
+      const suite = schema ? avecBrouillon(d) : d;
+      charger(suite, schema ? null : f.chemin);
+      if (schema) await hote.brouillon(JSON.stringify(suite));
+      else noterRecent(f.chemin);
     } catch (e) {
       dire(e);
     }
   };
+  const noterRecent = (c: string) => setRecents((r) => [c, ...r.filter((x) => x !== c)].slice(0, 10));
   const fermer = async () => {
+    await validerSaisie();
     await enregistreur.vider();
     return !echec.current || demander(`Les dernières modifications n'ont pas pu être enregistrées (${echec.current}). Fermer quand même ?`);
   };
@@ -146,7 +168,12 @@ export default function App() {
           // un brouillon resté d'avant reviendra avec « Nouveau »
           if (d.brouillon) attente.current = relire(d.brouillon);
           const { diagramme, schema } = lireFichier(d.ouvert);
-          charger(diagramme, schema ? null : d.ouvert.chemin);
+          const suite = schema ? avecBrouillon(diagramme) : diagramme;
+          charger(suite, schema ? null : d.ouvert.chemin);
+          if (suite !== diagramme) {
+            setRang(suite.pages.length - diagramme.pages.length);
+            void hote.brouillon(JSON.stringify(suite));
+          }
         } else if (d.brouillon) charger(relire(d.brouillon), null);
       } catch (e) {
         dire(e);
@@ -162,7 +189,15 @@ export default function App() {
 
   // ---- modifications
   const changer = (d: Diagramme) => setHist((h) => noter(h, d));
-  const modifier = (q: Page) => setHist((h) => noter(h, { ...h.present, pages: h.present.pages.map((x) => (x.id === q.id ? q : x)) }));
+  const modifier = (q: Page, cle = '') => {
+    const memeQue = (x: Page) => x.formes.length === q.formes.length && x.liens.length === q.liens.length && x.formes.every((f, i) => f === q.formes[i]) && x.liens.every((l, i) => l === q.liens[i]) && x.nom === q.nom;
+    if (memeQue(page)) return;
+    const suivant = (h: typeof hist) => ({ ...h.present, pages: h.present.pages.map((x) => (x.id === q.id ? q : x)) });
+    // une suite de même clé (flèche maintenue) n'est qu'une étape à annuler
+    if (cle && cle === etape.current) setHist((h) => ({ ...h, present: suivant(h), apres: [] }));
+    else setHist((h) => noter(h, suivant(h)));
+    etape.current = cle;
+  };
   /** Changement du schéma de la page ; une suite de même `cle` (frappes, flèches) n'est qu'une étape à annuler. */
   const modifierSchema = (schema: Schema, cle = '') => {
     if (schema === page.schema) return;
@@ -172,15 +207,19 @@ export default function App() {
     etape.current = cle;
   };
   const reseau = page.schema && { schema: page.schema, selection, selectionner: setSelection, modifier: modifierSchema, liaison, lier: setLiaison };
+  /** Coin haut gauche de ce qu'on voit, un peu en retrait, et jamais au bord du plan. */
+  const aInserer = () => ({ x: Math.min(PLAN.l - 600, Math.max(0, (40 - vue.x) / vue.z) + 3 * PAS), y: Math.min(PLAN.h - 400, Math.max(0, (40 - vue.y) / vue.z) + 6 * PAS) });
   /** Nouvel équipement, vers `en` ou le coin haut gauche de ce qu'on voit. */
   const ajouterEquipement = (genre: Genre, en?: Point) => {
     const s = page.schema!;
     // un peu en retrait : une zone qui l'accueille garde son titre dans le plan
-    const ou = en ?? { x: Math.max(0, (40 - vue.x) / vue.z) + 3 * PAS, y: Math.max(0, (40 - vue.y) / vue.z) + 6 * PAS };
+    const ou = en ?? aInserer();
     let suite: Schema;
     if (genre === 'vm') {
-      // une machine virtuelle va dans le serveur choisi, à défaut le premier
-      const hote = serveurs(s).find((x) => selection.has(x.id)) ?? serveurs(s)[0];
+      // une machine virtuelle va dans le serveur visé, sinon choisi (ou celui de la VM choisie), sinon le premier
+      const choisie = s.noeuds.find((x) => x.genre === 'vm' && selection.has(x.id));
+      const vise = en && serveurs(s).find((x) => contient(cadreNoeud(x, s), en));
+      const hote = vise || serveurs(s).find((x) => selection.has(x.id) || x.id === choisie?.hote) || serveurs(s)[0];
       if (!hote) return setMessage('Ajoutez d’abord le serveur qui porte la machine virtuelle.');
       suite = ajouterVm(s, hote.id);
     } else suite = ajouterNoeud(s, genre, ou);
@@ -188,8 +227,7 @@ export default function App() {
     setSelection(new Set([suite.noeuds[suite.noeuds.length - 1].id]));
   };
   const ajouterUneZone = () => {
-    const ou = { x: Math.max(0, (40 - vue.x) / vue.z), y: Math.max(0, (40 - vue.y) / vue.z) };
-    const suite = ajouterZone(page.schema!, { x: ou.x + PAS, y: ou.y + PAS }, [...selection]);
+    const suite = ajouterZone(page.schema!, aInserer(), [...selection]);
     modifierSchema(suite);
     setSelection(new Set([suite.zones[suite.zones.length - 1].id]));
   };
@@ -236,14 +274,16 @@ export default function App() {
   const enregistrerSous = async () => {
     const c = await hote.choisirDestination(chemin ? nomFichier(chemin) : 'Diagramme', 'oxydiag');
     if (!c) return;
+    await validerSaisie();
     await enregistreur.vider();
-    await hote.enregistrer(c, JSON.stringify(doc));
+    await hote.enregistrer(c, JSON.stringify(docRef.current));
     enregistreur.abandonner();
     echec.current = '';
     if (!cheminRef.current) await hote.brouillon(null);
     cheminRef.current = c;
     setChemin(c);
     setEtat('Enregistré');
+    noterRecent(c);
   };
   const ouvrir = async () => {
     const f = await hote.choisirOuverture();
@@ -272,20 +312,25 @@ export default function App() {
   const revenir = (sens: typeof annuler) => {
     etape.current = '';
     setLiaison(null);
+    setSelection(new Set());
     setHist(sens);
   };
 
   // ---- clavier
   const clavier = useRef<(e: KeyboardEvent) => void>(() => {});
   clavier.current = (e) => {
-    if ((e.target as HTMLElement).matches?.('input, textarea, select')) return;
+    if (question) return;
     const k = e.key.toLowerCase();
     const ctrl = e.ctrlKey;
+    const cible = e.target as HTMLElement;
+    // un champ de texte garde ses touches, sauf nouveau, ouvrir et enregistrer ; une liste, celles sans Ctrl
+    if (cible.matches?.('textarea, input:not([type=checkbox]):not([type=radio])') && !(ctrl && 'nos'.includes(k))) return;
+    if (cible.matches?.('select') && !ctrl) return;
     const fleches: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
     if (ctrl && (k === 'z' || k === 'y')) revenir(k === 'y' || e.shiftKey ? retablir : annuler);
     else if (ctrl && k === 'o') faire(ouvrir)();
     else if (ctrl && k === 'n') faire(nouveau)();
-    else if (ctrl && k === 's') faire(chemin ? () => enregistreur.vider() : enregistrerSous)();
+    else if (ctrl && k === 's') faire(chemin ? () => validerSaisie().then(() => enregistreur.vider()) : enregistrerSous)();
     else if (page.schema) {
       if (k === 'escape') {
         setLiaison(null);
@@ -306,7 +351,7 @@ export default function App() {
     else if (k === 'delete' || k === 'backspace') actions.supprimer();
     else if (k === 'escape') setSelection(new Set());
     else if (k === 'f2' && selection.size === 1) setEdition([...selection][0]);
-    else if (fleches[k] && selection.size) modifier(deplacer(page, avecGroupes(page, selection), fleches[k][0] * (e.shiftKey ? 8 : 1), fleches[k][1] * (e.shiftKey ? 8 : 1)));
+    else if (fleches[k] && selection.size) modifier(deplacer(page, avecGroupes(page, selection), fleches[k][0] * (e.shiftKey ? 8 : 1), fleches[k][1] * (e.shiftKey ? 8 : 1)), `fleches:${[...selection].join()}`);
     else return;
     e.preventDefault();
   };
@@ -415,7 +460,7 @@ export default function App() {
           <nav aria-label="Pages">
             {doc.pages.map((q, i) =>
               q.id === page.id ? (
-                <input key={q.id} aria-label="Nom de la page" defaultValue={q.nom} size={Math.max(8, q.nom.length)} onBlur={(e) => e.target.value !== q.nom && modifier({ ...q, nom: e.target.value || q.nom })} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+                <input key={q.id + q.nom} aria-label="Nom de la page" defaultValue={q.nom} size={Math.max(8, q.nom.length)} onBlur={(e) => e.target.value !== q.nom && modifier({ ...q, nom: e.target.value || q.nom })} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
               ) : (
                 <button key={q.id} type="button" onClick={() => allerPage(i)}>{q.nom}</button>
               ),

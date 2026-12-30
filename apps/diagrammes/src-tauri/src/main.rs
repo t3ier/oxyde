@@ -113,11 +113,11 @@ fn lire(etat: State<Etat>, chemin: String) -> Result<Value, String> {
 
 /// Un diagramme, ou un schéma réseau exporté en JSON (lu seulement : il n'est jamais réécrit).
 #[tauri::command]
-async fn choisir_ouverture(app: tauri::AppHandle, etat: State<'_, Etat>) -> Result<Option<Value>, String> {
+async fn choisir_ouverture(app: tauri::AppHandle, fenetre: tauri::WebviewWindow, etat: State<'_, Etat>) -> Result<Option<Value>, String> {
     if essai() {
         return Ok(None);
     }
-    let Some(choix) = app.dialog().file().add_filter("Diagramme ou schéma réseau", &[EXTENSION, "json"]).blocking_pick_file() else { return Ok(None) };
+    let Some(choix) = app.dialog().file().set_parent(&fenetre).add_filter("Diagramme ou schéma réseau", &[EXTENSION, "json"]).blocking_pick_file() else { return Ok(None) };
     let chemin = choix.into_path().map_err(|e| e.to_string())?;
     if chemin.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")) {
         let texte = std::fs::read_to_string(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
@@ -128,13 +128,13 @@ async fn choisir_ouverture(app: tauri::AppHandle, etat: State<'_, Etat>) -> Resu
 
 /// Où enregistrer ; `None` si l'utilisateur renonce.
 #[tauri::command]
-async fn choisir_destination(app: tauri::AppHandle, etat: State<'_, Etat>, nom: String, extension: String) -> Result<Option<String>, String> {
+async fn choisir_destination(app: tauri::AppHandle, fenetre: tauri::WebviewWindow, etat: State<'_, Etat>, nom: String, extension: String) -> Result<Option<String>, String> {
     let propre: String = nom.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '-' } else { c }).collect();
     let fichier = format!("{propre}.{extension}");
     let chemin = if essai() {
         etat.donnees.join("enregistrements").join(fichier)
     } else {
-        let Some(choix) = app.dialog().file().set_file_name(&fichier).add_filter(extension.to_uppercase(), &[extension.as_str()]).blocking_save_file() else { return Ok(None) };
+        let Some(choix) = app.dialog().file().set_parent(&fenetre).set_file_name(&fichier).add_filter(extension.to_uppercase(), &[extension.as_str()]).blocking_save_file() else { return Ok(None) };
         choix.into_path().map_err(|e| e.to_string())?
     };
     autoriser(&etat, &chemin);

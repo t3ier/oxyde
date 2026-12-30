@@ -1,5 +1,5 @@
 // Panneaux de l'éditeur : la palette des formes (à gauche) et les réglages de la sélection (à droite).
-import { memo, useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { BIBLIOTHEQUES, nouvelleForme, type Gabarit } from './formes';
 import type { Alignement, Forme, Lien } from './modele';
@@ -8,9 +8,10 @@ import { mesureSimple, svgForme } from './rendu';
 /** Bouton qui déroule une courte liste d'actions. */
 export function Menu({ titre, bouton, choix, principal }: { titre: string; bouton: ReactNode; choix: { nom: string; faire: () => void }[]; principal?: boolean }) {
   const [ouvert, setOuvert] = useState(false);
+  const boite = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ouvert) return;
-    const fermer = (e: Event) => !(e.target as HTMLElement).closest?.('.menu') && setOuvert(false);
+    const fermer = (e: Event) => !boite.current?.contains(e.target as Node) && setOuvert(false);
     const echap = (e: KeyboardEvent) => e.key === 'Escape' && setOuvert(false);
     window.addEventListener('pointerdown', fermer);
     window.addEventListener('keydown', echap);
@@ -20,7 +21,7 @@ export function Menu({ titre, bouton, choix, principal }: { titre: string; bouto
     };
   }, [ouvert]);
   return (
-    <div className="menu">
+    <div className="menu" ref={boite}>
       <button type="button" className={principal ? 'outil outil--principal' : 'outil'} aria-label={titre} aria-haspopup="menu" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)}>
         {bouton}
       </button>

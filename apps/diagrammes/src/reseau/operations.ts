@@ -4,13 +4,22 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { SvgSchema, cadrage, type Couleurs } from '../../../documents/src/schemaRendu';
-import { PAS, coller, copier, deplacerNoeuds, deplacerZone, hoteDe, supprimerElement, supprimerNoeuds, type Copie, type Schema } from '../../../documents/src/schema';
+import { PAS, PLAN, cadreZone, coller, copier, deplacerNoeuds, deplacerZone, hoteDe, supprimerElement, supprimerNoeuds, type Copie, type Schema } from '../../../documents/src/schema';
 
 /** Supprime ce qui est choisi : équipements (ensemble, VM comprises), liaisons et zones. */
 export function supprimer(s: Schema, ids: string[]): Schema {
   const noeuds = ids.filter((id) => s.noeuds.some((n) => n.id === id));
   const autres = ids.filter((id) => !noeuds.includes(id));
   return autres.reduce(supprimerElement, noeuds.length ? supprimerNoeuds(s, noeuds) : s);
+}
+
+/** Déplace une zone et son contenu sans les écraser contre le bord du plan. */
+export function bougerZone(s: Schema, id: string, dx: number, dy: number): Schema {
+  const z = s.zones.find((x) => x.id === id);
+  if (!z) return s;
+  const r = cadreZone(s, z);
+  const borne = (d: number, debut: number, taille: number, plan: number) => Math.max(Math.min(0, -debut), Math.min(d, Math.max(0, plan - debut - taille)));
+  return deplacerZone(s, id, borne(dx, r.x, r.l, PLAN.l), borne(dy, r.y, r.h, PLAN.h));
 }
 
 export interface PressePapiers { copie: Copie; collages: number }
@@ -56,7 +65,7 @@ export function clavier(
   } else if (FLECHES[k]) {
     const [dx, dy] = FLECHES[k];
     const zone = s.zones.find((z) => z.id === ids[0]);
-    modifier(zone ? deplacerZone(s, zone.id, dx, dy) : deplacerNoeuds(s, ids, dx, dy), `fleches:${ids.join()}`);
+    modifier(zone ? bougerZone(s, zone.id, dx, dy) : deplacerNoeuds(s, ids, dx, dy), `fleches:${ids.join()}`);
   } else return false;
   return true;
 }

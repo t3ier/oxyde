@@ -3,9 +3,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as Souris, type PointerEvent as Pointeur } from 'react';
 
 import { DessinSchema } from '../../../documents/src/schemaRendu';
-import { PAS, affecterZones, dansLeCadre, deplacerNoeuds, deplacerZone, etirerZone, hoteDe, relier, type Genre, type Schema } from '../../../documents/src/schema';
+import { PAS, affecterZones, dansLeCadre, deplacerNoeuds, etirerZone, hoteDe, relier, type Genre, type Schema } from '../../../documents/src/schema';
 import type { Vue } from '../Toile';
-import { supprimer } from './operations';
+import { bougerZone, supprimer } from './operations';
 
 interface Geste {
   quoi: 'vue' | 'noeud' | 'zone' | 'coin' | 'cadre';
@@ -16,6 +16,9 @@ interface Geste {
   vue: Vue;
   ids: string[];
   ctrl: boolean;
+  /** Sélection et schéma au début du geste. */
+  base: string[];
+  avant: Schema;
   apres: Schema | null;
   bouge: boolean;
 }
@@ -60,6 +63,11 @@ export function ToileReseau(p: EditeurReseau & {
       window.removeEventListener('keyup', touche);
     };
   }, []);
+  // l'équipement d'où partait la liaison a disparu : plus rien à lier
+  const { liaison, lier, schema: courant } = p;
+  useEffect(() => {
+    if (liaison && !courant.noeuds.some((n) => n.id === liaison)) lier(null);
+  }, [liaison, lier, courant]);
   useEffect(() => {
     if (!menu) return;
     const fermer = (e: Event) => !(e.target as HTMLElement).closest?.('.menu-contexte') && setMenu(null);
@@ -94,7 +102,7 @@ export function ToileReseau(p: EditeurReseau & {
     const q = quoi === 'vue' ? { x: e.clientX, y: e.clientY } : point(e);
     const ctrl = e.ctrlKey || e.shiftKey;
     const ids = quoi !== 'noeud' ? [] : p.selection.has(id) ? selection : ctrl ? [...selection, id] : [id];
-    geste.current = { quoi, id, x: q.x, y: q.y, vue: p.vue, ids, ctrl, apres: null, bouge: false };
+    geste.current = { quoi, id, x: q.x, y: q.y, vue: p.vue, ids, ctrl, base: selection, avant: p.schema, apres: null, bouge: false };
   }
 
   function appui(e: Pointeur) {
@@ -127,10 +135,10 @@ export function ToileReseau(p: EditeurReseau & {
     if (g.quoi === 'cadre') {
       const r = { x: Math.min(g.x, q.x), y: Math.min(g.y, q.y), l: Math.abs(dx), h: Math.abs(dy) };
       setCadre(r);
-      p.selectionner(new Set([...(g.ctrl ? selection : []), ...dansLeCadre(p.schema, r)]));
+      p.selectionner(new Set([...(g.ctrl ? g.base : []), ...dansLeCadre(p.schema, r)]));
       return;
     }
-    g.apres = g.quoi === 'noeud' ? deplacerNoeuds(p.schema, g.ids, dx, dy) : g.quoi === 'zone' ? deplacerZone(p.schema, g.id, dx, dy) : etirerZone(p.schema, g.id, dx, dy);
+    g.apres = g.quoi === 'noeud' ? deplacerNoeuds(p.schema, g.ids, dx, dy) : g.quoi === 'zone' ? bougerZone(p.schema, g.id, dx, dy) : etirerZone(p.schema, g.id, dx, dy);
     setApercu(g.apres);
   }
 
@@ -139,7 +147,8 @@ export function ToileReseau(p: EditeurReseau & {
     geste.current = null;
     setCadre(null);
     setApercu(null);
-    if (!g || g.quoi === 'vue' || g.quoi === 'cadre') return;
+    // le schéma a changé sous la souris (Suppr, annulation) : le geste est abandonné
+    if (!g || g.quoi === 'vue' || g.quoi === 'cadre' || g.avant !== p.schema) return;
     if (g.apres) {
       // un équipement lâché dans une zone en fait partie (les zones d'avant le geste font foi)
       const deplaces = g.ids.map((id) => {
