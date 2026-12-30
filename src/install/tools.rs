@@ -349,7 +349,7 @@ pub(crate) fn db_run_items(apply: bool, ids: &[String], mut on: impl FnMut(&str,
         }
         tool_install(oxyde_common::contract::DEBLOAT_EXE, &db_dir(), None)?;
     }
-    soft("le point de restauration n'a pas été créé", checkpoint()); // best effort, like an install
+    restore_point();
     let mut errs = vec![];
     for id in ids {
         on(id, false);

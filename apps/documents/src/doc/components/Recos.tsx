@@ -259,7 +259,7 @@ function garderThemes(themes: Set<string>) {
   }
 }
 
-export function LibraryModal({ library, saveLibrary, onClose, onInsert, notify, dansAudit = [] }: { library: RecoTemplate[]; saveLibrary: (list: RecoTemplate[]) => void; onClose: () => void; onInsert?: (t: RecoTemplate) => void; notify: (message: string, kind?: GenreMessage, action?: ActionMessage) => void; /** titres des préconisations de l'audit ouvert (badge « Dans l'audit ») */ dansAudit?: string[] }) {
+export function LibraryModal({ library, saveLibrary, onClose, onInsert, notify, dansAudit = [] }: { library: RecoTemplate[]; saveLibrary: (list: RecoTemplate[]) => void; onClose: () => void; onInsert?: (t: RecoTemplate) => void; notify: (message: string, kind?: GenreMessage, action?: ActionMessage) => void; /** titres des préconisations de l'audit ouvert (badge « Dans le document ») */ dansAudit?: string[] }) {
   const sorted = useMemo(() => alpha(library, (t) => t.title), [library]);
   // Tout est plié à la première ouverture : on déplie un thème pour voir ses modèles
   const [selected, setSelected] = useState<string | null>(null);

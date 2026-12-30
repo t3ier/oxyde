@@ -141,13 +141,18 @@ pub(crate) fn checkpoint() -> Result<(), String> {
     rx.recv_timeout(std::time::Duration::from_secs(120)).unwrap_or_else(|_| Err("Checkpoint-Computer : plus de 120 s".into()))
 }
 
+/// Avant un réglage de Windows seulement (pas à l'installation ou au retrait d'une application) ; un échec n'arrête rien.
+pub(crate) fn restore_point() {
+    soft("le point de restauration n'a pas été créé", checkpoint());
+}
+
 // Shared by the window and the command line, so both do exactly the same thing.
 pub(crate) fn install_plugin(i: usize) -> Result<String, String> {
     let p = &PLUGINS[i];
     let (inst, uninst) = p.actions.ok_or("l'installation n'est pas disponible")?;
     let was = (p.installed)(); // already installed = an update: a failure must not remove the working copy
     progress::begin(i, true);
-    progress::plan(&["Identification du compte de l'utilisateur", "Création d'un point de restauration"]);
+    progress::plan(&["Identification du compte de l'utilisateur"]);
     progress::step("Identification du compte de l'utilisateur");
     if let Err(e) = init() {
         log(&format!("{} : ERREUR {e}", p.name)); // before anything is written: no user, no install
@@ -155,8 +160,6 @@ pub(crate) fn install_plugin(i: usize) -> Result<String, String> {
         return Err(e);
     }
     WARN.lock_safe().clear();
-    progress::step("Création d'un point de restauration");
-    soft("le point de restauration n'a pas été créé", checkpoint());
     let r = inst();
     if let Err(e) = r {
         log(&format!("{} : ERREUR {e}", p.name));

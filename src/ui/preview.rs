@@ -17,7 +17,6 @@ pub(super) fn demo_journal(running: bool, fail: bool) {
         error: None,
         steps: vec![
             done("Identification du compte de l'utilisateur", 200),
-            done("Création d'un point de restauration", 1_700),
             done("Extraction des fichiers", 900),
         ],
     };

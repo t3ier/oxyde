@@ -62,7 +62,10 @@ fn main() {
     let mut application = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_opener::init());
     if !essai() {
         // un second lancement ramène la fenêtre ouverte
-        application = application.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        application = application.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if let Some(fichier) = args.iter().skip(1).find(|a| !a.starts_with('-')) {
+                let _ = app.emit("ouvrir-fichier", PathBuf::from(cwd).join(fichier).to_string_lossy());
+            }
             if let Some(f) = app.get_webview_window("main") {
                 let _ = f.unminimize();
                 let _ = f.set_focus();

@@ -188,7 +188,6 @@ export default function App() {
         if (b.startupFile) void openFile(b.startupFile);
       })
       .catch((e) => setFatal(message(e)));
-    return window.api.onOpenFile((f) => void openFile(f));
   }, [openFile, notify]);
 
   // Accueil : petite fenêtre. Éditeur : fenêtre agrandie.
@@ -325,7 +324,13 @@ export default function App() {
     replaceAudit(null);
     setDirty(false);
     setSelected(INFO_ID);
+    sessionRef.current = null;
   };
+
+  // un fichier ouvert depuis l'Explorateur : le document en cours est d'abord enregistré et fermé
+  const ouvrirAilleurs = useRef<(f: string) => void>(() => {});
+  ouvrirAilleurs.current = (f) => void fermerDocument().then(() => openFile(f));
+  useEffect(() => window.api.onOpenFile((f) => ouvrirAilleurs.current(f)), []);
 
   // ---- Actions --------------------------------------------------------------
 

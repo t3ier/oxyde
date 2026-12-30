@@ -111,7 +111,6 @@ pub(crate) fn plan_groups(rm: &[usize], add: &[usize]) -> Vec<Group> {
         if !single {
             g.push(Group::card(Sec::Undo, &["Chaque application se désinstalle séparément", "Les valeurs d'origine sont sauvegardées avant chaque changement"]));
         }
-        g.push(Group::Para("Un point de restauration est créé si la protection du système est activée.".to_string()));
     }
     g
 }

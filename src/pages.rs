@@ -39,7 +39,10 @@ fn action_row(it: &crate::install::DbItem, free: bool) -> Row {
     let row = Row::switch(it.title.clone(), it.in_place, move |on| {
         if !on || !risky || oxyde_common::dialog::confirm(crate::ui::main_hwnd(), &title, &warn, "Activer", "Annuler", true) {
             let id = id.clone();
-            boost_job(title.clone(), move || boost::run_item(&id, on));
+            boost_job(title.clone(), move || {
+                    crate::install::restore_point();
+                    boost::run_item(&id, on)
+                });
         }
     })
     .hint(it.warn.clone())
@@ -64,7 +67,12 @@ fn acceleration() -> Cards {
         .filter(|(_, state)| *state != boost::State::Absent)
         .map(|(f, state)| {
             let idle = state == boost::State::Idle;
-            Row::switch(f.title, state == boost::State::Stopped, move |stop| boost_job(f.title.into(), move || f.set(stop)))
+            Row::switch(f.title, state == boost::State::Stopped, move |stop| {
+                boost_job(f.title.into(), move || {
+                    crate::install::restore_point();
+                    f.set(stop)
+                })
+            })
                 .hint(if idle { "Déjà à l'arrêt." } else { f.hint })
                 .enabled(free && !idle)
         })

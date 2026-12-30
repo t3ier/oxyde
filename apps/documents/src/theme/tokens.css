@@ -2,7 +2,7 @@
 :root,
 [data-uc-theme="clair"] {
   /* Couleurs de marque */
-  --uc-anthracite: #1A1D24;
+  --uc-anthracite: #3B55E6;
   --uc-anthracite-2: #2F45C4;
   --uc-sur-anthracite: #FFFFFF;
   --uc-orange: #3B55E6;
@@ -108,7 +108,7 @@
 
 [data-uc-theme="sombre"] {
   /* Couleurs de marque */
-  --uc-anthracite: #E8EAF0;
+  --uc-anthracite: #8093FF;
   --uc-anthracite-2: #9AAAFF;
   --uc-sur-anthracite: #101218;
   --uc-orange: #8093FF;

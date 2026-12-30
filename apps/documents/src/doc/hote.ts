@@ -75,7 +75,10 @@ function installer(): void {
     closeNow: () => void invoke('fenetre_fermer'),
     closeHold: () => {},
     setWindowMode: async () => {},
-    onOpenFile: () => () => {},
+    onOpenFile: (cb) => {
+      const arret = listen<string>('ouvrir-fichier', (e) => cb(e.payload));
+      return () => void arret.then((f) => f());
+    },
   };
   window.api = api;
 

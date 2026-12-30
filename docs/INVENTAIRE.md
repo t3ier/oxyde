@@ -11,7 +11,7 @@ Aucun module n'est activé avant le choix de l'utilisateur.
 | A1 | `oxyde.exe` lancé hors de `Program Files\Oxyde` : écran d'accueil « Installer Oxyde » (copie dans `Program Files\Oxyde`, entrée « Applications installées », raccourci du menu Démarrer) | OUI (« Supprimer Oxyde ») | faible |
 | A2 | Même écran quand Oxyde est déjà installé : « Mettre à jour Oxyde » (anciennes et nouvelle versions affichées ; version plus ancienne = confirmation). Remplace `Oxyde.exe` par renommage (`.old`/`.new`), redéploie les modules **activés** (jamais un module désactivé), met à jour `DisplayVersion`, relance la copie installée. Réglages et journaux conservés | — | faible |
 | A2b | Recherche de mise à jour au démarrage (réglable) : `api.github.com/repos/t3ier/oxyde/releases/latest` en HTTPS ; la fenêtre propose, puis `oxyde.exe` est téléchargé dans `%ProgramData%\Oxyde\update`, son SHA-256 est comparé à celui de la release, puis `oxyde setup` met à jour. Hash différent = fichier supprimé, rien n'est lancé | — | faible |
-| A3 | Point de restauration Windows avant chaque installation de module (`Checkpoint-Computer`, 1 par 24 h, échec ignoré, 120 s au plus) | filet manuel seulement | faible |
+| A3 | Point de restauration Windows avant un réglage de Windows, jamais à l'installation d'une application (`Checkpoint-Computer`, 1 par 24 h, échec ignoré, 120 s au plus) | filet manuel seulement | faible |
 | A4 | « Supprimer Oxyde » / `rollback --yes` : désinstalle tous les modules dans l'ordre inverse puis Oxyde (entrée, raccourci, dossier) ; retire aussi l'ancienne tâche `Oxyde-update` si elle existe | OUI (bloque si un journal est corrompu) | faible |
 | A5 | Ligne de commande : `list`, `install`, `update`, `uninstall`, `rollback`, `setup` | — | — |
 

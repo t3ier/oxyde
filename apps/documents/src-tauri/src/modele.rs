@@ -65,3 +65,25 @@ fn copier(source: &Path, cible: &Path) -> io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+
+    #[test]
+    fn importer_remplace_le_modele_et_met_les_reglages_de_cote() {
+        let base = std::env::temp_dir().join(format!("oxyde-modele-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (donnees, source) = (base.join("donnees"), base.join("source"));
+        installer(&donnees).expect("modèle neutre");
+        std::fs::write(donnees.join("config.json"), "{}").expect("réglages");
+        assert!(importer(&donnees, &base.join("vide")).is_err());
+        installer(&source).expect("source");
+        let source = source.join("Modele");
+        std::fs::write(source.join("Modeles/rapport.typ"), "autre").expect("gabarit");
+        importer(&donnees, &source).expect("import");
+        assert_eq!(std::fs::read(donnees.join("Modele/Modeles/rapport.typ")).expect("lu"), b"autre");
+        assert!(!donnees.join("config.json").exists() && donnees.join("config.avant-modele.json").is_file());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
