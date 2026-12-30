@@ -186,7 +186,7 @@ export function Toile(p: {
   const boiteTexte = enEdition && ('l' in enEdition ? enEdition : cadre((trace(enEdition, formes) ?? []).map((q) => ({ ...q, l: 0, h: 0 }))));
 
   const dessinForme = (f: Forme) => (
-    <g key={f.id} data-id={f.id} onPointerDown={(e) => surForme(e, f.id)} onDoubleClick={() => p.editer(f.id)}>
+    <g key={f.id} data-id={f.id} onPointerDown={(e) => surForme(e, f.id)}>
       <rect x={f.x} y={f.y} width={f.l} height={f.h} fill="transparent" />
       <g dangerouslySetInnerHTML={{ __html: svgForme(p.edition === f.id ? { ...f, texte: '' } : f, p.mesure) }} />
     </g>
@@ -199,6 +199,11 @@ export function Toile(p: {
         onPointerDown={surFond}
         onPointerMove={bouger}
         onPointerUp={finir}
+        // le pointeur est capturé par la page : le double-clic arrive ici, pas sur la forme
+        onDoubleClick={(e) => {
+          const id = sous(point(e))?.id ?? (p.selection.size === 1 ? [...p.selection][0] : undefined);
+          if (id) p.editer(id);
+        }}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -219,7 +224,7 @@ export function Toile(p: {
             const t = trace(l, formes);
             if (!t) return null;
             return (
-              <g key={l.id} data-id={l.id} onPointerDown={(e) => surForme(e, l.id)} onDoubleClick={() => p.editer(l.id)}>
+              <g key={l.id} data-id={l.id} onPointerDown={(e) => surForme(e, l.id)}>
                 {p.selection.has(l.id) && <polyline className="halo" points={points(t)} strokeWidth={l.epaisseur + 6} />}
                 <polyline points={points(t)} fill="none" stroke="transparent" strokeWidth={12 / z} />
                 <g dangerouslySetInnerHTML={{ __html: svgLien(p.edition === l.id ? { ...l, texte: '' } : l, formes, p.mesure) }} />
