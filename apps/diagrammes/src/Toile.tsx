@@ -36,6 +36,9 @@ export function redimensionner(f: Forme, poignee: string, dx: number, dy: number
   return { ...f, x, y, l, h };
 }
 
+/** Valide la saisie en cours (son `onBlur` écrit le texte) avant tout autre geste. */
+const validerSaisie = () => (document.activeElement as HTMLElement | null)?.matches('.saisie') && (document.activeElement as HTMLElement).blur();
+
 export function Toile(p: {
   page: Page;
   selection: Set<string>;
@@ -101,7 +104,7 @@ export function Toile(p: {
 
   const surForme = (e: PointeurReact, id: string) => {
     if (e.button !== 0 || espace.current) return;
-    p.editer(null);
+    validerSaisie();
     const deja = p.selection.has(id);
     let s = e.shiftKey || e.ctrlKey ? new Set(p.selection) : deja ? new Set(p.selection) : new Set<string>();
     if ((e.shiftKey || e.ctrlKey) && deja) s.delete(id);
@@ -117,7 +120,7 @@ export function Toile(p: {
   };
 
   const surFond = (e: PointeurReact) => {
-    p.editer(null);
+    validerSaisie();
     if (e.button === 1 || espace.current) return commencer(e, { mode: 'vue', depart: { x: e.clientX, y: e.clientY }, vue: p.vue });
     if (e.button !== 0) return;
     const garde = e.shiftKey || e.ctrlKey ? new Set(p.selection) : new Set<string>();
@@ -129,8 +132,16 @@ export function Toile(p: {
   const bouger = (e: PointeurReact) => {
     const g = geste.current;
     if (!g) {
-      const f = sous(point(e));
-      setSurvol(f?.id ?? null);
+      // les points d'attache sont hors de la forme : elle reste active tant qu'on est près d'elle,
+      // même par-dessus une zone
+      const q = point(e);
+      const m = 22 / z;
+      const pres = (id: string | null | undefined) => {
+        const f = dessus.find((x) => x.id === id);
+        return f && contient({ x: f.x - m, y: f.y - m, l: f.l + 2 * m, h: f.h + 2 * m }, q) ? f.id : undefined;
+      };
+      const directe = [...dessus].reverse().find((f) => contient(f, q))?.id;
+      setSurvol(directe ?? pres(survol) ?? pres(p.selection.size === 1 ? [...p.selection][0] : null) ?? sous(q)?.id ?? null);
       return;
     }
     if (g.mode === 'vue') return p.regler({ ...g.vue, x: g.vue.x + e.clientX - g.depart.x, y: g.vue.y + e.clientY - g.depart.y });

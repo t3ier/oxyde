@@ -47,6 +47,11 @@ export default function App() {
   const [etat, setEtat] = useState('');
   const [message, setMessage] = useState('');
   const [recents, setRecents] = useState<string[]>([]);
+  const [question, setQuestion] = useState<{ texte: string; repondre: (oui: boolean) => void } | null>(null);
+  // `window.confirm` est remplacé par le module de dialogue (asynchrone, non autorisé) : question posée dans la page
+  const demander = (texte: string) => new Promise<boolean>((ok) => setQuestion({ texte, repondre: (oui) => { setQuestion(null); ok(oui); } }));
+  const echec = useRef('');
+  const attente = useRef<Diagramme | null>(null);
   const presse = useRef<{ formes: Forme[]; liens: Lien[] } | null>(null);
   const doc = hist.present;
   const page = doc.pages[Math.min(rang, doc.pages.length - 1)];
@@ -59,7 +64,10 @@ export default function App() {
     creerEnregistreur<{ chemin: string | null; texte: string | null }>(
       (v) => (v.chemin ? hote.enregistrer(v.chemin, v.texte!) : hote.brouillon(v.texte)),
       600,
-      (s) => setEtat(s === 'enregistre' ? 'Enregistré' : s === 'en-cours' ? '' : `Non enregistré : ${s.erreur}`),
+      (s) => {
+        echec.current = typeof s === 'string' ? '' : s.erreur;
+        setEtat(s === 'enregistre' ? 'Enregistré' : s === 'en-cours' ? '' : `Non enregistré : ${s.erreur}`);
+      },
     ),
   );
   const initial = useRef<Diagramme>(doc);
@@ -82,9 +90,13 @@ export default function App() {
   /** Avant de remplacer le diagramme : tout écrire, et demander pour un diagramme jamais enregistré. */
   const quitter = async () => {
     await enregistreur.vider();
+    if (echec.current && !(await demander(`Les dernières modifications n'ont pas pu être enregistrées (${echec.current}). Les abandonner ?`))) return false;
     const perdu = !cheminRef.current && hist.present.pages.some((q) => q.formes.length);
-    if (perdu && !window.confirm("Le diagramme en cours n'est pas enregistré dans un fichier. L'abandonner ?")) return false;
-    await hote.brouillon(null);
+    if (perdu && !(await demander("Le diagramme en cours n'est pas enregistré dans un fichier. L'abandonner ?"))) return false;
+    enregistreur.abandonner();
+    echec.current = '';
+    // seul le brouillon du diagramme abandonné s'efface
+    if (!cheminRef.current) await hote.brouillon(null);
     return true;
   };
   const ouvrirFichier = async (f: Fichier) => {
@@ -95,30 +107,34 @@ export default function App() {
       dire(e);
     }
   };
-  const actionsRef = useRef({ ouvrirFichier });
-  actionsRef.current = { ouvrirFichier };
+  const fermer = async () => {
+    await enregistreur.vider();
+    return !echec.current || demander(`Les dernières modifications n'ont pas pu être enregistrées (${echec.current}). Fermer quand même ?`);
+  };
+  const actionsRef = useRef({ ouvrirFichier, fermer });
+  actionsRef.current = { ouvrirFichier, fermer };
 
   useEffect(() => {
     void hote.init().then((d) => {
       setRecents(d.recents);
       if (d.erreur) dire(d.erreur);
       try {
-        if (d.ouvert) charger(relire(d.ouvert.texte), d.ouvert.chemin);
-        else if (d.brouillon) charger(relire(d.brouillon), null);
+        if (d.ouvert) {
+          // un brouillon resté d'avant reviendra avec « Nouveau »
+          if (d.brouillon) attente.current = relire(d.brouillon);
+          charger(relire(d.ouvert.texte), d.ouvert.chemin);
+        } else if (d.brouillon) charger(relire(d.brouillon), null);
       } catch (e) {
         dire(e);
       }
     });
     const a = hote.surFichier((c) => void hote.lire(c).then((f) => actionsRef.current.ouvrirFichier(f), dire));
-    const b = hote.surFermeture(async () => {
-      await enregistreur.vider();
-      return true;
-    });
+    const b = hote.surFermeture(() => actionsRef.current.fermer());
     return () => {
       void a?.then((f) => f());
       void b?.then((f) => f());
     };
-  }, [charger, dire, enregistreur]);
+  }, [charger, dire]);
 
   // ---- modifications
   const changer = (d: Diagramme) => setHist((h) => noter(h, d));
@@ -164,7 +180,9 @@ export default function App() {
     if (!c) return;
     await enregistreur.vider();
     await hote.enregistrer(c, JSON.stringify(doc));
-    await hote.brouillon(null);
+    enregistreur.abandonner();
+    echec.current = '';
+    if (!cheminRef.current) await hote.brouillon(null);
     cheminRef.current = c;
     setChemin(c);
     setEtat('Enregistré');
@@ -174,7 +192,11 @@ export default function App() {
     if (f) await ouvrirFichier(f);
   };
   const nouveau = async () => {
-    if (await quitter()) charger(vide(), null);
+    if (!(await quitter())) return;
+    const repris = attente.current;
+    attente.current = null;
+    charger(repris ?? vide(), null);
+    if (repris) setMessage('Brouillon repris : ce diagramme n’avait pas été enregistré.');
   };
   const importer = async () => {
     const f = await hote.choisirOuverture(true);
@@ -274,6 +296,17 @@ export default function App() {
           </>,
           outils,
         )}
+      {question && (
+        <div className="voile">
+          <div role="alertdialog" aria-label="Confirmation">
+            <p>{question.texte}</p>
+            <div className="boutons">
+              <button type="button" className="btn" autoFocus onClick={() => question.repondre(false)}>Annuler</button>
+              <button type="button" className="btn" onClick={() => question.repondre(true)}>Continuer</button>
+            </div>
+          </div>
+        </div>
+      )}
       <Palette ajouter={(t) => ajouter(t)} />
       <main>
         <Toile page={page} selection={selection} selectionner={setSelection} modifier={modifier} vue={vue} regler={setVue} mesure={mesure} deposer={ajouter} edition={edition} editer={setEdition} />
@@ -288,7 +321,7 @@ export default function App() {
             )}
             <button type="button" className="btn" aria-label="Ajouter une page" onClick={() => { changer({ ...doc, pages: [...doc.pages, pageVide(`Page ${doc.pages.length + 1}`)] }); allerPage(doc.pages.length); }}>+</button>
             {doc.pages.length > 1 && (
-              <button type="button" className="btn" onClick={() => { if (!window.confirm(`Supprimer « ${page.nom} » ?`)) return; changer({ ...doc, pages: doc.pages.filter((q) => q.id !== page.id) }); allerPage(Math.max(0, rang - 1)); }}>Supprimer la page</button>
+              <button type="button" className="btn" onClick={faire(async () => { if (!(await demander(`Supprimer « ${page.nom} » ?`))) return; changer({ ...doc, pages: doc.pages.filter((q) => q.id !== page.id) }); allerPage(Math.max(0, rang - 1)); })}>Supprimer la page</button>
             )}
           </nav>
           <span className="message" role="status">{message}</span>

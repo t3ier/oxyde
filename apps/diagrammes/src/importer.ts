@@ -32,7 +32,7 @@ export function importerSchema(source: string, nom: string): Page {
   if (!Array.isArray(s.noeuds)) throw new Error("Ce fichier n'est pas un schéma réseau.");
   // les boîtes des formes sont plus hautes que celles du schéma : on étire les hauteurs
   const [ex, ey] = [1, 1.4];
-  const zones = liste(s.zones).map((z): Forme => ({ ...nouvelleForme('zone', texte(z.id) || nouvelId(), nombre(z.x) * ex, Math.round(nombre(z.y) * ey)), l: nombre(z.l, 320), h: Math.round(nombre(z.h, 224) * ey), texte: texte(z.nom) }));
+  const zones = liste(s.zones).map((z): Forme => ({ ...nouvelleForme('zone', texte(z.id) || nouvelId(), nombre(z.x) * ex, Math.round(nombre(z.y) * ey)), l: nombre(z.l, 320), h: Math.round(nombre(z.h, 224) * ey), texte: texte(z.nom), infos: donnees(z, ['genre']) }));
   const rang = new Map<string, number>();
   const hotes = new Map(liste(s.noeuds).map((n) => [texte(n.id), n]));
   const liens: Lien[] = [];
@@ -84,6 +84,7 @@ export function importerSchema(source: string, nom: string): Page {
     legende.l = 192;
     legende.h = Math.ceil((vlans.length + 1) * 17) + 16;
     legende.corps = 12;
+    legende.infos = Object.fromEntries(vlans.filter((v) => v.couleur !== undefined).map((v) => [`couleur VLAN ${nombre(v.numero)}`, String(v.couleur)]));
     formes.push(legende);
   }
   return { id: nouvelId(), nom, formes: [...zones, ...formes], liens };

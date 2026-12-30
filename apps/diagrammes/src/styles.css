@@ -49,3 +49,8 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .reglages dl { margin: 0; border-top: 1px solid var(--uc-bord); padding-top: var(--uc-esp-8); user-select: text; }
 .reglages dt { color: var(--uc-atone); }
 .reglages dd { margin: 0 0 var(--uc-esp-6); overflow-wrap: anywhere; }
+
+.voile { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.35); z-index: 1; }
+.voile > div { max-width: 360px; padding: var(--uc-esp-16); background: var(--uc-fond); border: 1px solid var(--uc-bord); box-shadow: var(--uc-ombre-forte); }
+.voile p { margin: 0 0 var(--uc-esp-12); }
+.voile .boutons { justify-content: flex-end; }
