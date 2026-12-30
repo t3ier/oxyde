@@ -70,12 +70,12 @@
   else if b.type == "pagebreak" { pagebreak(weak: true) }
   else if b.type == "images" {
     grid(columns: (1fr,) * b.columns, gutter: 8pt, ..b.items.map(i => [
-      #align(center, image(i.file, width: 100%))
+      #align(center, image(i.file, width: b.at("width", default: 100) * 1%))
       #legende(i.at("caption", default: none))
     ]))
   }
   else if b.type == "table" { tableau(b.headers, b.rows); legende(b.caption) }
-  else if b.type == "chart" { align(center, image(b.file, width: 70%)); legende(b.caption) }
+  else if b.type == "chart" { align(center, image(b.file, width: b.at("width", default: 70) * 1%)); legende(b.caption) }
   else if b.type == "chartrow" { grid(columns: (1fr,) * b.items.len(), gutter: 10pt, ..b.items.map(i => [#image(i.file, width: 100%)#legende(i.caption)])) }
   else if b.type == "conformite" {
     for dom in b.domaines {
@@ -93,7 +93,7 @@
   }
 }
 
-#let priorites = (critique: "Critique", haute: "Haute", moyenne: "Moyenne", basse: "Basse")
+#let priorites = (critique: "Critique", haute: "Haute", moyenne: "Moyenne", basse: "Basse", faible: "Faible")
 #let priorite(p) = priorites.at(txt(p), default: txt(p))
 
 // ---- Couverture --------------------------------------------------------------
@@ -104,7 +104,7 @@
 #text(size: 16pt, txt(d.client.name))
 
 #text(fill: gris, txt(d.client.address))
-#if d.client.logo != none { v(8pt); image("images/" + d.client.logo, height: 2.5cm) }
+#if d.client.logo != none { v(8pt); image(d.client.logo, height: 2.5cm) }
 #v(1fr)
 #grid(columns: (1fr, auto), align: bottom,
   [#strong(txt(d.author.company)) \ #text(fill: gris, txt(d.author.address)) \ #text(fill: gris, txt(d.date))],

@@ -228,7 +228,7 @@ mod tests {
     fn modules_and_applications_are_two_alphabetical_lists() {
         let names = |v: Vec<usize>| v.into_iter().map(|i| PLUGINS[i].label).collect::<Vec<_>>();
         assert_eq!(names(listed(true)), ["Accélération Windows", "Débloat", "Nettoyage"]);
-        assert_eq!(names(listed(false)), ["Capture d'écran", "Diagrammes", "Documents techniques", "Gestion de projets", "Photos"]);
+        assert_eq!(names(listed(false)), ["Blueprint", "DocForge", "Pilot", "Pixel", "Snap"]);
     }
 
     #[test]

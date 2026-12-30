@@ -1,6 +1,8 @@
 // Diagramme : modèle et opérations, sans React ni DOM. Une page porte des formes et des liaisons ;
 // une liaison est attachée à un côté d'une forme (ou libre) et suit la forme quand on la déplace.
 
+import { relire as relireSchema, vide as schemaVide, type Schema } from '../../documents/src/schema';
+
 export type Cote = 'haut' | 'droite' | 'bas' | 'gauche';
 export interface Point { x: number; y: number }
 export interface Rect { x: number; y: number; l: number; h: number }
@@ -34,7 +36,9 @@ export interface Lien {
   route: 'angle' | 'droit';
   infos?: Record<string, string>;
 }
-export interface Page { id: string; nom: string; formes: Forme[]; liens: Lien[] }
+/** Une page libre porte des formes et des liaisons ; une page « Schéma réseau » porte un schéma
+ * (équipements, zones, VLAN) et laisse les deux listes vides. */
+export interface Page { id: string; nom: string; formes: Forme[]; liens: Lien[]; schema?: Schema }
 export interface Diagramme { format: 1; pages: Page[] }
 
 export const PAS = 8;
@@ -43,7 +47,10 @@ let compteur = 0;
 export const nouvelId = () => `${Date.now().toString(36)}${(compteur++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export const pageVide = (nom: string): Page => ({ id: nouvelId(), nom, formes: [], liens: [] });
+export const pageReseau = (nom: string, schema: Schema = schemaVide()): Page => ({ ...pageVide(nom), schema });
 export const vide = (): Diagramme => ({ format: 1, pages: [pageVide('Page 1')] });
+/** Rien à perdre sur cette page. */
+export const pageSansContenu = (p: Page) => !p.formes.length && !p.liens.length && !p.schema?.noeuds.length && !p.schema?.zones.length && !p.schema?.vlans.length;
 
 /** Relit un fichier ; refuse ce qui n'est pas un diagramme plutôt que de l'écraser ensuite. */
 export function relire(texte: string): Diagramme {
@@ -51,7 +58,8 @@ export function relire(texte: string): Diagramme {
   if (d?.format !== 1 || !Array.isArray(d.pages) || !d.pages.every((p) => Array.isArray(p.formes) && Array.isArray(p.liens))) {
     throw new Error("Ce fichier n'est pas un diagramme lisible.");
   }
-  return d.pages.length ? (d as Diagramme) : vide();
+  if (!d.pages.length) return vide();
+  return { format: 1, pages: d.pages.map((p) => (p.schema ? { ...p, schema: relireSchema(p.schema) } : p)) };
 }
 
 export const attache = (b: Bout): b is { forme: string; cote: Cote | 'auto' } => 'forme' in b;

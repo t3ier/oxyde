@@ -54,7 +54,7 @@ pub fn tray_add(h: HWND) {
     d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     d.uCallbackMessage = WM_TRAY;
     d.hIcon = oxyde_common::win::tray_icon();
-    copy_into(&mut d.szTip, "Gestion de projets");
+    copy_into(&mut d.szTip, "Pilot");
     // SAFETY: `d` vit pendant l'appel.
     unsafe { Shell_NotifyIconW(NIM_ADD, &d) };
 }
@@ -71,7 +71,7 @@ pub fn tray_badge(h: HWND, count: usize) {
     d.hIcon = oxyde_common::win::tray_icon();
     let made = (count > 0).then(|| crate::badge::icon(d.hIcon, oxyde_common::win::tray_icon_size())).flatten();
     d.hIcon = made.unwrap_or(d.hIcon);
-    let tip = if count > 0 { format!("Gestion de projets · {count} pour aujourd'hui") } else { "Gestion de projets".into() };
+    let tip = if count > 0 { format!("Pilot · {count} pour aujourd'hui") } else { "Pilot".into() };
     copy_into(&mut d.szTip, &tip);
     // SAFETY: `d` vit pendant l'appel ; l'icône fabriquée a été copiée par le shell.
     unsafe {

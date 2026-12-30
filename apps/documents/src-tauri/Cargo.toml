@@ -1,6 +1,6 @@
 [package]
 name = "documents-techniques"
-description = "Documents techniques (Oxyde)"
+description = "DocForge (Oxyde)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

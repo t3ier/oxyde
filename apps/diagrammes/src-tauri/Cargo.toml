@@ -1,6 +1,6 @@
 [package]
 name = "diagrammes"
-description = "Diagrammes (Oxyde)"
+description = "Blueprint (Oxyde)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

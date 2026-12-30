@@ -606,7 +606,7 @@ li.controle-export__ligne-vides:has(> .grow > .controle-export__vides[open]) > .
 /* pas de barre propre à l'audit. Ses outils utiles (état de l'enregistrement, export PDF,
    autres actions) sont posés par App.tsx sur la ligne du fil d'Ariane du Hub. */
 /* le menu « Plus d'actions », ouvert depuis la ligne du fil d'Ariane du Hub : en haut à droite du cadre */
-.menu-du-hub { top: 4px; right: 12px; left: auto; }
+.menu-du-hub { top: 44px; right: 12px; left: auto; }
 
 /* Icônes en SVG (charte du Hub, ICO-1) : posées sur la ligne du texte comme l'était le caractère de la police. */
 .ti { flex: none; vertical-align: -0.125em; }

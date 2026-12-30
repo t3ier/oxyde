@@ -25,7 +25,9 @@ fn copier_puis_trier(chemins: &Chemins, fichier: &Path, instant: chrono::DateTim
         return None;
     }
     let nom = fichier.file_name()?.to_string_lossy();
-    let base = nom_sans_extension(&nom);
+    // le dossier parent distingue deux documents de même nom
+    let dossier = fichier.parent().and_then(Path::file_name).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+    let base = &format!("{dossier} - {}", nom_sans_extension(&nom));
     std::fs::copy(fichier, chemins.sauvegardes.join(nom_de_copie(base, instant))).ok()?;
 
     // on garde les dernières copies de ce fichier

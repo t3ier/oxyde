@@ -130,11 +130,15 @@ export default function App() {
   // refusée réessayée à la modification suivante et avant de quitter
   const avertir = useRef(notify);
   avertir.current = notify;
+  const biblioEnEchec = useRef(false);
   const bibliotheque = useRef<Enregistreur<RecoTemplate[]>>(null as never);
   bibliotheque.current ??= creerEnregistreur<RecoTemplate[]>(
     (list) => window.api.saveLibrary(list),
     400,
-    (suivi) => typeof suivi === 'object' && avertir.current(`Bibliothèque non enregistrée : ${suivi.erreur}`, 'error'),
+    (suivi) => {
+      biblioEnEchec.current = typeof suivi === 'object';
+      if (typeof suivi === 'object') avertir.current(`Bibliothèque non enregistrée : ${suivi.erreur}`, 'error');
+    },
   );
   const viderBibliotheque = useCallback(() => bibliotheque.current.vider(), []);
   const saveLibrary = useCallback((list: RecoTemplate[]) => {
@@ -267,12 +271,12 @@ export default function App() {
   useEffect(() => {
     if (!more) return;
     const down = (e: MouseEvent) => {
-      if (!(e.target instanceof Element && e.target.closest('.barre-plus, .menu-du-hub'))) setMore(false);
+      if (!(e.target instanceof Element && e.target.closest('.barre-plus, .menu-du-hub, #audit-plus'))) setMore(false);
     };
     const key = (e: KeyboardEvent) => e.key === 'Escape' && setMore(false);
     // défilement de la page ou redimensionnement de la fenêtre : le menu se ferme aussi (MEN-3)
     const fermer = (e: Event) => {
-      if (!(e.target instanceof Element && e.target.closest('.barre-plus, .menu-du-hub'))) setMore(false);
+      if (!(e.target instanceof Element && e.target.closest('.barre-plus, .menu-du-hub, #audit-plus'))) setMore(false);
     };
     window.addEventListener('mousedown', down);
     window.addEventListener('keydown', key);
@@ -291,9 +295,9 @@ export default function App() {
     () =>
       window.api.onRequestClose(async () => {
         await viderBibliotheque();
-        if (dirtyRef.current && sessionRef.current) {
-          const ok = await save();
-          if (!ok) {
+        if (biblioEnEchec.current || (dirtyRef.current && sessionRef.current)) {
+          const ecrit = !(dirtyRef.current && sessionRef.current) || (await save());
+          if (!ecrit || biblioEnEchec.current) {
             window.api.closeHold();
             const quit = await confirmer({
               title: 'Quitter sans enregistrer ?',
@@ -354,6 +358,9 @@ export default function App() {
   const runExport = async (choice: ExportChoice) => {
     if (!session || !boot) return;
     setExportAsk(null);
+    // export annulé ou raté : la ligne de version et l'empreinte reviennent comme avant
+    const avant = auditRef.current && structuredClone(auditRef.current.docControl);
+    const revenir = () => avant && update((d) => void (d.docControl = avant));
     if (choice.version) {
       const v = choice.version;
       update((d) => void d.docControl.history.push([v.actor, v.version, new Date().toLocaleDateString('fr-FR'), v.subject]));
@@ -366,7 +373,9 @@ export default function App() {
       // le PDF proposé porte le nom du .audit choisi à la création (dans son dossier)
       const file = await window.api.exportPdf(session.sessionId, buildPayload(current, boot.config), nomPdfPropose(session.path, current.meta));
       if (file) notify(`PDF exporté : ${fileName(file)}`, 'succes', montrer(file));
+      else revenir();
     } catch (e) {
+      revenir();
       notify(`Export impossible : ${message(e)}`, 'error');
     } finally {
       setExporting(false);
@@ -442,7 +451,7 @@ export default function App() {
   if (!session || !audit || !ctx) {
     return (
       <div className="uc-racine racine">
-        <Accueil onNouveau={() => setModal('new')} onOuvrir={() => void openFile()} onReglages={() => setModal('settings')} />
+        <Accueil onNouveau={() => setModal('new')} onOuvrir={() => void openFile()} onReglages={() => setModal('settings')} onErreur={(m) => notify(m, 'error')} />
         <PileMessages messages={toasts} fermer={closeToast}>
           {majBibliotheque && (
           <div className="avis-bibliotheque uc-alerte uc-alerte--alerte" role="status">

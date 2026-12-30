@@ -99,6 +99,9 @@ fn update_self() -> Result<String, String> {
             return Err(format!("Oxyde.exe n'a pas pu être remplacé : {e}"));
         }
     sweep();
+    for ancien in ["Capture d'écran", "Diagrammes", "Documents techniques", "Gestion de projets", "Oxyde Photos"] {
+        let _ = fs::remove_file(start_lnk(ancien));
+    }
     register(); // DisplayVersion
     let mut errs = Vec::new();
     let todo: Vec<usize> = (0..PLUGINS.len()).filter(|&i| PLUGINS[i].actions.is_some() && (PLUGINS[i].installed)()).collect();

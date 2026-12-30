@@ -128,10 +128,10 @@ const PLUGINS: &[Plugin] = &[
     },
     Plugin {
         name: "rust-capture",
-        label: "Capture d'écran",
+        label: "Snap",
         slug: "capture",
         module: false,
-        desc: "Capture une zone de l'écran : Impr. écran ou icône à côté de l'horloge.",
+        desc: "Capture d'écran : Impr. écran ou icône à côté de l'horloge.",
         info: Info {
             brings: &["Une zone de l'écran, l'écran entier ou la fenêtre active en un geste", "Copie dans le presse-papiers ou enregistrement dans Images\\Captures d'écran", "Aucun envoi en ligne : l'image ne quitte jamais le PC"],
             enables: &["Une icône dans la zone de notification : un clic lance la sélection de zone", "Impr. écran, Ctrl+Impr. écran (écran entier), Alt+Impr. écran (fenêtre) et Win+Maj+S", "Démarrage avec Windows, en arrière-plan (quelques Mo de mémoire)"],
@@ -146,13 +146,13 @@ const PLUGINS: &[Plugin] = &[
     },
     Plugin {
         name: "diagrammes",
-        label: "Diagrammes",
+        label: "Blueprint",
         slug: "diagrammes",
         module: false,
         desc: "Schémas, organigrammes, réseaux et plans, exportés en PDF ou image.",
         info: Info {
             brings: &["Des formes à glisser et des liaisons qui les suivent : organigrammes, réseaux, plans", "Plusieurs pages, export PDF, PNG et SVG, reprise d'un schéma réseau", "Des fichiers libres : ouverts et enregistrés où vous voulez"],
-            enables: &["Un raccourci « Diagrammes » dans le menu Démarrer", "L'ouverture des fichiers .oxydiag"],
+            enables: &["Un raccourci « Blueprint » dans le menu Démarrer", "L'ouverture des fichiers .oxydiag"],
             replaces: &["Rien : aucune application de Windows n'est remplacée"],
             cautions: &["Un diagramme jamais enregistré est gardé en brouillon sur ce PC"],
             undo: &["Désinstaller retire le programme et le raccourci", "Vos diagrammes sont conservés"],
@@ -164,13 +164,13 @@ const PLUGINS: &[Plugin] = &[
     },
     Plugin {
         name: "documents",
-        label: "Documents techniques",
+        label: "DocForge",
         slug: "documents",
         module: false,
         desc: "Documents mis en page à votre charte, exportés en PDF.",
         info: Info {
             brings: &["Un document guidé chapitre par chapitre, avec aperçu immédiat et export PDF", "Une charte graphique personnalisée par un modèle importé", "Des fichiers libres : ouverts et enregistrés où vous voulez"],
-            enables: &["Un raccourci « Documents techniques » dans le menu Démarrer", "L'ouverture des fichiers .oxydoc"],
+            enables: &["Un raccourci « DocForge » dans le menu Démarrer", "L'ouverture des fichiers .oxydoc"],
             replaces: &["Rien : aucune application de Windows n'est remplacée"],
             cautions: &["Le modèle livré est neutre : « Importer un modèle… » pose le vôtre"],
             undo: &["Désinstaller retire le programme et le raccourci", "Vos documents et votre modèle sont conservés"],
@@ -182,7 +182,7 @@ const PLUGINS: &[Plugin] = &[
     },
     Plugin {
         name: "rust-projets",
-        label: "Gestion de projets",
+        label: "Pilot",
         slug: "projets",
         module: false,
         desc: "Projets avec liens, notes, rappels et pièces jointes, à côté de l'horloge.",
@@ -200,13 +200,13 @@ const PLUGINS: &[Plugin] = &[
     },
     Plugin {
         name: "rust-photos",
-        label: "Photos",
+        label: "Pixel",
         slug: "photos",
         module: false,
-        desc: "Visionneuse d'images ultra légère pour ouvrir vos photos instantanément.",
+        desc: "Visionneuse d'images très légère, pour ouvrir vos photos instantanément.",
         info: Info {
             brings: &["Une visionneuse d'images très légère : JPEG, PNG, GIF animé, WebP, HEIC, TIFF, BMP", "Zoom, rotation, plein écran, images précédente et suivante du dossier"],
-            enables: &["Oxyde Photos proposé dans « Ouvrir avec » pour les images", "Un raccourci « Oxyde Photos » dans le menu Démarrer"],
+            enables: &["Oxyde Pixel proposé dans « Ouvrir avec » pour les images", "Un raccourci « Oxyde Pixel » dans le menu Démarrer"],
             replaces: &["Rien : l'application Photos de Windows reste en place"],
             cautions: &["Windows 11 interdit de choisir l'application par défaut à votre place", "Pour la choisir : bouton « Définir par défaut » de sa page"],
             undo: &["Désinstaller retire l'inscription, le raccourci et le fichier", "Si elle était l'application par défaut, Windows demandera laquelle utiliser"],

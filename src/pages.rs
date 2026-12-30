@@ -199,14 +199,14 @@ fn capture() -> Cards {
     ]
 }
 
-/// Windows 11 ne laisse à aucun programme le soin de devenir l'application par défaut : la page des Paramètres s'ouvre sur la fiche d'Oxyde Photos.
+/// Windows 11 ne laisse à aucun programme le soin de devenir l'application par défaut : la page des Paramètres s'ouvre sur la fiche d'Oxyde Pixel.
 fn photos() -> Cards {
     vec![(
         "Application par défaut".into(),
         vec![Row::button("Images", "Définir par défaut", Btn::Secondary, || {
             i18n::settings::open(&format!("ms-settings:defaultapps?registeredAppUser={}", i18n::imgview::REGISTERED_NAME));
         })
-        .hint("Windows réserve ce choix à l'utilisateur : choisissez Oxyde Photos pour chaque type d'image.")
+        .hint("Windows réserve ce choix à l'utilisateur : choisissez Oxyde Pixel pour chaque type d'image.")
         .enabled(photos_dir().join("oxyde-photos.exe").is_file() || PREVIEW.load(Relaxed))],
     )]
 }

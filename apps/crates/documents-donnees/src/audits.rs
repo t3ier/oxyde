@@ -210,6 +210,10 @@ fn avec_extension(destination: &Path) -> PathBuf {
     if deja {
         return destination.to_path_buf();
     }
+    // un ancien `.audit` copié devient un `.oxydoc`, pas un `.audit.oxydoc`
+    if destination.extension().is_some_and(|e| e.eq_ignore_ascii_case("audit")) {
+        return destination.with_extension(EXTENSION);
+    }
     let mut complet = destination.as_os_str().to_os_string();
     complet.push(POINT_AUDIT);
     PathBuf::from(complet)

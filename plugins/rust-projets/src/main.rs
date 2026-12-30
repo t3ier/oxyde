@@ -1,4 +1,4 @@
-//! Gestion de projets Oxyde : un programme résident (icône à côté de l'horloge) qui ouvre, en bas à droite, les projets de
+//! Pilot Oxyde : un programme résident (icône à côté de l'horloge) qui ouvre, en bas à droite, les projets de
 //! l'utilisateur : liens, tâches, notes, rappels et pièces jointes. Tout reste sur le poste.
 //!
 //!   projets.exe                   ouvre la fenêtre (démarre le programme au besoin)
@@ -388,7 +388,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             0
         }
         contract::WM_PROJECTS_SETTINGS => {
-            let ok = app::with(|a| system::set_hotkey(a.hwnd, hotkey_wanted(&a.dir)) || !system::notify(a.hwnd, "Gestion de projets", "Ctrl+H est déjà utilisé par un autre programme."));
+            let ok = app::with(|a| system::set_hotkey(a.hwnd, hotkey_wanted(&a.dir)) || !system::notify(a.hwnd, "Pilot", "Ctrl+H est déjà utilisé par un autre programme."));
             let _ = ok;
             0
         }
@@ -456,12 +456,12 @@ fn main() {
         let running = if preview { null_mut() } else { FindWindowW(wide(contract::PROJECTS_HOST_CLASS).as_ptr(), null()) };
         if let Some(i) = args.iter().position(|a| a == "--import") {
             // le programme ouvert réécrirait le fichier avec ce qu'il a en mémoire
-            let done = if running.is_null() { args.get(i + 1).ok_or_else(|| "Indiquez le fichier à importer.".into()).and_then(|f| import(&dir, Path::new(f))) } else { Err("Quittez d'abord Gestion de projets (clic droit sur son icône).".into()) };
+            let done = if running.is_null() { args.get(i + 1).ok_or_else(|| "Indiquez le fichier à importer.".into()).and_then(|f| import(&dir, Path::new(f))) } else { Err("Quittez d'abord Pilot (clic droit sur son icône).".into()) };
             let text = match &done {
                 Ok(n) => format!("{n} projet(s) importé(s)."),
                 Err(e) => e.clone(),
             };
-            oxyde_common::dialog::alert(null_mut(), "Gestion de projets", &text);
+            oxyde_common::dialog::alert(null_mut(), "Pilot", &text);
             std::process::exit(done.is_err() as i32);
         }
         if !preview {
@@ -482,7 +482,7 @@ fn main() {
             Ok(d) => (d, None),
             // resté en place (verrou, droits) : démarrer écraserait les projets au premier enregistrement
             Err(e) if dir.join("projets.json").exists() => {
-                oxyde_common::dialog::alert(null_mut(), "Gestion de projets", &e);
+                oxyde_common::dialog::alert(null_mut(), "Pilot", &e);
                 return;
             }
             Err(e) => (model::Data::default(), Some(e)),
@@ -490,7 +490,7 @@ fn main() {
         let inst = oxyde_common::win::Class::new(contract::PROJECTS_HOST_CLASS, Some(proc)).style(CS_DBLCLKS).register();
         let class = wide(contract::PROJECTS_HOST_CLASS);
         let style_bits = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_CLIPCHILDREN;
-        let h = CreateWindowExW(WS_EX_TOOLWINDOW, class.as_ptr(), wide("Gestion de projets").as_ptr(), style_bits, 0, 0, 420, 720, null_mut(), null_mut(), inst, null());
+        let h = CreateWindowExW(WS_EX_TOOLWINDOW, class.as_ptr(), wide("Pilot").as_ptr(), style_bits, 0, 0, 420, 720, null_mut(), null_mut(), inst, null());
         if h.is_null() {
             return;
         }
@@ -545,7 +545,7 @@ fn main() {
             SetTimer(h, T_TICK, 15_000, None);
             let wanted = app::with(|a| hotkey_wanted(&a.dir)).unwrap_or(true);
             if !system::set_hotkey(h, wanted) {
-                system::notify(h, "Gestion de projets", "Ctrl+H est déjà utilisé par un autre programme.");
+                system::notify(h, "Pilot", "Ctrl+H est déjà utilisé par un autre programme.");
             }
             app::with(App::tick);
             if let Some(e) = broken {

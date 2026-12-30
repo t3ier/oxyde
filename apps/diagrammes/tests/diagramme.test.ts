@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { relire as relireSchema } from '../../documents/src/schema';
 import { nouvelleForme } from '../src/formes';
-import { importerSchema } from '../src/importer';
-import { aligner, annuler, copier, historique, noter, relire, retablir, supprimer, trace, type Lien, type Page } from '../src/modele';
+import { supprimer as supprimerReseau } from '../src/reseau/operations';
+import { aligner, annuler, copier, historique, noter, pageReseau, relire, retablir, supprimer, trace, type Lien, type Page } from '../src/modele';
 import { echapper, mesureSimple, svgPage } from '../src/rendu';
 import { redimensionner } from '../src/Toile';
 
@@ -37,14 +38,10 @@ describe('diagramme', () => {
     expect(svgPage(p, mesureSimple).svg).toContain(echapper('<a&"b">'));
     expect(echapper('<')).toBe('&lt;');
   });
-  it('reprend un schéma réseau sans rien perdre', () => {
-    const p = importerSchema(
-      JSON.stringify({ format: 2, noeuds: [{ id: 's', genre: 'serveur', nom: 'SRV', ip: '10.0.0.1', x: 0, y: 0, vlans: [10] }, { id: 'v', genre: 'vm', nom: 'AD', hote: 's' }, { id: 'x', genre: 'autre', nom: 'Boîtier', x: 300, y: 0 }], liens: [{ id: 'l', a: 's', b: 'x', portA: '1', portB: '2', type: 'fibre' }], zones: [{ id: 'z', nom: 'LAN', x: 0, y: 0, l: 500, h: 200 }], vlans: [{ numero: 10, nom: 'Serveurs' }] }),
-      'R',
-    );
-    expect(p.formes.map((x) => x.type)).toEqual(['zone', 'serveur', 'vm', 'equipement', 'rectangle']);
-    expect(p.formes[1].infos).toMatchObject({ ip: '10.0.0.1', vlans: '10' });
-    expect(p.liens).toHaveLength(2);
-    expect(p.liens[1].texte).toBe('1 – 2');
+  it('garde un schéma réseau à travers l’enregistrement', () => {
+    const schema = relireSchema({ format: 2, noeuds: [{ id: 's', genre: 'serveur', nom: 'SRV', ip: '10.0.0.1', x: 0, y: 0, vlans: [10] }, { id: 'v', genre: 'vm', nom: 'AD', hote: 's' }, { id: 'x', genre: 'autre', nom: 'Boîtier', x: 300, y: 0 }], liens: [{ id: 'l', a: 's', b: 'x', portA: '1', portB: '2', type: 'fibre' }], zones: [{ id: 'z', nom: 'LAN', x: 0, y: 0, l: 500, h: 200 }], vlans: [{ numero: 10, nom: 'Serveurs' }] });
+    const d = { format: 1 as const, pages: [pageReseau('R', schema)] };
+    expect(relire(JSON.stringify(d))).toEqual(d);
+    expect(supprimerReseau(schema, ['s', 'z']).noeuds.map((n) => n.id)).toEqual(['x']);
   });
 });

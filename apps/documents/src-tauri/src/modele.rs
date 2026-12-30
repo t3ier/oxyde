@@ -24,6 +24,12 @@ pub fn installer(donnees: &Path) -> io::Result<PathBuf> {
             std::fs::write(cible, octets)?;
         }
     }
+    // le modèle neutre d'avant préfixait deux fois le logo du client : corrigé sur place
+    let gabarit = dossier.join(REQUIS[0]);
+    let texte = std::fs::read_to_string(&gabarit)?;
+    if texte.contains(r#"image("images/" + d.client.logo"#) {
+        std::fs::write(&gabarit, texte.replace(r#"image("images/" + d.client.logo"#, "image(d.client.logo"))?;
+    }
     Ok(dossier)
 }
 
@@ -46,10 +52,22 @@ pub fn importer(donnees: &Path, source: &Path) -> Result<(), String> {
     std::fs::rename(&copie, &actif).map_err(echec)?;
     for (fichier, garde) in [("config.json", "config.avant-modele.json"), ("Bibliotheque/preconisations.json", "Bibliotheque/preconisations.avant-modele.json")] {
         if donnees.join(fichier).is_file() {
-            std::fs::rename(donnees.join(fichier), donnees.join(garde)).map_err(echec)?;
+            std::fs::rename(donnees.join(fichier), libre(donnees, garde)).map_err(echec)?;
         }
     }
     Ok(())
+}
+
+/// `nom`, ou `nom-2`, `nom-3`… : une copie de côté n'en écrase jamais une autre.
+fn libre(donnees: &Path, nom: &str) -> PathBuf {
+    let base = nom.trim_end_matches(".json");
+    let mut garde = donnees.join(nom);
+    let mut n = 1;
+    while garde.exists() {
+        n += 1;
+        garde = donnees.join(format!("{base}-{n}.json"));
+    }
+    garde
 }
 
 fn copier(source: &Path, cible: &Path) -> io::Result<()> {

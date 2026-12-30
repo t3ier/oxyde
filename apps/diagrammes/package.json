@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@tabler/icons-react": "^3.31.0",
     "@tauri-apps/api": "2.12.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

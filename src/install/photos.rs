@@ -1,4 +1,4 @@
-//! rust-photos (Oxyde Photos): the lightweight image viewer, offered to Windows as a program that can open images. Replaces nothing:
+//! rust-photos (Oxyde Pixel): the lightweight image viewer, offered to Windows as a program that can open images. Replaces nothing:
 //! Windows 11 does not let a program choose the default app, so the module only registers itself (photos_keys.rs) and the user
 //! picks it in Settings, from the module's page. Everything is per user (HKCU) except the files, which live in Program Files.
 use super::photos_keys::{self as keys, Op};
@@ -43,12 +43,12 @@ pub(crate) fn photos_install() -> Result<(), String> {
         let dst = photos_dir().join(keys::EXE);
         put(&d.join("rust-photos.exe"), &dst)?;
         progress::step("Création du raccourci du menu Démarrer");
-        soft("le raccourci « Oxyde Photos » du menu Démarrer n'a pas été créé : la recherche ne le trouvera pas", shortcut(&start_lnk("Oxyde Photos"), &dst, ""));
+        soft("le raccourci « Oxyde Pixel » du menu Démarrer n'a pas été créé : la recherche ne le trouvera pas", shortcut(&start_lnk("Oxyde Pixel"), &dst, ""));
         progress::step("Inscription comme programme d'ouverture des images (registre)");
         play(&keys::install_ops(&dst.display().to_string()), true)?;
         assoc_changed();
         // Windows 11 protects the user's choice (UserChoice hash): the only honest way to make it the default is Settings, opened
-        // straight on Oxyde Photos' own line of the Default apps page. A failure to open it is harmless: the module page says the same.
+        // straight on Oxyde Pixel' own line of the Default apps page. A failure to open it is harmless: the module page says the same.
         if first {
             let _ = run("cmd", &["/c", "start", "", &format!("ms-settings:defaultapps?registeredAppUser={}", oxyde_common::imgview::REGISTERED_NAME.replace(' ', "%20"))]);
         }
@@ -63,6 +63,6 @@ pub(crate) fn photos_uninstall() -> Result<(), String> {
     play(&keys::remove_ops(), false)?;
     assoc_changed();
     progress::step("Suppression du raccourci et des fichiers");
-    tool_remove(keys::EXE, &photos_dir(), Some("Oxyde Photos"));
+    tool_remove(keys::EXE, &photos_dir(), Some("Oxyde Pixel"));
     Ok(())
 }

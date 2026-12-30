@@ -15,10 +15,10 @@ async function fermerAvecDemande(dirty: boolean, onClose: () => void) {
 }
 
 /** Écran sans document ouvert : en créer un, en ouvrir un, ou changer de modèle. */
-export function Accueil({ onNouveau, onOuvrir, onReglages }: { onNouveau: () => void; onOuvrir: () => void; onReglages: () => void }) {
+export function Accueil({ onNouveau, onOuvrir, onReglages, onErreur }: { onNouveau: () => void; onOuvrir: () => void; onReglages: () => void; onErreur: (message: string) => void }) {
   return (
     <div className="uc-vide accueil">
-      <span className="uc-vide__titre">Documents techniques</span>
+      <span className="uc-vide__titre">DocForge</span>
       <div className="accueil__actions">
         <button type="button" className="uc-btn uc-btn--primaire" onClick={onNouveau}>
           <Icon name="plus" /> Nouveau document
@@ -31,7 +31,7 @@ export function Accueil({ onNouveau, onOuvrir, onReglages }: { onNouveau: () => 
         <button type="button" className="uc-btn uc-btn--discret uc-btn--petit" onClick={onReglages}>
           <Icon name="settings" /> Réglages
         </button>
-        <button type="button" className="uc-btn uc-btn--discret uc-btn--petit" onClick={() => void window.api.importerModele()}>
+        <button type="button" className="uc-btn uc-btn--discret uc-btn--petit" onClick={() => window.api.importerModele().catch((e) => onErreur(e instanceof Error ? e.message : String(e)))}>
           <Icon name="book" /> Importer un modèle…
         </button>
       </div>

@@ -224,10 +224,10 @@ export function Toile(p: {
       >
         <defs>
           <pattern id="grille" width={PAS * 2 * z} height={PAS * 2 * z} x={p.vue.x} y={p.vue.y} patternUnits="userSpaceOnUse">
-            <circle cx="0.5" cy="0.5" r="0.8" fill="#c9ceda" />
+            <circle cx="1" cy="1" r="1" fill="#d5dae6" />
           </pattern>
         </defs>
-        <rect width="100%" height="100%" fill="#ffffff" />
+        <rect width="100%" height="100%" fill="#fbfcfe" />
         <rect width="100%" height="100%" fill="url(#grille)" />
         <g transform={`translate(${p.vue.x} ${p.vue.y}) scale(${z})`}>
           {fonds.map(dessinForme)}

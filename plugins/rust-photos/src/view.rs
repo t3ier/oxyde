@@ -141,7 +141,7 @@ pub(crate) fn loaded((gen_, path, r): (u32, PathBuf, Result<imgview::Image, Stri
         }
         a.full_pending = false;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        unsafe { SetWindowTextW(a.hwnd, w(&format!("{name} - Oxyde Photos")).as_ptr()) };
+        unsafe { SetWindowTextW(a.hwnd, w(&format!("{name} - Oxyde Pixel")).as_ptr()) };
         Some(a.hwnd)
     })
     .flatten();
@@ -646,7 +646,7 @@ fn open_dialog() {
 }
 
 /// « Définir comme application par défaut » : Windows 11 interdit à un programme de choisir l'application par défaut (le choix de
-/// l'utilisateur est protégé) ; on ouvre donc la page des applications par défaut, sur la fiche d'Oxyde Photos.
+/// l'utilisateur est protégé) ; on ouvre donc la page des applications par défaut, sur la fiche d'Oxyde Pixel.
 pub(crate) fn open_default_apps() {
     let uri = w(&format!("ms-settings:defaultapps?registeredAppUser={}", imgview::REGISTERED_NAME));
     unsafe { ShellExecuteW(null_mut(), w("open").as_ptr(), uri.as_ptr(), null(), null(), SW_SHOWNORMAL) };

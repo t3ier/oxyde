@@ -34,7 +34,10 @@ static MODELE: OnceLock<Modele> = OnceLock::new();
 pub fn charger(dossier: &Path) -> io::Result<()> {
     let lire = |chemin: &str| std::fs::read(dossier.join(chemin)).map(|o| &*o.leak());
     let mut charte = Vec::new();
-    ajouter(&dossier.join("Charte"), "", &mut charte)?;
+    // un modèle sans charte graphique reste utilisable
+    if dossier.join("Charte").is_dir() {
+        ajouter(&dossier.join("Charte"), "", &mut charte)?;
+    }
     charte.sort_by_key(|(nom, _)| *nom);
     let polices: Vec<&'static [u8]> = charte.iter().filter(|(nom, _)| nom.starts_with("polices/")).map(|(_, o)| *o).collect();
     let modele = Modele {

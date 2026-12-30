@@ -23,7 +23,7 @@ pub fn run(act: Act) {
 
 pub fn alert(text: &str) {
     if let Some(h) = app::with(|a| a.hwnd) {
-        dialog::alert(h, "Gestion de projets", text);
+        dialog::alert(h, "Pilot", text);
     }
 }
 
@@ -230,7 +230,7 @@ fn pick_pieces() {
 fn purge(id: Option<u64>) {
     let Some(h) = app::with(|a| a.hwnd) else { return };
     let question = if id.is_some() { "Supprimer définitivement cet élément ?" } else { "Vider la corbeille ? Son contenu sera supprimé définitivement." };
-    if !dialog::confirm(h, "Gestion de projets", question, "Supprimer", "Annuler", true) {
+    if !dialog::confirm(h, "Pilot", question, "Supprimer", "Annuler", true) {
         return;
     }
     app::with(|a| {
@@ -566,7 +566,7 @@ fn delete_item(h: windows_sys::Win32::Foundation::HWND, act: Act) {
         Act::Open(_) | Act::Rename => Some("Mettre ce projet à la corbeille ?"),
         _ => Some("Supprimer définitivement cet élément ?"),
     };
-    if question.is_some_and(|q| !dialog::confirm(h, "Gestion de projets", q, "Supprimer", "Annuler", true)) {
+    if question.is_some_and(|q| !dialog::confirm(h, "Pilot", q, "Supprimer", "Annuler", true)) {
         return;
     }
     if let Some(Some(e)) = app::with(|a| delete(a, &act)) {

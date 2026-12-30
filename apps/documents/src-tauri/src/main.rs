@@ -23,6 +23,7 @@ pub struct Etat {
     pub preparation: Result<(), String>,
     /// Demandes de fermeture reçues et celles dont l'interface a accusé réception.
     demandes: AtomicU32,
+    demande_depuis: Mutex<Option<std::time::Instant>>,
     pub accuses: AtomicU32,
 }
 
@@ -38,7 +39,8 @@ pub fn essai() -> bool {
 
 fn preparer() -> Etat {
     let donnees = dossier_donnees();
-    let temp = if essai() { donnees.join("temp") } else { std::env::temp_dir() };
+    // les images d'un document ouvert : hors de %TEMP%, que le Nettoyage d'Oxyde vide
+    let temp = donnees.join("temp");
     let modele = modele::installer(&donnees).and_then(|dossier| embarque::charger(&dossier));
     let chemins = Chemins::depuis_donnees(&donnees, &temp);
     let preparation = modele
@@ -54,6 +56,7 @@ fn preparer() -> Etat {
         demarrage: Mutex::new(fichier),
         preparation,
         demandes: AtomicU32::new(0),
+        demande_depuis: Mutex::new(None),
         accuses: AtomicU32::new(0),
     }
 }
@@ -88,7 +91,7 @@ fn main() {
         .setup(|app| {
             app.manage(preparer());
             let mut fenetre = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Documents techniques")
+                .title("DocForge")
                 .inner_size(1240.0, 780.0)
                 .min_inner_size(860.0, 520.0)
                 .decorations(false)
@@ -102,6 +105,8 @@ fn main() {
             } else {
                 fenetre = fenetre.center();
             }
+            // la fenêtre ne quitte jamais l'application (lien, fichier déposé)
+            fenetre = fenetre.on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") || (cfg!(debug_assertions) && url.host_str() == Some("localhost")));
             fenetre.build()?;
             Ok(())
         })
@@ -110,7 +115,13 @@ fn main() {
             if let WindowEvent::CloseRequested { api, .. } = evenement {
                 let etat = fenetre.state::<Etat>();
                 let demandes = etat.demandes.fetch_add(1, Ordering::SeqCst);
-                if demandes <= etat.accuses.load(Ordering::SeqCst) {
+                let mut depuis = etat.demande_depuis.lock().unwrap_or_else(|e| e.into_inner());
+                let sans_accuse = demandes > etat.accuses.load(Ordering::SeqCst);
+                // interface bloquée : une nouvelle demande ne ferme d'office que passé 4 s
+                if !(sans_accuse && depuis.is_some_and(|d| d.elapsed().as_secs() >= 4)) {
+                    if !sans_accuse || depuis.is_none() {
+                        *depuis = Some(std::time::Instant::now());
+                    }
                     api.prevent_close();
                     let _ = fenetre.emit("fenetre-fermeture", ());
                 } else {

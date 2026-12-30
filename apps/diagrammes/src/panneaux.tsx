@@ -1,47 +1,86 @@
 // Panneaux de l'éditeur : la palette des formes (à gauche) et les réglages de la sélection (à droite).
-import { memo, useState } from 'react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
 
 import { BIBLIOTHEQUES, nouvelleForme, type Gabarit } from './formes';
 import type { Alignement, Forme, Lien } from './modele';
 import { mesureSimple, svgForme } from './rendu';
 
+/** Bouton qui déroule une courte liste d'actions. */
+export function Menu({ titre, bouton, choix, principal }: { titre: string; bouton: ReactNode; choix: { nom: string; faire: () => void }[]; principal?: boolean }) {
+  const [ouvert, setOuvert] = useState(false);
+  useEffect(() => {
+    if (!ouvert) return;
+    const fermer = (e: Event) => !(e.target as HTMLElement).closest?.('.menu') && setOuvert(false);
+    const echap = (e: KeyboardEvent) => e.key === 'Escape' && setOuvert(false);
+    window.addEventListener('pointerdown', fermer);
+    window.addEventListener('keydown', echap);
+    return () => {
+      window.removeEventListener('pointerdown', fermer);
+      window.removeEventListener('keydown', echap);
+    };
+  }, [ouvert]);
+  return (
+    <div className="menu">
+      <button type="button" className={principal ? 'outil outil--principal' : 'outil'} aria-label={titre} aria-haspopup="menu" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)}>
+        {bouton}
+      </button>
+      {ouvert && (
+        <div className="menu__liste" role="menu">
+          {choix.map((c) => (
+            <button key={c.nom} type="button" role="menuitem" onClick={() => { setOuvert(false); c.faire(); }}>{c.nom}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Aperçu d'une forme dans la palette : une carte se résume à sa pastille. */
 const Vignette = memo(function Vignette({ g }: { g: Gabarit }) {
-  const f = { ...nouvelleForme(g.type, 'v', 0, 0), texte: g.type === 'texte' ? 'Abc' : '', corps: 24, epaisseur: 2.5 };
-  return <svg viewBox={`-4 -4 ${g.l + 8} ${g.h + 8}`} dangerouslySetInnerHTML={{ __html: svgForme(f, mesureSimple) }} />;
+  if (g.texte === 'carte') {
+    const corps = `<rect x="2" y="2" width="36" height="36" rx="8" fill="${g.teinte}" fill-opacity="0.12"/><g transform="translate(8 8)" fill="none" stroke="${g.teinte}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${g.symbole}</g>`;
+    return <svg viewBox="0 0 40 40" dangerouslySetInnerHTML={{ __html: corps }} />;
+  }
+  const f = { ...nouvelleForme(g.type, 'v', 0, 0), texte: g.type === 'texte' ? 'Abc' : '', corps: 40, epaisseur: Math.max(g.l, g.h) / 56 };
+  return <svg viewBox={`-6 -6 ${g.l + 12} ${g.h + 12}`} dangerouslySetInnerHTML={{ __html: svgForme(f, mesureSimple) }} />;
 });
+
+const simple = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export function Palette({ ajouter }: { ajouter: (type: string) => void }) {
   const [fermees, setFermees] = useState<Set<string>>(() => new Set(['Organisation', 'Plan']));
+  const [cherche, setCherche] = useState('');
+  // les équipements réseau ont leurs pages « Schéma réseau » ; leurs formes restent pour les anciens fichiers
+  const groupes = BIBLIOTHEQUES.filter((b) => b.nom !== 'Réseau').map((b) => ({ nom: b.nom, formes: b.formes.filter((g) => simple(g.nom).includes(simple(cherche))) })).filter((b) => b.formes.length);
   return (
     <aside className="palette" aria-label="Formes">
-      {BIBLIOTHEQUES.map((b) => (
-        <section key={b.nom}>
-          <button
-            type="button"
-            className="palette__titre"
-            aria-expanded={!fermees.has(b.nom)}
-            onClick={() => setFermees((s) => (s.has(b.nom) ? new Set([...s].filter((n) => n !== b.nom)) : new Set([...s, b.nom])))}
-          >
-            {b.nom}
-          </button>
-          {!fermees.has(b.nom) && (
-            <div className="palette__formes">
-              {b.formes.map((g) => (
-                <button key={g.type} type="button" draggable onDragStart={(e) => e.dataTransfer.setData('text/forme', g.type)} onClick={() => ajouter(g.type)}>
-                  <Vignette g={g} />
-                  <span>{g.nom}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-      ))}
+      <input type="search" className="palette__cherche" placeholder="Rechercher une forme" aria-label="Rechercher une forme" value={cherche} onChange={(e) => setCherche(e.target.value)} />
+      {groupes.map((b) => {
+        const ouvert = !!cherche || !fermees.has(b.nom);
+        return (
+          <section key={b.nom}>
+            <button type="button" className="palette__titre" aria-expanded={ouvert} onClick={() => setFermees((s) => (s.has(b.nom) ? new Set([...s].filter((n) => n !== b.nom)) : new Set([...s, b.nom])))}>
+              {b.nom}
+            </button>
+            {ouvert && (
+              <div className="palette__formes">
+                {b.formes.map((g) => (
+                  <button key={g.type} type="button" draggable onDragStart={(e) => e.dataTransfer.setData('text/forme', g.type)} onClick={() => ajouter(g.type)}>
+                    <Vignette g={g} />
+                    <span>{g.nom}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      })}
     </aside>
   );
 }
 
-const FONDS = ['', '#ffffff', '#f4f6ff', '#dde3ff', '#d9f2e3', '#fff3b0', '#ffe0cc', '#ffd9d6', '#e3e6ee', '#3b55e6', '#3a3f4b'];
-const TRAITS = ['', '#1b1e25', '#3a3f4b', '#8a8f9c', '#3b55e6', '#1a7f4b', '#c2571a', '#c0392b', '#6b3fa0', '#1f7a8c'];
+const FONDS = ['', '#ffffff', '#eef1ff', '#e8f5ee', '#fff6d6', '#fdf0e7', '#fbecea', '#f3f0fc', '#e6f4f7', '#f1f3f7', '#3b55e6', '#1a1d24'];
+const TRAITS = ['', '#1a1d24', '#64748b', '#cfd5e1', '#3b55e6', '#1a7741', '#b98500', '#c2571a', '#c0392b', '#6b4fbb', '#1f7a8c'];
 const ENCRES = ['#1b1e25', '#ffffff', '#646973', '#3b55e6', '#1a7f4b', '#c0392b'];
 
 function Couleurs({ nom, liste, valeur, choisir }: { nom: string; liste: string[]; valeur: string; choisir: (c: string) => void }) {

@@ -63,7 +63,7 @@ fn header(b: &mut Builder, app: &App, width: i32) {
         View::Tasks => "Tâches",
         View::Reminders => "Rappels",
         View::Trash => "Corbeille",
-        _ => "Gestion de projets",
+        _ => "Pilot",
     };
     left = left.max(b.x);
     b.text(rect(left, 0, pin.left - left - b.sc(G8), h), title, design::BODY_STRONG, design::texte(), LEFT);

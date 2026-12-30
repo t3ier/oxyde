@@ -3,7 +3,7 @@
 **La boîte à outils Windows.** Une seule application (`Oxyde.exe`), écrite en Rust, qui réunit de quoi remettre un PC au propre et travailler dessus :
 
 - **Modules**, intégrés à Oxyde : Accélération Windows, Débloat (Widgets compris) et Nettoyage.
-- **Applications**, installées à la demande : Capture d'écran, Documents techniques, Diagrammes, Gestion de projets et Photos.
+- **Applications**, installées à la demande : Snap (capture d'écran), DocForge (documents techniques), Blueprint (diagrammes), Pilot (gestion de projets) et Pixel (photos).
 
 L'Explorateur de fichiers, l'application Paramètres de Windows, la barre des tâches, le menu Démarrer et le bureau ne sont jamais remplacés. Interface 100 % française, style plat à angles droits. Chaque modification du système est inscrite dans un journal avant d'être faite : tout peut être annulé (Réglages : « Supprimer Oxyde »).
 

@@ -29,6 +29,20 @@ fn wanted_again(exe: &Path) -> bool {
     exe.file_name().is_some_and(|n| RESTART.iter().any(|r| n.eq_ignore_ascii_case(r)))
 }
 
+/// Les applications qui ont un document ouvert : fermeture normale d'abord (elles enregistrent), 8 s au plus chacune.
+pub(crate) fn ask_to_close(exe: &str) {
+    if ![oxyde_common::contract::DOCUMENTS_EXE, oxyde_common::contract::DIAGRAMS_EXE].iter().any(|a| exe.eq_ignore_ascii_case(a)) || !is_running(exe) {
+        return;
+    }
+    let _ = run("taskkill", &["/im", exe]);
+    for _ in 0..80 {
+        if !is_running(exe) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 /// Tue tous les programmes des modules et attend qu'ils aient disparu (5 s au plus). Renvoie ceux qui tournaient.
 pub(crate) fn stop_modules() -> Vec<Running> {
     let dirs = module_dirs();
@@ -36,6 +50,11 @@ pub(crate) fn stop_modules() -> Vec<Running> {
     let mine = |pid: u32| oxyde_common::proc::image_path(pid).map(PathBuf::from).filter(|p| pid != me && is_under(&dirs, p));
     let found: Vec<(u32, PathBuf)> = oxyde_common::proc::list().into_iter().filter_map(|(pid, _)| mine(pid).map(|p| (pid, p))).collect();
     let list = found.iter().map(|(pid, exe)| Running { exe: exe.clone(), cmdline: oxyde_common::proc::cmdline(*pid).unwrap_or_default() }).collect();
+    for (_, exe) in &found {
+        if let Some(name) = exe.file_name() {
+            ask_to_close(&name.to_string_lossy());
+        }
+    }
     for (pid, _) in &found {
         oxyde_common::proc::kill(*pid);
     }

@@ -13,7 +13,7 @@ pub const FICHIER_INTROUVABLE: &str = "Fichier introuvable : ";
 pub const AUCUN_EMPLACEMENT: &str = "Aucun emplacement d'enregistrement.";
 /// `audit:new` de `main.cjs` : destination choisie = fichier d'un audit ouvert (audit rapide
 /// en cours de conversion, par exemple), qui serait écrasé.
-pub const FICHIER_OUVERT: &str = "Ce fichier est ouvert dans Documents techniques : choisissez un autre nom.";
+pub const FICHIER_OUVERT: &str = "Ce fichier est ouvert dans DocForge : choisissez un autre nom.";
 /// `main.cjs:646`
 pub const FORMAT_IMAGE: &str = "Format d'image non pris en charge (PNG, JPG, SVG, GIF).";
 /// 0.31 : photo HEIC / HEIF que WIC ne sait pas lire (extension HEIF de Windows absente,

@@ -10,7 +10,7 @@ export interface Depart { ouvert: Fichier | null; erreur: string | null; recents
 export const hote = {
   init: () => (sousTauri ? invoke<Depart>('init') : Promise.resolve<Depart>({ ouvert: null, erreur: null, recents: [], brouillon: null })),
   lire: (chemin: string) => invoke<Fichier>('lire', { chemin }),
-  choisirOuverture: (importer: boolean) => invoke<Fichier | null>('choisir_ouverture', { importer }),
+  choisirOuverture: () => invoke<Fichier | null>('choisir_ouverture'),
   choisirDestination: (nom: string, extension: string) => invoke<string | null>('choisir_destination', { nom, extension }),
   enregistrer: (chemin: string, texte: string) => invoke<void>('enregistrer', { chemin, texte }),
   exporter: (chemin: string, octets: Uint8Array) => invoke<void>('exporter', { chemin, octets: Array.from(octets) }),

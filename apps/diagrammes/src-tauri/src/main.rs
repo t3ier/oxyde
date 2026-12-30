@@ -23,6 +23,7 @@ struct Etat {
     demarrage: Mutex<Option<PathBuf>>,
     demandes: AtomicU32,
     accuses: AtomicU32,
+    demande_depuis: std::sync::Mutex<Option<std::time::Instant>>,
 }
 
 fn essai() -> bool {
@@ -110,16 +111,16 @@ fn lire(etat: State<Etat>, chemin: String) -> Result<Value, String> {
     contenu(&etat, &c)
 }
 
+/// Un diagramme, ou un schéma réseau exporté en JSON (lu seulement : il n'est jamais réécrit).
 #[tauri::command]
-async fn choisir_ouverture(app: tauri::AppHandle, etat: State<'_, Etat>, importer: bool) -> Result<Option<Value>, String> {
+async fn choisir_ouverture(app: tauri::AppHandle, etat: State<'_, Etat>) -> Result<Option<Value>, String> {
     if essai() {
         return Ok(None);
     }
-    let (nom, extensions): (&str, &[&str]) = if importer { ("Schéma réseau", &["json"]) } else { ("Diagramme", &[EXTENSION]) };
-    let Some(choix) = app.dialog().file().add_filter(nom, extensions).blocking_pick_file() else { return Ok(None) };
+    let Some(choix) = app.dialog().file().add_filter("Diagramme ou schéma réseau", &[EXTENSION, "json"]).blocking_pick_file() else { return Ok(None) };
     let chemin = choix.into_path().map_err(|e| e.to_string())?;
-    if importer {
-        let texte = std::fs::read_to_string(&chemin).map_err(|e| e.to_string())?;
+    if chemin.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")) {
+        let texte = std::fs::read_to_string(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
         return Ok(Some(json!({ "chemin": chemin.to_string_lossy(), "texte": texte })));
     }
     contenu(&etat, &chemin).map(Some)
@@ -209,9 +210,10 @@ fn main() {
                 demarrage: Mutex::new(fichier_demande(std::env::args()).map(PathBuf::from)),
                 demandes: AtomicU32::new(0),
                 accuses: AtomicU32::new(0),
+                demande_depuis: Default::default(),
             });
             let mut fenetre = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Diagrammes")
+                .title("Blueprint")
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(900.0, 560.0)
                 .decorations(false)
@@ -225,6 +227,8 @@ fn main() {
             } else {
                 fenetre = fenetre.center();
             }
+            // la fenêtre ne quitte jamais l'application (lien, fichier déposé)
+            fenetre = fenetre.on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") || (cfg!(debug_assertions) && url.host_str() == Some("localhost")));
             fenetre.build()?;
             Ok(())
         })
@@ -232,7 +236,13 @@ fn main() {
             // l'interface enregistre avant de fermer ; bloquée, une seconde demande ferme d'office
             if let WindowEvent::CloseRequested { api, .. } = evenement {
                 let etat = fenetre.state::<Etat>();
-                if etat.demandes.fetch_add(1, Ordering::SeqCst) <= etat.accuses.load(Ordering::SeqCst) {
+                let sans_accuse = etat.demandes.fetch_add(1, Ordering::SeqCst) > etat.accuses.load(Ordering::SeqCst);
+                let mut depuis = etat.demande_depuis.lock().unwrap_or_else(|e| e.into_inner());
+                // interface bloquée : une nouvelle demande ne ferme d'office que passé 4 s
+                if !(sans_accuse && depuis.is_some_and(|d| d.elapsed().as_secs() >= 4)) {
+                    if !sans_accuse || depuis.is_none() {
+                        *depuis = Some(std::time::Instant::now());
+                    }
                     api.prevent_close();
                     let _ = fenetre.emit("fenetre-fermeture", ());
                 }

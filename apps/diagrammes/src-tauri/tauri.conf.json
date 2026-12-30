@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Diagrammes",
+  "productName": "Blueprint",
   "mainBinaryName": "diagrammes",
   "version": "../package.json",
   "identifier": "Oxyde.Diagrammes",

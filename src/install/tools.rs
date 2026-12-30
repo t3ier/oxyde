@@ -28,6 +28,7 @@ pub(crate) fn boost_uninstall() -> Result<(), String> {
 /// Copies `exe` out of the payload into `dir` (an update: the running copy is killed first) and adds the Start Menu shortcut `lnk`.
 pub(crate) fn tool_install(exe: &str, dir: &Path, lnk: Option<&str>) -> Result<(), String> {
     with_payload(&[exe], |d| {
+        ask_to_close(exe);
         let _ = run("taskkill", &["/f", "/im", exe]);
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let dst = dir.join(exe);
@@ -113,7 +114,7 @@ const SNIP_KEY: &str = r"HKCU\Control Panel\Keyboard";
 pub(crate) fn cap_install() -> Result<(), String> {
     progress::plan(&["Extraction des fichiers", "Copie de capture.exe et raccourci du menu Démarrer", "Démarrage avec Windows", "Impression écran réservée à Oxyde", "Démarrage de la capture"]);
     progress::step("Copie de capture.exe et raccourci du menu Démarrer");
-    tool_install(oxyde_common::contract::CAPTURE_EXE, &cap_dir(), Some("Capture d'écran"))?;
+    tool_install(oxyde_common::contract::CAPTURE_EXE, &cap_dir(), Some("Snap"))?;
     let dst = cap_dir().join(oxyde_common::contract::CAPTURE_EXE);
     progress::step("Démarrage avec Windows");
     if !logon_task("oxyde-capture", &dst) {
@@ -132,7 +133,7 @@ pub(crate) fn cap_uninstall() -> Result<(), String> {
     progress::step("Arrêt et suppression des fichiers");
     let _ = run("schtasks", &["/delete", "/tn", "oxyde-capture", "/f"]);
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "oxyde-capture", "/f"]);
-    tool_remove(oxyde_common::contract::CAPTURE_EXE, &cap_dir(), Some("Capture d'écran"));
+    tool_remove(oxyde_common::contract::CAPTURE_EXE, &cap_dir(), Some("Snap"));
     progress::step("Rétablissement de l'Impression écran de Windows");
     let _ = run("reg", &["delete", SNIP_KEY, "/v", "PrintScreenKeyForSnippingEnabled", "/f"]); // absent = Windows' default (on)
     Ok(())
@@ -148,8 +149,8 @@ struct Fichiers {
     extension: &'static str,
 }
 
-const DOCUMENTS: Fichiers = Fichiers { exe: oxyde_common::contract::DOCUMENTS_EXE, nom: "Documents techniques", classe: "Oxyde.Document", extension: ".oxydoc" };
-const DIAGRAMMES: Fichiers = Fichiers { exe: oxyde_common::contract::DIAGRAMS_EXE, nom: "Diagrammes", classe: "Oxyde.Diagramme", extension: ".oxydiag" };
+const DOCUMENTS: Fichiers = Fichiers { exe: oxyde_common::contract::DOCUMENTS_EXE, nom: "DocForge", classe: "Oxyde.Document", extension: ".oxydoc" };
+const DIAGRAMMES: Fichiers = Fichiers { exe: oxyde_common::contract::DIAGRAMS_EXE, nom: "Blueprint", classe: "Oxyde.Diagramme", extension: ".oxydiag" };
 
 fn app_install(a: &Fichiers, dir: &Path) -> Result<(), String> {
     progress::plan(&["Extraction des fichiers", "Copie du programme et raccourci du menu Démarrer", "Ouverture des fichiers"]);
@@ -208,7 +209,7 @@ pub(crate) fn pj_dir() -> PathBuf {
 pub(crate) fn pj_install() -> Result<(), String> {
     progress::plan(&["Extraction des fichiers", "Copie de projets.exe et raccourci du menu Démarrer", "Démarrage avec Windows", "Démarrage en arrière-plan"]);
     progress::step("Copie de projets.exe et raccourci du menu Démarrer");
-    tool_install(oxyde_common::contract::PROJECTS_EXE, &pj_dir(), Some("Gestion de projets"))?;
+    tool_install(oxyde_common::contract::PROJECTS_EXE, &pj_dir(), Some("Pilot"))?;
     let dst = pj_dir().join(oxyde_common::contract::PROJECTS_EXE);
     progress::step("Démarrage avec Windows");
     if !logon_task_args("oxyde-projets", &dst, "--background") {
@@ -224,7 +225,7 @@ pub(crate) fn pj_uninstall() -> Result<(), String> {
     progress::step("Arrêt et suppression des fichiers");
     let _ = run("schtasks", &["/delete", "/tn", "oxyde-projets", "/f"]);
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "oxyde-projets", "/f"]);
-    tool_remove(oxyde_common::contract::PROJECTS_EXE, &pj_dir(), Some("Gestion de projets"));
+    tool_remove(oxyde_common::contract::PROJECTS_EXE, &pj_dir(), Some("Pilot"));
     // inscrits par le programme pour ses notifications de rappel
     for key in [r"HKCU\Software\Classes\AppUserModelId\Oxyde.GestionDeProjets", r"HKCU\Software\Classes\oxyde-projets"] {
         let _ = run("reg", &["delete", key, "/f"]);

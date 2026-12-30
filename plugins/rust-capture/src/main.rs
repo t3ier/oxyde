@@ -32,12 +32,12 @@ pub(crate) const WM_SAVED: u32 = WM_APP + 3;
 
 pub(crate) use oxyde_common::wstr::wide as w;
 
-/// La dernière capture enregistrée : un clic sur la bulle l'ouvre dans Oxyde Photos.
+/// La dernière capture enregistrée : un clic sur la bulle l'ouvre dans Oxyde Pixel.
 pub(crate) static LAST: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
 
 const NIN_BALLOONUSERCLICK: u32 = WM_USER + 5;
 
-/// Ouvre la dernière capture avec Oxyde Photos (sinon le programme d'images par défaut).
+/// Ouvre la dernière capture avec Oxyde Pixel (sinon le programme d'images par défaut).
 unsafe fn open_last() {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     let Some(p) = LAST.lock().ok().and_then(|l| l.clone()) else { return };
@@ -57,7 +57,7 @@ pub(crate) unsafe fn balloon(host: HWND, text: &str) {
     d.hWnd = host;
     d.uID = 1;
     d.uFlags = NIF_INFO;
-    for (i, c) in w("Capture d'écran").iter().take(63).enumerate() { d.szInfoTitle[i] = *c; }
+    for (i, c) in w("Snap").iter().take(63).enumerate() { d.szInfoTitle[i] = *c; }
     for (i, c) in w(text).iter().take(255).enumerate() { d.szInfo[i] = *c; }
     Shell_NotifyIconW(NIM_MODIFY, &d);
 }
@@ -70,7 +70,7 @@ unsafe fn tray_add(h: HWND) {
     d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     d.uCallbackMessage = WM_TRAY;
     d.hIcon = oxyde_common::win::tray_icon();
-    for (i, c) in w("Capture d'écran (Impr. écran)").iter().enumerate() { d.szTip[i] = *c; }
+    for (i, c) in w("Snap (Impr. écran)").iter().enumerate() { d.szTip[i] = *c; }
     Shell_NotifyIconW(NIM_ADD, &d);
 }
 
