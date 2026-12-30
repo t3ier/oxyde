@@ -12,8 +12,6 @@ pub(crate) enum Act2 {
     DebloatItems, // les actions cochées de la page du débloat
     Cleanup,      // les éléments cochés de la page du nettoyage (définitif)
     EraseData,
-    /// Supprimer un point de restauration (son numéro) ou tous (None) : définitif.
-    RestoreDelete(Option<u32>),
 }
 
 /// Les sections de listes courtes d'une confirmation. Chacune a son titre, son icône et sa couleur d'état (la couleur ne
@@ -21,7 +19,7 @@ pub(crate) enum Act2 {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Sec {
     Brings,   // « Ce que ça apporte »
-    Enables,  // « Ce qui sera activé »
+    Enables,  // « Ce qui sera installé »
     Replaces, // « Ce qui sera désactivé ou remplacé »
     Caution,  // « Attention »
     Alert,    // « Attention », pour ce qui ne se défait pas
@@ -33,7 +31,7 @@ impl Sec {
     pub(crate) fn title(self) -> &'static str {
         match self {
             Sec::Brings => "Ce que ça apporte",
-            Sec::Enables => "Ce qui sera activé",
+            Sec::Enables => "Ce qui sera installé",
             Sec::Replaces => "Ce qui sera désactivé ou remplacé",
             Sec::Caution | Sec::Alert => "Attention",
             Sec::Undo => "Retour arrière",
@@ -111,7 +109,7 @@ pub(crate) fn plan_groups(rm: &[usize], add: &[usize]) -> Vec<Group> {
     }
     if !add.is_empty() {
         if !single {
-            g.push(Group::card(Sec::Undo, &["Chaque module se désactive séparément depuis sa page", "Les valeurs d'origine sont sauvegardées avant chaque changement"]));
+            g.push(Group::card(Sec::Undo, &["Chaque application se désinstalle séparément", "Les valeurs d'origine sont sauvegardées avant chaque changement"]));
         }
         g.push(Group::Para("Un point de restauration est créé si la protection du système est activée.".to_string()));
     }
@@ -231,7 +229,7 @@ pub(crate) fn apply(h: isize) -> Result<String, String> {
     // retraits en ordre inverse de l'installation
     let steps: Vec<(usize, bool)> = rm.iter().map(|&i| (i, false)).chain(add.iter().map(|&i| (i, true))).collect();
     progress::queue(&steps); // la fenêtre les liste toutes en attente, puis chaque module annonce ses vraies étapes
-    let (mut added, mut removed, mut failed, mut warned) = (Vec::new(), Vec::new(), Vec::new(), false);
+    let (mut added, mut removed, mut undone, mut failed, mut warned) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), false);
     for (i, enable) in steps {
         JOB.store(i, Relaxed);
         unsafe { InvalidateRect(h as HWND, null(), 0) };
@@ -239,7 +237,7 @@ pub(crate) fn apply(h: isize) -> Result<String, String> {
         match r {
             Ok(_) => {
                 warned |= !WARN.lock_safe().is_empty(); // chaque étape vide d'abord la liste
-                if enable { added.push(PLUGINS[i].label) } else { removed.push(PLUGINS[i].label) }
+                if enable { added.push(PLUGINS[i].label) } else if PLUGINS[i].module { undone.push(PLUGINS[i].label) } else { removed.push(PLUGINS[i].label) }
             }
             Err(e) => failed.push(format!("{}: {e}", PLUGINS[i].label)),
         }
@@ -247,10 +245,13 @@ pub(crate) fn apply(h: isize) -> Result<String, String> {
     }
     let mut done = vec![];
     if !added.is_empty() {
-        done.push(format!("Activé : {}", added.join(", ")));
+        done.push(format!("Installé : {}", added.join(", ")));
     }
     if !removed.is_empty() {
-        done.push(format!("Désactivé : {}", removed.join(", ")));
+        done.push(format!("Désinstallé : {}", removed.join(", ")));
+    }
+    if !undone.is_empty() {
+        done.push(format!("Réglages annulés : {}", undone.join(", ")));
     }
     let done = done.join(". ");
     if !failed.is_empty() {
@@ -307,7 +308,6 @@ pub(crate) unsafe fn close_dialog(hwnd: HWND, run: bool) {
         }
         Act2::DebloatItems => debloat_ui::run_apply(hwnd),
         Act2::Cleanup => nettoyage_ui::run_clean(hwnd),
-        Act2::RestoreDelete(which) => restauration_ui::run_delete(hwnd, which),
         Act2::Apply => {
             let h = hwnd as isize;
             start(hwnd, STARTING, move || apply(h))
@@ -322,11 +322,13 @@ pub(super) unsafe fn ask_plan(hwnd: HWND) {
     if rm.is_empty() && add.is_empty() {
         return;
     }
-    let one = |v: &[usize], what: &str| if v.len() == 1 { format!("{what} {} ?", PLUGINS[v[0]].label) } else { format!("{what} {} modules ?", v.len()) };
-    let (title, ok, danger) = if add.is_empty() {
-        (one(&rm, "Désactiver"), "Désactiver", true)
+    let one = |v: &[usize], what: &str| if v.len() == 1 { format!("{what} {} ?", PLUGINS[v[0]].label) } else { format!("{what} {} applications ?", v.len()) };
+    let (title, ok, danger) = if add.is_empty() && rm.iter().all(|&i| PLUGINS[i].module) {
+        ("Annuler tous les réglages ?".to_string(), "Tout annuler", true)
+    } else if add.is_empty() {
+        (one(&rm, "Désinstaller"), "Désinstaller", true)
     } else if rm.is_empty() {
-        (one(&add, "Activer"), "Activer", false)
+        (one(&add, "Installer"), "Installer", false)
     } else {
         ("Appliquer les modifications ?".to_string(), "Appliquer", false)
     };

@@ -10,11 +10,11 @@ pub(super) fn j_verb(i: usize, enable: bool, st: St) -> &'static str {
     match (st, gone, enable) {
         (St::Todo, ..) => "En attente",
         (St::Run, true, _) => "Suppression…",
-        (St::Run, _, true) => "Activation…",
-        (St::Run, _, false) => "Désactivation…",
+        (St::Run, _, true) => "Installation…",
+        (St::Run, _, false) => if PLUGINS[i].module { "Annulation…" } else { "Désinstallation…" },
         (St::Done, true, _) => "Supprimé",
-        (St::Done, _, true) => "Activé",
-        (St::Done, _, false) => "Désactivé",
+        (St::Done, _, true) => "Installé",
+        (St::Done, _, false) => if PLUGINS[i].module { "Annulé" } else { "Désinstallé" },
         (St::Fail, ..) => "Échec",
         (St::Skip, ..) => "",
     }
@@ -130,7 +130,7 @@ pub(super) unsafe fn page_working(f: &mut Frame, x0: f32, x1: f32, w: f32, h: f3
     let _ = w;
     let all = REMOVING_ALL.get();
     let mut y = BAR_H + PAD;
-    title_row(f, x0, x1, y, if all { "Suppression d'Oxyde" } else { "Modification des modules" });
+    f.ui.text(if all { "Suppression d'Oxyde" } else { "Modification en cours" }, [x0, y, x1, y + 28.0], design::TITLE, design::texte(), T_L);
     y += 28.0 + 2.0;
     ui.text("Gardez la fenêtre ouverte. L'écran peut clignoter pendant le remplacement.", [x0, y, x1, y + 20.0], BODY, design::texte_2(), T_L);
     y += 20.0 + 20.0;
@@ -146,7 +146,7 @@ pub(super) unsafe fn page_working(f: &mut Frame, x0: f32, x1: f32, w: f32, h: f3
             let total = m.steps.iter().filter(|s| s.st != St::Skip).count().max(1);
             let did = m.steps.iter().filter(|s| s.st == St::Done).count();
             let fr = ((done_n as f32 + (did as f32 + 0.5) / total as f32) / n as f32).min(0.99);
-            let verb = if m.idx >= PLUGINS.len() { "Suppression" } else if m.enable { "Activation" } else { "Désactivation" };
+            let verb = if m.idx >= PLUGINS.len() { "Suppression" } else if m.enable { "Installation" } else if PLUGINS[m.idx].module { "Annulation" } else { "Désinstallation" };
             (format!("{verb} de {} : {live}  ({} / {n})", row_name(m.idx), done_n + 1), Some(fr))
         }
         None if n > 0 && done_n == n => ("Terminé".to_string(), Some(1.0)),

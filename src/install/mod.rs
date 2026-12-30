@@ -7,7 +7,6 @@ mod photos;
 mod photos_keys;
 mod running;
 pub(crate) mod progress;
-pub(crate) mod restore;
 mod retired;
 mod session;
 mod swap;

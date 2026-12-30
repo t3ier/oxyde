@@ -39,7 +39,7 @@ pub(super) fn demo_journal(running: bool, fail: bool) {
     *progress::PROGRESS.lock_safe() = vec![debloat, boost_row];
 }
 
-/// Met la fenêtre sur la page de OXYDE_PREVIEW_PAGE (accueil, restauration, debloat, nettoyage, confirm-nettoyage, acceleration, reglages,
+/// Met la fenêtre sur la page de OXYDE_PREVIEW_PAGE (accueil, debloat, nettoyage, confirm-nettoyage, acceleration, reglages,
 /// confirm, confirm-one, confirm-multi, confirm-off, confirm-rollback, progress, done, done-error, remove-progress,
 /// remove-done, setup, setup-update, drop) avec des modules simulés. OXYDE_PREVIEW_ON (liste de pages) choisit les modules
 /// activés ; OXYDE_PREVIEW_SCROLL, _HOVER et _FOCUS posent un défilement, un survol et un focus clavier. Ne lit que l'état du système, n'écrit rien.
@@ -83,12 +83,6 @@ pub(crate) unsafe fn preview_setup(hwnd: HWND) {
     }
     match page.as_str() {
         "reglages" | "options" => PAGE.set(Page::Settings),
-        "restauration" => {
-            let p = |seq, date: &str, desc: &str| crate::install::restore::Point { seq, date: date.into(), desc: desc.into() };
-            *restauration_ui::POINTS.lock_safe() = Some(Ok(vec![p(14, "2026-12-17 09:22", "Oxyde"), p(13, "2026-12-10 18:04", "Windows Update"), p(12, "2026-12-02 08:15", "Installation d'un pilote")]));
-            *restauration_ui::PROTECTED.lock_safe() = Some(true);
-            PAGE.set(Page::Restore);
-        }
         "confirm" => {
             sync_selection();
             SELECTED[pos("debloat")].store(true, Relaxed);

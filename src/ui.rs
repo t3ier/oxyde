@@ -1,11 +1,11 @@
-//! La fenêtre d'Oxyde, à la charte (docs/CHARTE.md § 4) : barre d'application sombre, menu latéral de 216 px (Accueil, un lien
-//! par module dans l'ordre alphabétique, « Réglages » épinglé en bas), une page à la fois. Les réglages d'un module sont dans
-//! la page du module (`pages.rs`) ; les composants sont ceux de `widgets.rs`.
+//! La fenêtre d'Oxyde, à la charte (docs/CHARTE.md § 4) : la rangée du haut (retour, titre de la page, « Réglages ») et une page à
+//! la fois. L'accueil liste les modules puis les applications, chacun dans l'ordre alphabétique ; les réglages d'un module ou
+//! d'une application sont dans sa page (`pages.rs`) ; les composants sont ceux de `widgets.rs`.
 use oxyde_common::guard::LockExt;
 use crate::pages::module_cards;
 use crate::widgets::*;
 use crate::*;
-use oxyde_common::design::{self, FILE_TEXT, BODY, CAPTION, CAPTION_STRONG, H_BUTTON, H_CONTROL, H_ROW_S, BODY_LARGE, HEADING, SWITCH_W, R_CARD, R_CONTROL, R_WINDOW, SECTION, TITLE, W_SIDEBAR_APP, icon};
+use oxyde_common::design::{self, FILE_TEXT, BODY, CAPTION, CAPTION_STRONG, H_BUTTON, H_CONTROL, H_ROW_S, BODY_STRONG, HEADING, R_CARD, R_CONTROL, R_WINDOW, SECTION, TITLE, icon};
 use oxyde_common::style::ThemeMode;
 use progress::{ModRec, St, StepRec};
 use std::{cell::RefCell, rc::Rc};
@@ -15,19 +15,16 @@ pub(crate) use crate::widgets::wide;
 pub(crate) mod debloat_ui;
 #[path = "nettoyage_ui.rs"]
 pub(crate) mod nettoyage_ui;
-#[path = "restauration_ui.rs"]
-pub(crate) mod restauration_ui;
 #[path = "update_ui.rs"]
 pub(crate) mod update_ui;
 
 // ---------- géométrie, en px logiques ----------
 
-pub(crate) const WIN_W: f32 = 960.0;
-pub(crate) const MIN_W: f32 = 820.0;
+pub(crate) const WIN_W: f32 = 760.0;
+pub(crate) const MIN_W: f32 = 700.0;
 pub(crate) const MIN_H: f32 = 560.0;
-pub(crate) const WIN_H: f32 = 748.0; // l'accueil (4 lignes de cartes à 2 lignes de texte) tient sans défilement
-const BAR_H: f32 = oxyde_common::frame::H_CAPTION as f32; // la rangée du haut : nom d'Oxyde à gauche, boutons de Windows à droite
-const SIDE_W: f32 = W_SIDEBAR_APP as f32;
+pub(crate) const WIN_H: f32 = 680.0; // l'accueil (3 modules et 3 applications) tient sans défilement
+const BAR_H: f32 = oxyde_common::frame::H_CAPTION as f32; // la rangée du haut : titre à gauche, « Réglages » et boutons de Windows à droite
 const PAD: f32 = 20.0; // marge de page (ESP-20)
 const BTN_H: f32 = H_BUTTON as f32;
 
@@ -42,7 +39,6 @@ pub(crate) enum Page {
     Home,
     Module(usize),
     Settings,
-    Restore,
     Working,
     Done,
     Setup,
@@ -114,14 +110,14 @@ pub(crate) fn set_start_page(p: StartPage) {
     });
 }
 
-/// Les modules avec un interrupteur.
+/// Les modules et les applications qui s'installent et se désinstallent.
 pub(crate) fn rows() -> impl Iterator<Item = usize> {
     (0..PLUGINS.len()).filter(|&i| PLUGINS[i].actions.is_some())
 }
 
-/// Les modules du menu : l'ordre alphabétique des noms affichés.
-fn menu() -> Vec<usize> {
-    let all: Vec<usize> = rows().collect();
+/// Les modules (`true`) ou les applications (`false`), dans l'ordre alphabétique des noms affichés.
+pub(crate) fn listed(module: bool) -> Vec<usize> {
+    let all: Vec<usize> = rows().filter(|&i| PLUGINS[i].module == module).collect();
     let labels: Vec<&str> = all.iter().map(|&i| PLUGINS[i].label).collect();
     alphabetical(&labels).into_iter().map(|k| all[k]).collect()
 }
@@ -179,12 +175,11 @@ pub(crate) fn scan_page() {
     // SAFETY: appelé sur le fil de la fenêtre principale.
     unsafe {
         match PAGE.get() {
-            Page::Module(i) if INSTALLED[i].load(Relaxed) => match PLUGINS[i].name {
-                "debloat" | "acceleration" => debloat_ui::scan(h),
+            Page::Module(i) => match PLUGINS[i].name {
+                name @ ("debloat" | "acceleration") => debloat_ui::scan(h, name),
                 "rust-cleanup" => nettoyage_ui::scan(h, "Analyse du PC en cours…"),
                 _ => {}
             },
-            Page::Restore => restauration_ui::scan(h),
             _ => {}
         }
     }
@@ -229,63 +224,11 @@ mod tests {
         assert_eq!(ease_fraction(0.5, 0.2), 0.5);
     }
 
-    fn all_modules() -> Vec<usize> {
-        (0..PLUGINS.len()).filter(|&i| PLUGINS[i].actions.is_some()).collect()
-    }
-    fn centre(b: Box4) -> (f32, f32) {
-        ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
-    }
-    fn page_at(rows: &[(Page, Box4)], x: f32, y: f32) -> Option<Page> {
-        rows.iter().find(|(_, b)| contains(*b, x, y)).map(|(p, _)| *p)
-    }
-
     #[test]
-    fn nav_rows_are_inside_the_sidebar_and_disjoint() {
-        let mods = all_modules();
-        let rows = nav_layout(WIN_H, &mods);
-        assert_eq!(rows.len(), mods.len() + 3);
-        for (k, (_, b)) in rows.iter().enumerate() {
-            assert!(b[0] >= 0.0 && b[2] <= SIDE_W && b[1] >= BAR_H && b[3] <= WIN_H, "{b:?}");
-            for (_, c) in &rows[k + 1..] {
-                assert!(b[3] <= c[1] || c[3] <= b[1], "{b:?} chevauche {c:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn every_nav_row_hits_its_page() {
-        let mods = all_modules();
-        for h in [WIN_H, 560.0, 900.0] {
-            let rows = nav_layout(h, &mods);
-            for (p, b) in &rows {
-                for (x, y) in [centre(*b), (b[0], b[1]), (b[2] - 0.5, b[3] - 0.5)] {
-                    assert_eq!(page_at(&rows, x, y), Some(*p));
-                }
-            }
-        }
-    }
-
-    /// Les zones du menu se rognent à la colonne du menu : rognées à la zone des pages (x >= SIDE_W), elles seraient vides.
-    #[test]
-    fn sidebar_hits_survive_the_page_viewport() {
-        let mods = all_modules();
-        let rows = nav_layout(WIN_H, &mods);
-        let ui = Ui::new(null_mut(), null_mut(), 1.0);
-        let page_vp = [SIDE_W, BAR_H, WIN_W, WIN_H];
-        // rognage à la zone des pages : chaque ligne est vide
-        let mut f = Frame::new(&ui, None, None, false, page_vp);
-        f.add(rows[0].1, 4.0, go_act(Page::Home));
-        assert_eq!(f.hits[0].r, [0.0; 4]);
-        // rognage à la colonne du menu
-        let mut f = Frame::new(&ui, None, None, false, [0.0, BAR_H, SIDE_W, WIN_H]);
-        for (p, b) in &rows {
-            f.add(*b, 4.0, go_act(*p));
-        }
-        for (k, (_, b)) in rows.iter().enumerate() {
-            let (x, y) = centre(*b);
-            let found = f.hits.iter().position(|h| contains(h.r, x, y));
-            assert_eq!(found, Some(k));
-        }
+    fn modules_and_applications_are_two_alphabetical_lists() {
+        let names = |v: Vec<usize>| v.into_iter().map(|i| PLUGINS[i].label).collect::<Vec<_>>();
+        assert_eq!(names(listed(true)), ["Accélération Windows", "Débloat", "Nettoyage"]);
+        assert_eq!(names(listed(false)), ["Capture d'écran", "Gestion de projets", "Photos"]);
     }
 
     #[test]

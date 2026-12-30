@@ -58,12 +58,21 @@ pub(crate) fn row_name(i: usize) -> &'static str {
     }
 }
 
-/// Installing = applying: debloat.exe --apply writes an undo file first, uninstalling plays it back.
+/// Comme pour l'accélération, rien n'est appliqué : la page du module propose les actions une à une.
 pub(crate) fn db_install() -> Result<(), String> {
-    progress::plan(&["Extraction des fichiers", "Application des réglages (services, stratégies)"]);
-    tool_install(oxyde_common::contract::DEBLOAT_EXE, &db_dir(), None)?;
-    progress::step("Application des réglages (services, stratégies)");
-    out(&db_dir().join(oxyde_common::contract::DEBLOAT_EXE).display().to_string(), &[oxyde_common::contract::DEBLOAT_APPLY]).map(|_| ())
+    progress::plan(&["Extraction des fichiers"]);
+    tool_install(oxyde_common::contract::DEBLOAT_EXE, &db_dir(), None)
+}
+
+/// Un module est toujours disponible : son programme est copié à la première ouverture de sa page.
+pub(crate) fn prepare(name: &str) {
+    if let Some(p) = PLUGINS.iter().find(|p| p.name == name && p.module)
+        && !(p.installed)()
+        && let Some((install, _)) = p.actions
+    {
+        soft("le programme du module n'a pas pu être copié", install());
+        refresh();
+    }
 }
 
 /// Removing debloat (and "Tout annuler") puts back every group that is applied, not only the base one ; the groups shown by
@@ -155,6 +164,10 @@ pub(crate) fn pj_uninstall() -> Result<(), String> {
     let _ = run("schtasks", &["/delete", "/tn", "oxyde-projets", "/f"]);
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "oxyde-projets", "/f"]);
     tool_remove(oxyde_common::contract::PROJECTS_EXE, &pj_dir(), Some("Gestion de projets"));
+    // inscrits par le programme pour ses notifications de rappel
+    for key in [r"HKCU\Software\Classes\AppUserModelId\Oxyde.GestionDeProjets", r"HKCU\Software\Classes\oxyde-projets"] {
+        let _ = run("reg", &["delete", key, "/f"]);
+    }
     Ok(())
 }
 

@@ -80,8 +80,8 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 | `COLUMN_HEAD` | 12 / 400 + `atone()` (`texte()` si colonne triée), sans capitales | **en-têtes de colonnes seulement**, dans tous les tableaux ; jamais 600 |
 | `FILE_TEXT` | 12 / 400 | **listes de fichiers et volet de navigation** (noms, dates, types, tailles, état), mesuré sur l'Explorateur natif : 12 px ; fil d'Ariane et barre de commandes en `BODY` 13 |
 | `BODY` | 13 / 400 | texte courant, cellule, champ |
-| `BODY_STRONG` | 13 / 600 | rare : nom d'un élément par défaut dans un menu ; jamais un libellé ni un bouton |
-| `SECTION` | 13 / 400 | titre de section et de carte (le gras est réservé aux titres de page et de boîte de dialogue) |
+| `BODY_STRONG` | 13 / 600 | titre de la rangée du haut, titres de rubrique et nom d'un module ou d'une application ; jamais une ligne de menu |
+| `SECTION` | 13 / 600 | titre de section et de carte, comme les rubriques de la Gestion de projets (`texte_2()`) |
 | `APPNAME` | 12 / 600 | nom de l'application dans la barre |
 | `BODY_LARGE` | 14 / 400 | introduction |
 | `HEADING` | 14 / 600 | titre d'un état vide ou d'une popup |
@@ -90,12 +90,12 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 | `DISPLAY_XL` | 68 / 600 | chiffre héros (rare) |
 
 - **TYP-9 Listes de fichiers** (mesuré contre l'Explorateur natif, `tools/extraire-icone-native.ps1` pour les icônes) : lignes de 28, texte 12/400, **aucun filet entre les lignes**, dates et types à gauche et tailles à droite, dates au format court de l'utilisateur (`24/04/2026 13:30`), type = nom donné par Windows à l'extension (`Fichier système`). Volet de navigation : lignes de 32, texte 12/400, **pas de titres de section** (un filet de 1 px entre les groupes), « Favoris » est une entrée à part entière.
-- **TYP-10 Listes et formulaires.** Tout ce qui est une **liste** (fichiers, processus, services, journal d'installation, raccourcis clavier, volet de navigation, menu latéral) est en `FILE_TEXT` 12/400, lignes de 28 (32 pour une navigation), sans filet. Tout ce qui est un **formulaire** (pages de réglages, cartes de modules, boîtes de dialogue) est en `BODY` **13/400**, aide `CAPTION` 12, lignes de 48 à 60 ; la graisse 600 est réservée aux **titres** (page, section, carte) : un libellé, un bouton ou une ligne de menu n'est **jamais** en gras (Réglages de Windows 11 : corps 400, seuls les titres sont semi-gras). Une liste dans une page de formulaire (carte « Raccourcis ajoutés par Oxyde », limitée aux raccourcis que Oxyde ajoute à Windows) est une carte-liste : `widgets::list_card`.
+- **TYP-10 Listes et formulaires.** Tout ce qui est une **liste** (fichiers, processus, services, journal d'installation, raccourcis clavier, volet de navigation) est en `FILE_TEXT` 12/400, lignes de 28 (32 pour une navigation), sans filet. Tout ce qui est un **formulaire** (pages de réglages, cartes de modules, boîtes de dialogue) est en `BODY` **13/400**, aide `CAPTION` 12, lignes de 48 à 60 ; la graisse 600 est réservée aux **titres** (page, section, carte) : un libellé, un bouton ou une ligne de menu n'est **jamais** en gras (Réglages de Windows 11 : corps 400, seuls les titres sont semi-gras). Une liste dans une page de formulaire (carte « Raccourcis ajoutés par Oxyde », limitée aux raccourcis que Oxyde ajoute à Windows) est une carte-liste : `widgets::list_card`.
 - **TYP-1** Aucune autre taille que celles de la rampe : 12 (`CAPTION`, `FILE_TEXT`, `APPNAME`), 13 (`BODY`, `BODY_STRONG`, `SECTION`), 14 (`HEADING`, `BODY_LARGE`), 16 (`TITLE`, `SUBTITLE`), 20 (`TITLE_LARGE`, `DISPLAY`), 68 (`DISPLAY_XL`). texte courant 12–13 en 400, titres en 600 mais jamais au-delà de 20 (test `type_scale_matches_charter`).
 - **TYP-11 Semi-gras et texte net.** Le 600 sert aux titres de page ou de fenêtre, au nom d'application, aux pastilles, aux grands chiffres et aux **libellés de boutons**. Jamais pour un titre de carte, un libellé de ligne ou une valeur. Tout texte GDI est créé en qualité ClearType (5) (test `text_is_always_cleartype`), sauf sur fond transparent ou dessiné dans l'image d'une capture.
 - **TYP-2** Graisses : 400 et 600 seulement, jamais 500 ni 700 ; l'emploi du 600 est réglé par TYP-11.
 - **TYP-4** Pas de capitales ni d'espacement de lettres : Windows 11 écrit tout en casse de phrase, en-têtes de colonnes compris.
-- **TYP-6 Hiérarchie** : titre de page (`TITLE` ou 600 du fil) → titre de section `SECTION` à la couleur du texte (intitulé du groupe de cartes de la page d'accueil, « Modules » : `BODY_LARGE` 14/400, la graisse 600 y serait trop lourde) → texte `BODY` → aide `CAPTION`. Le gras fait la hiérarchie, pas les capitales.
+- **TYP-6 Hiérarchie** : les titres sont ceux de la Gestion de projets, dans toutes les applications : titre de la rangée du haut `BODY_STRONG` à la couleur du texte → titre de rubrique et de carte `SECTION` (= `BODY_STRONG`) en `texte_2()` → texte `BODY` → aide `CAPTION`. Le gras fait la hiérarchie, pas les capitales.
 - **TYP-8** Texte long : ellipse sur une ligne pour un nom ; retour à la ligne pour une valeur ou un contenu.
 
 ### 2.3 Espacements
@@ -122,7 +122,7 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 
 - **ICO-1** Un seul jeu : **Segoe Fluent Icons** (repli Segoe MDL2 Assets), dessiné avec `style::icon_face()`, nommé dans `design::icon::*` (`icon::SETTINGS`, jamais `"\u{E713}"`). *Le jeu natif a un trait fin outline ; pas de pile d'images.*
 - **ICO-2** Icône manquante : ajouter la constante dans `design::icon`.
-- **ICO-3** Tailles : `ICON_S` 16 par défaut (listes, menu latéral, menus) ; `ICON_M` 20 (barre) ; `ICON_L` 24 (en-têtes, état vide plus grand). Couleur de l'icône = celle du texte ; `atone()` pour un chevron ; `discret()` pour un état vide ; jamais le repère.
+- **ICO-3** Tailles : `ICON_S` 16 par défaut (listes, menus) ; `ICON_M` 20 (barre) ; `ICON_L` 24 (en-têtes, état vide plus grand). Couleur de l'icône = celle du texte ; `atone()` pour un chevron ; `discret()` pour un état vide ; jamais le repère.
 - **ICO-4** Une action = une icône partout. Interdits : émojis, caractères typographiques servant d'icône (✕ ▶ ● ▾), icônes d'un autre jeu. Les icônes de fichiers viennent du shell.
 
 ### 2.7 États interactifs
@@ -139,7 +139,7 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 - **Interrupteur** (`SWITCH_W` × `SWITCH_H` = 40 × 20, pilule) : **allumé** = piste `principal()`, pastille `sur_principal()` ; **éteint** = piste `fond_3()` + bordure 1 px `bord()`, pastille `discret()` (`switch_off_thumb()`) ; focus orange ; désactivé : mêmes couleurs diluées à moitié.
 - **Pastille** (20 px `H_PILL`, 12/600, pilule) : neutre = fond `bord()` + texte `texte_2()` ; d'état = texte `succes()` / `alerte()` / `erreur()` / `info()` sur son `*_doux()`. Ni bordure ni icône.
 - **Menu contextuel / déroulant** : carte arrondie (angles droits), bordure `bord()`, fond `card()`, **ombre forte** ; éléments de 32 px, icône `icon::*` de 16 px à gauche (`atone()`), libellé `BODY` 13/400, survol `fond_3()` ; séparateur 1 px `bord()` ; action dangereuse en `erreur()`.
-- **Menu latéral** : `W_SIDEBAR_APP` 232, fond `side()`, bordure droite 1 px `bord()` ; lignes de 32 px (`NAV_H`), 2 px entre elles, icône 16 + libellé `FILE_TEXT` 12/400, intitulé « Modules » en `CAPTION` `atone()` ; survol et actif : fond `fond_3()` / `selected()` + texte plein ; pastille de compte à droite (20 px, fond `fond_3()`, 12/600, masquée à zéro) ; **« Réglages » épinglé en bas**.
+- **Rangée du haut d'Oxyde** : `H_CAPTION` 40, fond `titre()`, filet en bas ; à gauche « retour » (sous-pages) et le titre de la page ; à droite « Réglages » (bouton de 32, juste avant les boutons de Windows). Il n'y a pas de menu latéral.
 - **Fil d'Ariane** encadré : 32 px, bordure `bord()`, fond `card()`, angles droits, séparateur `discret()`, dernière étape en `texte()`, les autres en `texte_2()`.
 - **Barre de titre** : il n'y en a plus (FRM-1 à FRM-3, §3.1) ; la rangée du haut est blanche en clair (`titre()` = carte), fermée par un filet de 1 px, et suit le thème. `barre()` / `sur_barre()` (toujours sombre) ne servent qu'à la barre des tâches d'Oxyde (module Barre).
 - **Cartes** : voir PAN-3. Marge de 16 entre cartes et bord.
@@ -191,9 +191,9 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 
 ## 4. Application Oxyde : navigation
 
-- **NAV-1** Le menu latéral de l'application Oxyde : **Accueil** (ou Modules), puis **un menu par module** : un lien par module, icône + nom, **ordre alphabétique**, pastille d'état « Activé » à droite ; **« Réglages »** épinglé en bas (thème, retour à Windows, suppression).
+- **NAV-1** L'accueil d'Oxyde liste deux rubriques, **Modules** puis **Applications**, chacune en ordre alphabétique. Un module (réglages de Windows) est toujours disponible : pas d'interrupteur, ses réglages s'appliquent dans sa page. Une application s'installe et se désinstalle par le bouton « Installer » / « Désinstaller » (confirmation). « Réglages » est le bouton en haut à droite.
 - **NAV-2 Les réglages d'un module se trouvent dans la page de ce module.** Jamais une icône engrenage, jamais une fenêtre de réglages séparée : un module n'a pas de programme « paramètres » à part. Le thème est le seul réglage central (voir plus bas).
-- **NAV-3** Une page = un fil d'Ariane encadré (« Accueil / Module »), ses cartes de réglages (`card()`, titre `SECTION`, lignes `H_ROW`), son action principale en bouton primaire.
+- **NAV-3** Une page = la rangée du haut (retour, titre), puis ses cartes de réglages (`card()`, titre `SECTION`, lignes `H_ROW`), son action principale en bouton primaire.
 - **NAV-4** Un module avec sa propre fenêtre (photos, capture, gestion de projets) suit les mêmes jetons ; ses options vivent dans la page du module dans l'application Oxyde, ou dans un panneau de sa fenêtre s'il n'a pas de page.
 
 ## 5. Nouveau module : liste de contrôle
@@ -203,7 +203,7 @@ jamais 700 ni 500. Les chiffres sont proportionnels : **aligner les colonnes de 
 - [ ] Espacements `ESP_*` / `SP_*`, rayons `R_*`, hauteurs `H_*` ; une ligne = une hauteur (28, 32 ou 40).
 - [ ] Sélection et primaire en principal ; repère pour le focus clavier et la progression ; angles droits.
 - [ ] Icônes uniquement `design::icon::*` ; si l'icône manque, l'ajouter à `design.rs`.
-- [ ] Réglages du module dans sa page, pas d'engrenage ni de fenêtre à part ; entrée dans le menu latéral (ordre alphabétique).
+- [ ] Réglages du module dans sa page, pas d'engrenage ni de fenêtre à part ; ligne sur l'accueil, dans « Modules » ou « Applications » (`Plugin::module`).
 - [ ] Aucune ombre hors éléments flottants ; aucun dégradé ; aucune capitale.
 - [ ] Capture claire ET sombre : `tools/capture-arriere-plan.ps1` (hors écran, sans prendre le focus).
 

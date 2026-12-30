@@ -1,4 +1,4 @@
-//! Le dessin de la fenêtre (page, barre d'application, menu latéral, défilement).
+//! Le dessin de la fenêtre (page, barre d'application, défilement).
 use super::*;
 
 pub(super) fn page_bg() -> u32 {
@@ -52,18 +52,17 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
         let (w, h) = (cw as f32 / s, ch as f32 / s);
         CLIENT_H.set(h);
         let page = PAGE.get();
-        let vp = if page == Page::Setup { [0.0, BAR_H, w, h] } else { [SIDE_W, BAR_H, w, h] };
+        let vp = [0.0, BAR_H, w, h];
         let mut f = Frame::new(&ui, HOVER.get(), FOCUS.get(), KEYS.get(), vp);
         f.mouse = MOUSE.get();
         let scroll = SCROLL.get();
-        let (x0, x1) = (if page == Page::Setup { 0.0 } else { SIDE_W } + PAD, w - PAD);
+        let (x0, x1) = (PAD, w - PAD);
         let top = BAR_H + PAD - scroll;
         ui.clip(vp);
         let end = match page {
             Page::Home => page_home(&mut f, x0, x1, top),
             Page::Module(i) => page_module(&mut f, i, x0, x1, top),
             Page::Settings => page_settings(&mut f, x0, x1, top),
-            Page::Restore => restauration_ui::page(&mut f, x0, x1, top),
             Page::Working => page_working(&mut f, x0, x1, w, h),
             Page::Done => page_done(&mut f, x0, x1, w, h),
             Page::Setup => page_setup(&mut f, w, h),
@@ -72,7 +71,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
         nettoyage_ui::draw_tip(&f, w, h);
         ui.unclip();
         let content = end - (BAR_H - scroll) + PAD;
-        let max = if matches!(page, Page::Home | Page::Module(_) | Page::Settings | Page::Restore) { (content - (h - BAR_H)).max(0.0) } else { 0.0 };
+        let max = if matches!(page, Page::Home | Page::Module(_) | Page::Settings) { (content - (h - BAR_H)).max(0.0) } else { 0.0 };
         SMAX.set(max);
         if scroll > max {
             SCROLL.set(max);
@@ -81,10 +80,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
         if max > 0.0 {
             scrollbar(&ui, [w - 8.0, BAR_H, w, h], scroll, max);
         }
-        if page != Page::Setup {
-            sidebar(&mut f, h, page);
-        }
-        appbar(&f, w);
+        appbar(&mut f, w, page);
 
         // la couche du premier plan : la boîte de confirmation
         let dialog = DIALOG.with_borrow(|d| d.clone());
@@ -171,84 +167,48 @@ pub(super) unsafe fn scrollbar(ui: &Ui, area: Box4, sc: f32, max: f32) {
     ui.round([area[2] - 6.0, y, area[2] - 2.0, y + thumb], 2.0, design::discret(), design::discret());
 }
 
-/// La barre d'application : 52 px, suit le thème comme la barre de l'application Fichiers ; le logo et le nom (APPNAME).
-pub(super) unsafe fn appbar(f: &Frame, w: f32) {
+/// Côté d'un bouton de la rangée du haut.
+const BAR_BTN: f32 = H_CONTROL as f32;
+
+/// La rangée du haut : « retour » sur une sous-page, le titre de la page, « Réglages » à gauche des boutons de Windows.
+pub(super) unsafe fn appbar(f: &mut Frame, w: f32, page: Page) {
     let ui = f.ui;
     ui.shape([0.0, 0.0, w, BAR_H], 0.0, argb(design::titre(), 255));
     ui.hair(0.0, w, BAR_H - 1.0, design::bord());
-    ui.text("Oxyde", [PAD, 0.0, PAD + 200.0, BAR_H], design::APPNAME, design::sur_titre(), T_L);
+    let title = match page {
+        Page::Module(i) => PLUGINS[i].label,
+        Page::Settings => "Réglages",
+        _ => "Oxyde",
+    };
+    let page_vp = f.vp;
+    f.vp = [0.0, 0.0, w, BAR_H];
+    let mut left = PAD;
+    if matches!(page, Page::Module(_) | Page::Settings) {
+        bar_button(f, 8.0, icon::BACK, false, go_act(Page::Home));
+        left = 8.0 + BAR_BTN + 8.0;
+    }
+    let right = w - 3.0 * oxyde_common::frame::BUTTON_W as f32 - 4.0 - BAR_BTN;
+    if matches!(page, Page::Home | Page::Module(_) | Page::Settings) {
+        bar_button(f, right, icon::SETTINGS, page == Page::Settings, go_act(Page::Settings));
+    }
+    f.vp = page_vp;
+    ui.text(title, [left, 0.0, right - 8.0, BAR_H], BODY_STRONG, design::texte(), T_L);
 }
 
-/// Ligne du menu latéral : 32 et 12/400, comme le volet de navigation de l'application Fichiers (TYP-9).
-pub(super) const NAV_H: f32 = H_CONTROL as f32;
-
-pub(super) unsafe fn nav_row(f: &mut Frame, b: Box4, glyph: &str, label: &str, active: bool, on: Option<bool>, act: Act) {
-    let ui = f.ui;
-    let y = b[1];
+unsafe fn bar_button(f: &mut Frame, x: f32, glyph: &str, active: bool, act: Act) {
+    let b = [x, (BAR_H - BAR_BTN) / 2.0, x + BAR_BTN, (BAR_H + BAR_BTN) / 2.0];
     let hot = f.add(b, R_CONTROL as f32, act);
     f.mark_nav();
     if active {
-        ui.round(b, R_CONTROL as f32, design::selected(), design::selected());
+        f.ui.round(b, R_CONTROL as f32, design::selected(), design::selected());
     } else if hot {
-        ui.round(b, R_CONTROL as f32, design::fond_3(), design::fond_3());
+        f.ui.round(b, R_CONTROL as f32, design::fond_3(), design::fond_3());
     }
-    let fg = if active || hot { design::texte() } else { design::texte_2() };
-    ui.glyph(glyph, [b[0] + 10.0, y, b[0] + 30.0, y + NAV_H], 16, if active { design::texte() } else { design::atone() });
-    ui.text(label, [b[0] + 36.0, y, b[2] - 6.0, y + NAV_H], FILE_TEXT, fg, T_L);
-    if on == Some(true) {
-        // module activé : un point d'état sur l'icône (le mot « Activé » est sur sa page)
-        let (cx, cy) = (b[0] + 28.0, y + NAV_H / 2.0 - 7.0);
-        ui.disc(cx, cy, 5.5, if active { design::selected() } else if hot { design::fond_3() } else { design::side() });
-        ui.disc(cx, cy, 3.5, design::succes());
-    }
-}
-
-/// Les lignes du menu latéral, de haut en bas : (page visée, rectangle en px logiques de la fenêtre). Une seule définition pour le
-/// dessin et pour le clic : `h` est la hauteur logique de la zone cliente (la barre d'application est dans cette zone, pas au-dessus).
-pub(super) fn nav_layout(h: f32, modules: &[usize]) -> Vec<(Page, Box4)> {
-    let step = NAV_H + 2.0;
-    let row = |y: f32| [8.0, y, SIDE_W - 9.0, y + NAV_H];
-    let mut y = BAR_H + 12.0;
-    let mut v = vec![(Page::Home, row(y))];
-    y += step + 12.0 + 22.0; // puis l'intitulé « Modules »
-    for &i in modules {
-        v.push((Page::Module(i), row(y)));
-        y += step;
-    }
-    v.push((Page::Restore, row(h - 12.0 - NAV_H - step)));
-    v.push((Page::Settings, row(h - 12.0 - NAV_H)));
-    v
-}
-
-/// Le menu latéral : fond `side()`, bordure droite `bord()` ; Accueil, un lien par module, « Points de restauration » et « Réglages » épinglés en bas.
-pub(super) unsafe fn sidebar(f: &mut Frame, h: f32, page: Page) {
-    let ui = f.ui;
-    ui.shape([0.0, BAR_H, SIDE_W, h], 0.0, argb(design::side(), 255));
-    ui.shape([SIDE_W - 1.0 / ui.s, BAR_H, SIDE_W, h], 0.0, argb(design::bord(), 255));
-    let cy = BAR_H + 12.0 + NAV_H + 2.0 + 12.0;
-    ui.text("Modules", [20.0, cy, SIDE_W - 12.0, cy + 20.0], CAPTION, design::atone(), T_L);
-    let by = h - 12.0 - 2.0 * NAV_H - 2.0;
-    ui.hair(8.0, SIDE_W - 9.0, by - 8.0, design::bord());
-    // les zones du menu se rognent à la colonne du menu, pas à la zone des pages (sinon elles seraient vides : x < SIDE_W)
-    let page_vp = f.vp;
-    f.vp = [0.0, BAR_H, SIDE_W, h];
-    for (p, b) in nav_layout(h, &menu()) {
-        match p {
-            Page::Home => nav_row(f, b, icon::HOME, "Accueil", page == p, None, go_act(p)),
-            Page::Module(i) => nav_row(f, b, PLUGINS[i].glyph, PLUGINS[i].label, page == p, Some(INSTALLED[i].load(Relaxed)), go_act(p)),
-            Page::Restore => nav_row(f, b, icon::HISTORY, "Points de restauration", page == p, None, go_act(p)),
-            _ => nav_row(f, b, icon::SETTINGS, "Réglages", page == p, None, go_act(p)),
-        }
-    }
-    f.vp = page_vp;
+    f.ui.glyph(glyph, b, 16, design::texte());
 }
 
 /// Le message du dernier travail (réussi ou en erreur), en bandeau en haut de la page ; renvoie le `y` dessous.
 pub(super) unsafe fn msg_banner(f: &Frame, x0: f32, x1: f32, y: f32) -> f32 {
     let (m, ok) = MSG.lock_safe().clone();
     if m.is_empty() { y } else { banner(f, x0, x1, y, &m, if ok { Tone::Succes } else { Tone::Erreur }) }
-}
-
-pub(super) unsafe fn title_row(f: &Frame, x0: f32, x1: f32, y: f32, t: &str) {
-    f.ui.text(t, [x0, y, x1, y + 28.0], design::TITLE, design::texte(), T_L); // titre de page : TITLE 16/600 (TYP-6), même poids visuel que Fichiers
 }

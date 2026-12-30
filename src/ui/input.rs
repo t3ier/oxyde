@@ -43,6 +43,13 @@ pub(super) fn move_focus(back: bool) {
     }
 }
 
+/// Un bouton de la rangée du haut est-il sous ce point (pixels client) ? Ailleurs la rangée déplace la fenêtre.
+fn bar_control(x: i32, y: i32) -> bool {
+    let s = SCALE.get();
+    let (x, y) = (x as f32 / s, y as f32 / s);
+    y < BAR_H && HITS.with_borrow(|h| h.iter().any(|h| contains(h.r, x, y)))
+}
+
 pub(crate) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let msg = oxyde_common::style::fold_system_change(msg, lp); // Windows a basculé clair / sombre ou l'accent
     if let Some(r) = tray::handle(hwnd, msg, wp, lp) {
@@ -55,7 +62,7 @@ pub(crate) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
             InvalidateRect(hwnd, null(), 0);
         }
         WM_NCCALCSIZE => return oxyde_common::frame::nc_calc(hwnd, wp, lp).unwrap_or_else(|| DefWindowProcW(hwnd, msg, wp, lp)),
-        WM_NCHITTEST => return oxyde_common::frame::nc_hit(hwnd, wp, lp, true, &|_, _| false).unwrap_or_else(|| DefWindowProcW(hwnd, msg, wp, lp)), // sans « _ => 0 » : un None donnerait HTNOWHERE et plus aucun clic
+        WM_NCHITTEST => return oxyde_common::frame::nc_hit(hwnd, wp, lp, true, &|x, y| bar_control(x, y)).unwrap_or_else(|| DefWindowProcW(hwnd, msg, wp, lp)), // sans « _ => 0 » : un None donnerait HTNOWHERE et plus aucun clic
         WM_NCMOUSEMOVE | WM_NCMOUSELEAVE => { oxyde_common::frame::on_mouse(hwnd, msg, lp); return DefWindowProcW(hwnd, msg, wp, lp) }
         WM_NCLBUTTONDOWN | WM_NCLBUTTONUP => return oxyde_common::frame::nc_click(hwnd, msg, wp).unwrap_or_else(|| DefWindowProcW(hwnd, msg, wp, lp)), // la barre du haut (HTCAPTION) : Windows déplace la fenêtre
         WM_PAINT => paint(hwnd),

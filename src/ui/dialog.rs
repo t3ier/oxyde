@@ -71,7 +71,7 @@ pub(super) unsafe fn draw_dialog(f: &mut Frame, w: f32, h: f32, d: &Dialog) {
             Group::Module(i, enable) => {
                 ui.glyph(PLUGINS[*i].glyph, [x, top + 2.0, x + 24.0, top + 26.0], 20, design::texte_2());
                 ui.text(PLUGINS[*i].label, [x + 34.0, top, x + cw - 110.0, top + 24.0], SECTION, design::texte(), T_L);
-                let (word, tone) = if *enable { ("Activation", Tone::Succes) } else { ("Désactivation", Tone::Neutral) };
+                let (word, tone) = if *enable { ("Installation", Tone::Succes) } else { ("Retrait", Tone::Neutral) };
                 let pw = f.pill_w(word);
                 f.pill(x + cw - pw, top + 12.0, word, tone);
                 ui.text(PLUGINS[*i].desc, [x + 34.0, top + 24.0, x + cw, top + 44.0], CAPTION, design::atone(), T_L);

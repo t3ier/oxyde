@@ -69,7 +69,9 @@ pub unsafe fn nc_calc(hwnd: HWND, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
     Some(r)
 }
 
-const BTN_W: i32 = 46;
+/// Largeur d'un bouton de fenêtre, en pixels logiques.
+pub const BUTTON_W: i32 = 46;
+const BTN_W: i32 = BUTTON_W;
 
 thread_local! { static HOT: std::cell::Cell<i32> = const { std::cell::Cell::new(-1) }; }
 

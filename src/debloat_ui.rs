@@ -160,8 +160,11 @@ pub(crate) fn read_state() {
 }
 
 /// Lit l'état du PC en arrière-plan : la page reste libre, une barre avance pendant ce temps.
-pub(crate) unsafe fn scan(hwnd: HWND) {
-    scan_job(hwnd, read_state);
+pub(crate) unsafe fn scan(hwnd: HWND, module: &'static str) {
+    scan_job(hwnd, move || {
+        crate::install::prepare(module);
+        read_state();
+    });
 }
 
 /// La case : pleine (principal) quand l'état voulu est « en place », à moitié (tiret) quand une catégorie est partielle.
@@ -341,7 +344,7 @@ pub(crate) unsafe fn draw_tip(f: &Frame, w: f32, h: f32) {
     }
     th += 4.0;
     let (mx, my) = f.mouse;
-    let x = (mx + 16.0).min(w - tw - 12.0).max(SIDE_W + 8.0);
+    let x = (mx + 16.0).min(w - tw - 12.0).max(8.0);
     let y = if my + 20.0 + th > h - 8.0 { (my - th - 12.0).max(BAR_H + 4.0) } else { my + 20.0 };
     let b = [x, y, x + tw, y + th];
     ui.round(inflate(b, 1.0), R_CARD as f32 + 1.0, design::bord(), design::bord());

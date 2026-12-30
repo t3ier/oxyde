@@ -116,7 +116,7 @@ pub(crate) fn debloat_exe() -> Option<PathBuf> {
 
 /// Applique ou rétablit une action de `debloat.exe`.
 pub(crate) fn run_item(id: &str, on: bool) -> Result<String, String> {
-    let exe = debloat_exe().ok_or("debloat.exe introuvable : réactivez le module")?;
+    let exe = debloat_exe().ok_or("debloat.exe introuvable : rouvrez la page du module")?;
     out(&exe.display().to_string(), &[if on { "--apply-items" } else { "--undo-items" }, id]).map_err(|e| {
         let told = ui::debloat_ui::explain_failures(&e);
         if told.is_empty() { e } else { told.join(" ; ") }
@@ -131,13 +131,13 @@ fn group_applied(g: &str) -> bool {
 /// Rétablit les groupes de cette page, d'après leur journal.
 pub(crate) fn undo_groups() -> Result<(), String> {
     for g in GROUPS.into_iter().filter(|g| group_applied(g)) {
-        let exe = debloat_exe().ok_or("debloat.exe introuvable : réactivez le module")?;
+        let exe = debloat_exe().ok_or("debloat.exe introuvable : rouvrez la page du module")?;
         out(&exe.display().to_string(), &[oxyde_common::contract::DEBLOAT_UNDO, g])?;
     }
     Ok(())
 }
 
-/// Désactivation du module : tout ce qu'il a arrêté ou réglé revient, même ce que la page montre déjà comme relancé.
+/// Annulation des réglages : tout ce qu'il a arrêté ou réglé revient, même ce que la page montre déjà comme relancé.
 pub(crate) fn undo_all() -> Result<(), String> {
     let mut errs: Vec<String> = end_profile().err().into_iter().collect();
     errs.extend(FAMILIES.iter().filter_map(|f| f.restart().err()));

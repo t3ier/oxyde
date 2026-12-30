@@ -9,6 +9,7 @@
 // les HWND sont des poignées que Windows valide lui-même (même choix que `oxyde-common`)
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 mod actions;
+mod alert;
 mod agenda;
 mod app;
 mod badge;
@@ -57,6 +58,16 @@ pub fn hide(a: &mut App) {
     }
     // SAFETY: fenêtre du fil.
     unsafe { ShowWindow(a.hwnd, SW_HIDE) };
+}
+
+/// Affiche la fenêtre, sur ce projet s'il existe (0 : là où elle était).
+fn open_at(project: u64) {
+    show(false);
+    app::with(|a| {
+        if a.data.project(project).is_some() {
+            a.go(View::Project(project));
+        }
+    });
 }
 
 /// Affiche la fenêtre en bas à droite de l'écran principal et la met devant.
@@ -358,17 +369,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         system::WM_TRAY => {
             match lp as u32 {
                 WM_LBUTTONUP => toggle(),
-                system::NIN_BALLOONUSERCLICK => {
-                    let target = app::with(|a| a.notified).flatten();
-                    show(target.is_none());
-                    if let Some(p) = target {
-                        app::with(|a| {
-                            if a.data.project(p).is_some() {
-                                a.go(View::Project(p));
-                            }
-                        });
-                    }
-                }
+                system::NIN_BALLOONUSERCLICK => match app::with(|a| a.notified).flatten() {
+                    Some(p) => open_at(p),
+                    None => show(true),
+                },
                 WM_RBUTTONUP => match system::tray_menu(h) {
                     1 => show(false),
                     2 => _ = DestroyWindow(h),
@@ -379,7 +383,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             0
         }
         contract::WM_PROJECTS_SHOW => {
-            show(false);
+            open_at(wp as u64);
             0
         }
         contract::WM_PROJECTS_SETTINGS => {
@@ -439,6 +443,8 @@ fn main() {
     let preview = std::env::var_os("OXYDE_PREVIEW").is_some();
     let Some(dir) = (if preview { Some(preview::dir()) } else { store::dir() }) else { return };
     let background = args.iter().any(|a| a == "--background");
+    // le clic sur une notification relance le programme avec le projet à ouvrir
+    let asked = args.iter().find_map(|a| alert::target(a));
     // SAFETY: appels Win32 du fil principal ; les chaînes vivent pendant les appels.
     unsafe {
         let running = if preview { null_mut() } else { FindWindowW(wide(contract::PROJECTS_HOST_CLASS).as_ptr(), null()) };
@@ -459,7 +465,7 @@ fn main() {
                     let mut pid = 0;
                     GetWindowThreadProcessId(running, &mut pid);
                     AllowSetForegroundWindow(pid);
-                    PostMessageW(running, contract::WM_PROJECTS_SHOW, 0, 0);
+                    PostMessageW(running, contract::WM_PROJECTS_SHOW, asked.unwrap_or(0) as usize, 0);
                 }
                 return;
             }
@@ -529,6 +535,7 @@ fn main() {
             preview::start(h);
         } else {
             system::tray_add(h);
+            alert::register();
             SetTimer(h, T_TICK, 15_000, None);
             let wanted = app::with(|a| hotkey_wanted(&a.dir)).unwrap_or(true);
             if !system::set_hotkey(h, wanted) {
@@ -539,7 +546,7 @@ fn main() {
                 actions::alert(&e);
             }
             if !background {
-                show(false);
+                open_at(asked.unwrap_or(0));
             }
         }
         let mut msg: MSG = std::mem::zeroed();

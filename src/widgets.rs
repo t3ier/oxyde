@@ -473,7 +473,7 @@ pub(crate) unsafe fn card(f: &mut Frame, x0: f32, x1: f32, y: f32, title: &str, 
     if y + h >= f.vp[1] && y <= f.vp[3] {
         f.card_bg([x0, y, x1, y + h]);
         if !title.is_empty() {
-            ui.text(title, [x0 + CARD_PAD, y + 8.0, x1 - CARD_PAD, y + head - 4.0], design::SECTION, design::texte(), T_L);
+            ui.text(title, [x0 + CARD_PAD, y + 8.0, x1 - CARD_PAD, y + head - 4.0], design::SECTION, design::texte_2(), T_L);
         }
         let mut ry = y + head;
         for (i, (r, rh)) in rows.into_iter().zip(&hs).enumerate() {
@@ -493,7 +493,7 @@ pub(crate) unsafe fn list_card(f: &mut Frame, x0: f32, x1: f32, y: f32, title: &
     let h = CARD_HEAD + rows.len() as f32 * H_CONTROL as f32 + 8.0;
     if y + h >= f.vp[1] && y <= f.vp[3] {
         f.card_bg([x0, y, x1, y + h]);
-        ui.text(title, [x0 + CARD_PAD, y + 8.0, x1 - CARD_PAD, y + CARD_HEAD - 4.0], design::SECTION, design::texte(), T_L);
+        ui.text(title, [x0 + CARD_PAD, y + 8.0, x1 - CARD_PAD, y + CARD_HEAD - 4.0], design::SECTION, design::texte_2(), T_L);
         for (i, (label, value)) in rows.iter().enumerate() {
             let ry = y + CARD_HEAD + i as f32 * H_CONTROL as f32;
             let vw = ui.text_w(value, design::FILE_TEXT).min(320.0);
@@ -541,26 +541,6 @@ unsafe fn draw_row(f: &mut Frame, b: Box4, r: Row) {
 
 // ---------- fil d'Ariane, bandeau, puces ----------
 
-/// Le fil d'Ariane en pilule : « Accueil / Page » ; « Accueil » est cliquable, la dernière étape non (600). Renvoie le `y` sous le fil.
-pub(crate) unsafe fn breadcrumb(f: &mut Frame, x: f32, y: f32, last: &str, home: Act) -> f32 {
-    let ui = f.ui;
-    let h = H_CONTROL as f32;
-    let (w1, w2) = (ui.text_w("Accueil", BODY), ui.text_w(last, BODY));
-    let w = 14.0 + w1 + 10.0 + 12.0 + 10.0 + w2 + 14.0;
-    let b = [x, y, x + w, y + h];
-    ui.round(b, R_CONTROL as f32, f.surface(), design::bord());
-    let hb = [x + 8.0, y + 4.0, x + 14.0 + w1 + 6.0, y + h - 4.0];
-    let hot = f.add(hb, R_CONTROL as f32, home);
-    f.mark_nav();
-    if hot {
-        ui.round(hb, R_CONTROL as f32, design::fond_3(), design::fond_3());
-    }
-    ui.text("Accueil", [x + 14.0, y, x + 14.0 + w1, y + h], BODY, design::texte_2(), T_L);
-    let sx = x + 14.0 + w1 + 10.0;
-    ui.glyph(icon::CHEVRON_RIGHT, [sx, y, sx + 12.0, y + h], 10, design::discret());
-    ui.text(last, [sx + 22.0, y, sx + 22.0 + w2 + 2.0, y + h], BODY, design::texte(), T_L);
-    y + h
-}
 
 /// Un bandeau d'état (succès ou erreur) : fond doux, icône et mot. Renvoie le `y` dessous (+ 12).
 pub(crate) unsafe fn banner(f: &Frame, x0: f32, x1: f32, y: f32, text: &str, tone: Tone) -> f32 {
@@ -586,9 +566,3 @@ pub(crate) unsafe fn bullet(f: &Frame, x: f32, y: f32, w: f32, text: &str, t: Ty
     f.ui.text(text, [x + 16.0, y, x + w, y + h], t, color, T_WRAP);
     h
 }
-
-/// L'état d'un module, mot et ton (COU-6) : jamais la couleur seule.
-pub(crate) fn state_tone(on: bool) -> (&'static str, Tone) {
-    if on { ("Activé", Tone::Succes) } else { ("Désactivé", Tone::Neutral) }
-}
-

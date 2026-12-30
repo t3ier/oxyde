@@ -111,8 +111,8 @@ pub const FILE_TEXT: Type = CAPTION;
 pub const BODY: Type = Type { px: 13, weight: 400, display: false };
 /// 13/600 : rare, nom par défaut d'un menu ; jamais un libellé ni un bouton.
 pub const BODY_STRONG: Type = Type { px: 13, weight: 600, display: false };
-/// 13/400 : titre de section et de carte (le gras est réservé aux titres de page et de boîte de dialogue).
-pub const SECTION: Type = Type { px: 13, weight: 400, display: false };
+/// 13/600 : titre de section et de carte, comme les en-têtes de rubrique de la Gestion de projets.
+pub const SECTION: Type = BODY_STRONG;
 /// 12/600 : nom de l'application dans la rangée du haut.
 pub const APPNAME: Type = Type { px: 12, weight: 600, display: false };
 /// 14/400 : texte d'introduction, intitulé d'un groupe de cartes.

@@ -479,14 +479,15 @@ impl App {
         }
         let due = crate::model::take_due(&mut self.data, &format!("{} {time}", today.iso()));
         if !due.is_empty() {
-            let same = due.iter().all(|d| d.project == due[0].project);
-            let (title, text) = if due.len() == 1 {
-                (due[0].name.clone(), due[0].text.clone())
-            } else {
-                (format!("{} rappels", due.len()), due.iter().map(|d| format!("{} : {}", d.name, d.text)).collect::<Vec<_>>().join("\n"))
-            };
-            if system::notify(self.hwnd, &title, &text) {
-                self.notified = due[0].project.filter(|_| same);
+            // une notification par rappel, chacune jusqu'à sa croix ; la bulle de la zone de notification à défaut
+            let mut sent = true;
+            for d in &due {
+                if !crate::alert::show(&d.name, &d.text, d.project) {
+                    sent &= system::notify(self.hwnd, &d.name, &d.text);
+                    self.notified = d.project;
+                }
+            }
+            if sent {
                 self.save();
             } else {
                 // la notification n'est pas partie : elle sera retentée
