@@ -71,6 +71,10 @@ Le groupe `widgets` du débloat (**Widgets** dans la page Débloat) désactive l
 
 Un programme `capture.exe` copié dans `Program Files\capture`, lancé à l'ouverture de session (tâche planifiée `oxyde-capture`, droits normaux). Il met une icône dans la zone de notification : le clic gauche fige l'écran sous le voile de la charte et laisse tracer une zone (Copier, Enregistrer, Fermer ; Échap, Entrée, Ctrl+S). Raccourcis : Impr. écran (zone), Ctrl+Impr. écran (écran entier), Alt+Impr. écran (fenêtre active), Win+Maj+S (zone), pris par un crochet clavier. Les images vont dans le presse-papiers ou `Images\Captures d'écran` (PNG) : aucun envoi en ligne. Désactiver le module arrête le programme et rend Impr. écran à Windows (`PrintScreenKeyForSnippingEnabled`). Aperçu : `OXYDE_PREVIEW=1` ouvre un faux écran, jamais l'écran réel.
 
+## Diagrammes (application)
+
+Un programme `diagrammes.exe` (Tauri, sources dans `apps/diagrammes`) copié dans `Program Files\diagrammes` : fichiers libres `.oxydiag`, formes et liaisons, pages, export PDF, PNG et SVG, reprise d'un schéma réseau JSON ; brouillon et fichiers récents dans `%LOCALAPPDATA%\Oxyde Diagrammes`, conservés à la désinstallation.
+
 ## Documents techniques (application)
 
 Un programme `documents-techniques.exe` (Tauri, sources dans `apps/`) copié dans `Program Files\documents-techniques` : documents libres `.oxydoc` (les `.audit` s'ouvrent aussi), export PDF, modèle graphique importable ; données et modèle dans `%LOCALAPPDATA%\Oxyde Documents`, conservés à la désinstallation.

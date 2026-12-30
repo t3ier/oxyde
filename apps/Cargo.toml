@@ -1,7 +1,7 @@
 # Applications d'Oxyde à interface web. Espace de travail séparé : leurs dépendances (Typst, Tauri)
 # ne ralentissent pas la compilation d'Oxyde. Versions reprises du Cargo.lock d'origine (rendu identique).
 [workspace]
-members = ["crates/documents-donnees", "crates/documents-rendu", "documents/src-tauri"]
+members = ["crates/documents-donnees", "crates/documents-rendu", "documents/src-tauri", "diagrammes/src-tauri"]
 resolver = "2"
 
 [workspace.package]

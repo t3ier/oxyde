@@ -11,7 +11,7 @@ pub(crate) struct Running {
 
 /// Les dossiers d'installation des modules (sous Program Files).
 fn module_dirs() -> Vec<PathBuf> {
-    vec![rx_dir(), search_dir(), tm_dir(), boost_dir(), db_dir(), cap_dir(), pj_dir(), documents_dir(), cl_dir(), files_dir(), photos_dir()]
+    vec![rx_dir(), search_dir(), tm_dir(), boost_dir(), db_dir(), cap_dir(), pj_dir(), documents_dir(), diagrammes_dir(), cl_dir(), files_dir(), photos_dir()]
 }
 
 /// `image` est-elle un fichier d'un de ces dossiers ? (comparaison sans casse, sur des composants entiers)

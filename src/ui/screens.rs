@@ -97,6 +97,7 @@ fn open_app(i: usize) {
         // déjà en mémoire près de l'horloge : l'ouvrir, c'est lancer une capture de zone
         "rust-capture" => (crate::install::cap_dir().join(oxyde_common::contract::CAPTURE_EXE), " --region"),
         "rust-projets" => (crate::install::pj_dir().join(oxyde_common::contract::PROJECTS_EXE), ""),
+        "diagrammes" => (crate::install::diagrammes_dir().join(oxyde_common::contract::DIAGRAMS_EXE), ""),
         "documents" => (crate::install::documents_dir().join(oxyde_common::contract::DOCUMENTS_EXE), ""),
         _ => (crate::install::photos_exe(), ""),
     };

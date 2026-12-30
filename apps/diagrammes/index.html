@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Diagrammes</title>
+  </head>
+  <body>
+    <header class="barre-fenetre" data-tauri-drag-region>
+      <span class="barre-fenetre__titre" data-tauri-drag-region>Diagrammes</span>
+      <div class="barre-fenetre__outils" id="outils-page" data-tauri-drag-region></div>
+      <button type="button" class="barre-fenetre__bouton" id="reduire" aria-label="Réduire">
+        <svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg>
+      </button>
+      <button type="button" class="barre-fenetre__bouton" id="agrandir" aria-label="Agrandir">
+        <svg viewBox="0 0 10 10"><path d="M.5.5h9v9h-9z" /></svg>
+      </button>
+      <button type="button" class="barre-fenetre__bouton barre-fenetre__bouton--fermer" id="fermer" aria-label="Fermer">
+        <svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg>
+      </button>
+    </header>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

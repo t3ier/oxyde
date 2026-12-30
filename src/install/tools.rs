@@ -138,35 +138,65 @@ pub(crate) fn cap_uninstall() -> Result<(), String> {
     Ok(())
 }
 
-// ---------- documents techniques : une application à fenêtre ; documents et modèle restent au retrait ----------
+// ---------- applications à fenêtre (documents techniques, diagrammes) : les fichiers de l'utilisateur restent au retrait ----------
+
+/// Une application et le type de fichier qu'elle ouvre d'un double-clic.
+struct Fichiers {
+    exe: &'static str,
+    nom: &'static str,
+    classe: &'static str,
+    extension: &'static str,
+}
+
+const DOCUMENTS: Fichiers = Fichiers { exe: oxyde_common::contract::DOCUMENTS_EXE, nom: "Documents techniques", classe: "Oxyde.Document", extension: ".oxydoc" };
+const DIAGRAMMES: Fichiers = Fichiers { exe: oxyde_common::contract::DIAGRAMS_EXE, nom: "Diagrammes", classe: "Oxyde.Diagramme", extension: ".oxydiag" };
+
+fn app_install(a: &Fichiers, dir: &Path) -> Result<(), String> {
+    progress::plan(&["Extraction des fichiers", "Copie du programme et raccourci du menu Démarrer", "Ouverture des fichiers"]);
+    progress::step("Copie du programme et raccourci du menu Démarrer");
+    tool_install(a.exe, dir, Some(a.nom))?;
+    progress::step("Ouverture des fichiers");
+    let command = format!("\"{}\" \"%1\"", dir.join(a.exe).display());
+    let shell = format!(r"HKCU\Software\Classes\{}\shell\open\command", a.classe);
+    let ext = format!(r"HKCU\Software\Classes\{}", a.extension);
+    let echec = format!("les fichiers {} ne s'ouvrent pas d'un double-clic", a.extension);
+    soft(&echec, run("reg", &["add", &shell, "/ve", "/t", "REG_SZ", "/d", &command, "/f"]));
+    soft(&echec, run("reg", &["add", &ext, "/ve", "/t", "REG_SZ", "/d", a.classe, "/f"]));
+    Ok(())
+}
+
+fn app_uninstall(a: &Fichiers, dir: &Path) -> Result<(), String> {
+    progress::plan(&["Arrêt et suppression des fichiers"]);
+    progress::step("Arrêt et suppression des fichiers");
+    tool_remove(a.exe, dir, Some(a.nom));
+    for key in [a.classe, a.extension] {
+        let _ = run("reg", &["delete", &format!(r"HKCU\Software\Classes\{key}"), "/f"]);
+    }
+    Ok(())
+}
 
 pub(crate) fn documents_dir() -> PathBuf {
     program_files().join("documents-techniques")
 }
 
-const DOCUMENTS_CLASS: &str = r"HKCU\Software\Classes\Oxyde.Document";
-const DOCUMENTS_EXT: &str = r"HKCU\Software\Classes\.oxydoc";
-
 pub(crate) fn documents_install() -> Result<(), String> {
-    progress::plan(&["Extraction des fichiers", "Copie du programme et raccourci du menu Démarrer", "Ouverture des fichiers .oxydoc"]);
-    progress::step("Copie du programme et raccourci du menu Démarrer");
-    tool_install(oxyde_common::contract::DOCUMENTS_EXE, &documents_dir(), Some("Documents techniques"))?;
-    progress::step("Ouverture des fichiers .oxydoc");
-    let command = format!("\"{}\" \"%1\"", documents_dir().join(oxyde_common::contract::DOCUMENTS_EXE).display());
-    let shell = format!(r"{DOCUMENTS_CLASS}\shell\open\command");
-    soft("les fichiers .oxydoc ne s'ouvrent pas d'un double-clic", run("reg", &["add", &shell, "/ve", "/t", "REG_SZ", "/d", &command, "/f"]));
-    soft("les fichiers .oxydoc ne s'ouvrent pas d'un double-clic", run("reg", &["add", DOCUMENTS_EXT, "/ve", "/t", "REG_SZ", "/d", "Oxyde.Document", "/f"]));
-    Ok(())
+    app_install(&DOCUMENTS, &documents_dir())
 }
 
 pub(crate) fn documents_uninstall() -> Result<(), String> {
-    progress::plan(&["Arrêt et suppression des fichiers"]);
-    progress::step("Arrêt et suppression des fichiers");
-    tool_remove(oxyde_common::contract::DOCUMENTS_EXE, &documents_dir(), Some("Documents techniques"));
-    for key in [DOCUMENTS_CLASS, DOCUMENTS_EXT] {
-        let _ = run("reg", &["delete", key, "/f"]);
-    }
-    Ok(())
+    app_uninstall(&DOCUMENTS, &documents_dir())
+}
+
+pub(crate) fn diagrammes_dir() -> PathBuf {
+    program_files().join("diagrammes")
+}
+
+pub(crate) fn diagrammes_install() -> Result<(), String> {
+    app_install(&DIAGRAMMES, &diagrammes_dir())
+}
+
+pub(crate) fn diagrammes_uninstall() -> Result<(), String> {
+    app_uninstall(&DIAGRAMMES, &diagrammes_dir())
 }
 
 // ---------- projets: the project folders, resident in the notification area; the user's data stays when it is removed ----------

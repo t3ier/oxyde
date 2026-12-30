@@ -66,6 +66,19 @@ def documents(d, petit, plaque):
         trait(d, [(g + 100, yy), (g + 100 + (dr - g - 200) * fin, yy)], e, plaque)
 
 
+def diagrammes(d, petit, plaque):
+    """Une boîte reliée à deux autres."""
+    boites = [(372, 196, 652, 396), (176, 628, 456, 828), (568, 628, 848, 828)] if not petit else [(344, 160, 680, 408), (128, 616, 464, 864), (560, 616, 896, 864)]
+    e = 84 if petit else 48
+    haut, bas_g, bas_d = boites
+    y = (haut[3] + bas_g[1]) / 2
+    xg, xd, xh = (bas_g[0] + bas_g[2]) / 2, (bas_d[0] + bas_d[2]) / 2, (haut[0] + haut[2]) / 2
+    trait(d, [(xh, haut[3]), (xh, y)], e, BLANC)
+    trait(d, [(xg, bas_g[1]), (xg, y), (xd, y), (xd, bas_d[1])], e, BLANC)
+    for b in boites:
+        d.rectangle(b, fill=BLANC)
+
+
 def icone(symbole, plaque, n):
     im = Image.new('RGBA', (K, K), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -85,6 +98,7 @@ ICONES = [
     ('app-photos.ico', photos, BLEU, ['plugins/rust-photos/app.ico']),
     ('app-projets.ico', projets, BLEU, ['plugins/rust-projets/app.ico']),
     ('app-documents.ico', documents, BLEU, ['apps/documents/src-tauri/icons/icon.ico']),
+    ('app-diagrammes.ico', diagrammes, BLEU, ['apps/diagrammes/src-tauri/icons/icon.ico']),
 ]
 
 if __name__ == '__main__':

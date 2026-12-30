@@ -17,12 +17,13 @@ $all = $Only.Count -eq 0
 if ($all) { Build $root '--workspace', '--exclude', 'oxyde' } # the launcher embeds payload\, so it is built after the copy
 else { Build $root ($Only | ForEach-Object { '-p'; $_ }) }
 # Les applications à interface web ont leur propre espace de travail (apps\) : toujours en release.
-if ($all -or $Only -contains 'documents-techniques') {
-    Push-Location "$root\apps\documents"
+foreach ($app in @{ exe = 'documents-techniques'; dossier = 'documents' }, @{ exe = 'diagrammes'; dossier = 'diagrammes' }) {
+    if (-not ($all -or $Only -contains $app.exe)) { continue }
+    Push-Location "$root\apps\$($app.dossier)"
     try {
         if (-not (Test-Path node_modules)) { npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw 'npm ci failed' } }
         npm run build; if ($LASTEXITCODE) { throw 'npm run build failed' }
-        cargo build --release -p documents-techniques; if ($LASTEXITCODE) { throw 'cargo build failed in apps' }
+        cargo build --release -p $app.exe; if ($LASTEXITCODE) { throw 'cargo build failed in apps' }
     } finally { Pop-Location }
 }
 New-Item -ItemType Directory -Force "$root\payload" | Out-Null

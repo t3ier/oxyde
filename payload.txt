@@ -6,3 +6,4 @@ cleanup.exe = target/release/cleanup.exe
 capture.exe = target/release/capture.exe
 projets.exe = target/release/projets.exe
 documents-techniques.exe = apps/target/release/documents-techniques.exe
+diagrammes.exe = apps/target/release/diagrammes.exe
