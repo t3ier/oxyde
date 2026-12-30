@@ -173,6 +173,8 @@ pub(super) unsafe fn scrollbar(ui: &Ui, area: Box4, sc: f32, max: f32) {
 
 /// Côté d'un bouton de la rangée du haut.
 const BAR_BTN: f32 = H_CONTROL as f32;
+/// Côté du logo, à gauche du titre.
+const LOGO: f32 = 20.0;
 
 /// La rangée du haut : « retour » sur une sous-page, le titre de la page, « Réglages » à gauche des boutons de Windows.
 pub(super) unsafe fn appbar(f: &mut Frame, w: f32, page: Page) {
@@ -197,6 +199,8 @@ pub(super) unsafe fn appbar(f: &mut Frame, w: f32, page: Page) {
         bar_button(f, right, icon::SETTINGS, page == Page::Settings, go_act(Page::Settings));
     }
     f.vp = page_vp;
+    ui.logo(left, (BAR_H - LOGO) / 2.0, LOGO, !oxyde_common::style::style().light());
+    left += LOGO + 8.0;
     ui.text(title, [left, 0.0, right - 8.0, BAR_H], BODY_STRONG, design::texte(), T_L);
 }
 
