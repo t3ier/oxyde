@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "DocForge",
+  "productName": "Oxyde DocForge",
   "mainBinaryName": "documents-techniques",
   "version": "../package.json",
   "identifier": "Oxyde.DocumentsTechniques",

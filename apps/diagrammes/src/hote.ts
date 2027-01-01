@@ -5,10 +5,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
 export const sousTauri = '__TAURI_INTERNALS__' in window;
 export interface Fichier { chemin: string; texte: string }
-export interface Depart { ouvert: Fichier | null; erreur: string | null; recents: string[]; brouillon: string | null }
+export interface Depart { ouvert: Fichier | null; erreur: string | null; brouillon: string | null }
 
 export const hote = {
-  init: () => (sousTauri ? invoke<Depart>('init') : Promise.resolve<Depart>({ ouvert: null, erreur: null, recents: [], brouillon: null })),
+  init: () => (sousTauri ? invoke<Depart>('init') : Promise.resolve<Depart>({ ouvert: null, erreur: null, brouillon: null })),
   lire: (chemin: string) => invoke<Fichier>('lire', { chemin }),
   choisirOuverture: () => invoke<Fichier | null>('choisir_ouverture'),
   choisirDestination: (nom: string, extension: string) => invoke<string | null>('choisir_destination', { nom, extension }),

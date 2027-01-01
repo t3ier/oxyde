@@ -121,9 +121,10 @@ export const GENRES_ZONE: { id: GenreZone; libelle: string }[] = [
   { id: 'libre', libelle: 'Libre (sans nature)' },
 ];
 /** Couleurs proposées pour un VLAN, dans l'ordre : leur jeton est `--uc-schema-vlan-<n>` (n = rang + 1). */
-export const COULEURS_VLAN = ['Bleu', 'Vert', 'Violet', 'Rouge', 'Sarcelle', 'Brun', 'Rose', 'Ardoise'];
+export const COULEURS_VLAN = ['Bleu', 'Vert', 'Violet', 'Rouge', 'Sarcelle', 'Brun', 'Rose', 'Ardoise', 'Cuivre', 'Olive', 'Indigo', 'Framboise', 'Marine', 'Forêt', 'Mauve', 'Ocre', 'Bordeaux', 'Ciel', 'Menthe', 'Prune', 'Citron vert', 'Pétrole', 'Gris', 'Noir'];
+/** Les mêmes, rangées par teintes pour la palette (six par ligne). */
+export const NUANCIER = [13, 1, 18, 22, 5, 19, 14, 2, 21, 10, 16, 6, 9, 4, 17, 12, 7, 20, 15, 3, 11, 8, 23, 24];
 /** Liaisons physiques entre deux prises : ports attendus aux deux bouts. */
-const AVEC_PORTS: TypeLien[] = ['cuivre', 'fibre', 'agregat'];
 
 /** Limites du plan (coin haut gauche `x`, `y` ; coin bas droit `l`, `h`) : assez loin pour ne jamais gêner. */
 export const PLAN = { x: -12000, y: -12000, l: 12000, h: 12000 };
@@ -715,51 +716,4 @@ export function retablir(h: Historique, actuel: Schema): { h: Historique; schema
   const schema = h.futur.at(-1);
   if (!schema) return null;
   return { schema, h: { passe: [...h.passe, actuel].slice(-HISTORIQUE_MAX), futur: h.futur.slice(0, -1), cle: null } };
-}
-
-// ---- avertissements de qualité des données
-/** Un point à vérifier ; `cible` : l'élément à choisir (équipement, liaison) ou `vlan:<id>`. */
-interface Avertissement {
-  cle: string;
-  texte: string;
-  cible: string;
-}
-const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/;
-/** Adresse IPv4 (avec ou sans masque « /24 ») bien écrite ; une adresse IPv6 (avec « : ») n'est pas contrôlée. */
-function ipValide(ip: string): boolean {
-  if (ip.includes(':')) return true;
-  const m = IPV4.exec(ip);
-  return !!m && m.slice(1, 5).every((o) => Number(o) <= 255) && (m[5] === undefined || Number(m[5]) <= 32);
-}
-/** Ce qui semble faux ou incomplet : équipements sans nom ou isolés (une VM dans son serveur ne l'est jamais), IP mal écrites ou en double, VLAN non déclarés, en double ou hors plage, liaisons physiques sans port. */
-export function avertissements(s: Schema): Avertissement[] {
-  const liste: Avertissement[] = [];
-  const nom = (n: Noeud) => `« ${nomAffiche(n)} »`;
-  const relies = new Set(s.liens.flatMap((l) => [l.a, l.b]));
-  for (const n of s.noeuds) if (!n.nom.trim()) liste.push({ cle: `sans-nom:${n.id}`, texte: `${genre(n.genre).libelle} sans nom`, cible: n.id });
-  for (const n of s.noeuds) if (!relies.has(n.id) && !hoteDe(s, n)) liste.push({ cle: `isole:${n.id}`, texte: `${nom(n)} n’est relié à rien`, cible: n.id });
-  for (const n of s.noeuds) if (n.ip.trim() && !ipValide(n.ip.trim())) liste.push({ cle: `ip:${n.id}`, texte: `Adresse IP mal écrite sur ${nom(n)} : ${n.ip.trim()}`, cible: n.id });
-  const parIp = new Map<string, Noeud[]>();
-  for (const n of s.noeuds) {
-    const ip = n.ip.trim().split('/')[0];
-    if (ip) parIp.set(ip, [...(parIp.get(ip) ?? []), n]);
-  }
-  for (const [ip, ns] of parIp) if (ns.length > 1) liste.push({ cle: `ip-double:${ip}`, texte: `Adresse IP ${ip} en double : ${ns.map(nom).join(', ')}`, cible: ns[0].id });
-  const declares = new Set(s.vlans.map((v) => v.numero));
-  const extremites = (l: Lien) => [l.a, l.b].map((id) => s.noeuds.find((n) => n.id === id)).map((n) => (n ? nomAffiche(n) : '?')).join(' – ');
-  for (const n of s.noeuds) for (const v of n.vlans) if (!declares.has(v)) liste.push({ cle: `vlan:${n.id}:${v}`, texte: `VLAN ${v} de ${nom(n)} non déclaré`, cible: n.id });
-  for (const l of s.liens) for (const v of l.vlans) if (!declares.has(v)) liste.push({ cle: `vlan:${l.id}:${v}`, texte: `VLAN ${v} de la liaison ${extremites(l)} non déclaré`, cible: l.id });
-  for (const v of s.vlans) {
-    if (!numeroValide(v.numero)) liste.push({ cle: `vlan-numero:${v.id}`, texte: `VLAN au numéro ${v.numero} : un numéro va de 1 à 4094`, cible: `vlan:${v.id}` });
-    else if (s.vlans.find((x) => x.numero === v.numero) !== v) liste.push({ cle: `vlan-double:${v.id}`, texte: `VLAN ${v.numero} déclaré deux fois`, cible: `vlan:${v.id}` });
-  }
-  for (const l of s.liens) {
-    if (!AVEC_PORTS.includes(l.type)) continue;
-    const manque = [!l.portA.trim() && l.a, !l.portB.trim() && l.b].filter(Boolean) as string[];
-    if (manque.length) {
-      const cote = manque.length === 2 ? 'aux deux bouts' : `côté « ${nomAffiche(s.noeuds.find((n) => n.id === manque[0]) ?? noeudNeuf('', 'autre', '?', { x: 0, y: 0 }))} »`;
-      liste.push({ cle: `port:${l.id}`, texte: `Liaison ${extremites(l)} sans port ${cote}`, cible: l.id });
-    }
-  }
-  return liste;
 }

@@ -43,7 +43,7 @@ Principe : chaque changement est consigné avant d'être appliqué ; `--undo` re
 
 | Id | Ce que ça fait | Retour arrière | Risque |
 |---|---|---|---|
-| G2-1 | Copie `oxyde-photos.exe` dans `Program Files\oxyde-photos` et un raccourci « Oxyde Photos » (menu Démarrer) | OUI (suppression) | faible |
+| G2-1 | Copie `oxyde-photos.exe` dans `Program Files\oxyde-photos` et un raccourci « Oxyde Pixel » (dossier « Oxyde » du menu Démarrer) | OUI (suppression) | faible |
 | G2-2 | Inscription par utilisateur (HKCU) comme programme d'ouverture des images : `Applications\oxyde-photos.exe`, ProgID `OxydePhotos.Image`, `Software\Oxyde\Photos\Capabilities`, valeur `OxydePhotos` sous `RegisteredApplications`, valeur `OxydePhotos.Image` sous `.ext\OpenWithProgids` | OUI (clés à nous supprimées en entier ; dans les clés partagées, seule notre valeur) | faible |
 | G2-3 | **Aucun changement de l'application par défaut** : Windows 11 protège ce choix (UserChoice signé par un hachage). La page du module ouvre `ms-settings:defaultapps?registeredAppUser=OxydePhotos` | — | — |
 

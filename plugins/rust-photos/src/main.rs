@@ -107,7 +107,7 @@ fn main() {
         oxyde_common::win::Class::new("OxydePhotos", Some(proc)).style(CS_DBLCLKS).icon(oxyde_common::win::app_icon(GetSystemMetrics(SM_CXICON))).register();
         let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         let (ww, wh) = if preview { (1100, 720) } else { ((sw * 3 / 4).clamp(640, 1500), (sh * 3 / 4).clamp(480, 1000)) };
-        let hwnd = CreateWindowExW(WS_EX_ACCEPTFILES, cls.as_ptr(), w("Pixel").as_ptr(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, (sw - ww) / 2, (sh - wh) / 2, ww, wh, null_mut(), null_mut(), hi, null());
+        let hwnd = CreateWindowExW(WS_EX_ACCEPTFILES, cls.as_ptr(), w("Oxyde Pixel").as_ptr(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, (sw - ww) / 2, (sh - wh) / 2, ww, wh, null_mut(), null_mut(), hi, null());
         APP.with(|a| {
             *a.borrow_mut() = Some(App {
                 hwnd, path: PathBuf::new(), list: vec![], at: 0, img: None, err: None, loading: false, gen_: 0, full: false, full_pending: false, shown: PathBuf::new(), back: None, zoom: 1.0, fit: true, pan: (0.0, 0.0), rot: 0, frame: 0, alpha: false, info: String::new(),

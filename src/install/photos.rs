@@ -43,7 +43,7 @@ pub(crate) fn photos_install() -> Result<(), String> {
         let dst = photos_dir().join(keys::EXE);
         put(&d.join("rust-photos.exe"), &dst)?;
         progress::step("Création du raccourci du menu Démarrer");
-        soft("le raccourci « Pixel » du menu Démarrer n'a pas été créé : la recherche ne le trouvera pas", shortcut("Pixel", &dst));
+        soft("le raccourci « Oxyde Pixel » du menu Démarrer n'a pas été créé : la recherche ne le trouvera pas", shortcut("Pixel", &dst));
         progress::step("Inscription comme programme d'ouverture des images (registre)");
         play(&keys::install_ops(&dst.display().to_string()), true)?;
         assoc_changed();

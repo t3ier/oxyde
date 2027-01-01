@@ -54,7 +54,7 @@ pub fn tray_add(h: HWND) {
     d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     d.uCallbackMessage = WM_TRAY;
     d.hIcon = oxyde_common::win::tray_icon();
-    copy_into(&mut d.szTip, "Pilot");
+    copy_into(&mut d.szTip, "Oxyde Pilot");
     // SAFETY: `d` vit pendant les appels. L'ajout échoue aussi quand l'icône est déjà là (« TaskbarCreated » suit également un
     // changement d'échelle).
     ADDED.set(unsafe { Shell_NotifyIconW(NIM_ADD, &d) != 0 || Shell_NotifyIconW(NIM_MODIFY, &d) != 0 });
@@ -79,7 +79,7 @@ pub fn tray_badge(h: HWND, count: usize) {
     d.hIcon = oxyde_common::win::tray_icon();
     let made = (count > 0).then(|| crate::badge::icon(d.hIcon, oxyde_common::win::tray_icon_size())).flatten();
     d.hIcon = made.unwrap_or(d.hIcon);
-    let tip = if count > 0 { format!("Pilot · {count} pour aujourd'hui") } else { "Pilot".into() };
+    let tip = if count > 0 { format!("Oxyde Pilot · {count} pour aujourd'hui") } else { "Oxyde Pilot".into() };
     copy_into(&mut d.szTip, &tip);
     // SAFETY: `d` vit pendant l'appel ; l'icône fabriquée a été copiée par le shell.
     unsafe {

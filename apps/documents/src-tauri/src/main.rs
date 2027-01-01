@@ -101,7 +101,7 @@ fn main() {
         .setup(|app| {
             app.manage(preparer());
             let mut fenetre = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("DocForge")
+                .title("Oxyde DocForge")
                 .inner_size(1240.0, 780.0)
                 .min_inner_size(860.0, 520.0)
                 .decorations(false)

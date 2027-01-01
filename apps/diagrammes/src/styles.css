@@ -107,22 +107,38 @@ svg { flex: none; }
 .reglages .fiche fieldset { display: flex; flex-direction: column; gap: var(--uc-esp-4); padding: var(--uc-esp-4) 0 0; border: 0; }
 .case { display: flex; align-items: center; gap: var(--uc-esp-6); }
 .nuance { flex: none; width: 10px; height: 10px; background: var(--uc-fond-3); border: 1px solid var(--uc-bord); }
-.nuance--1, .fiche .vlan .nuance--1 { background: var(--uc-schema-vlan-1); }
-.nuance--2, .fiche .vlan .nuance--2 { background: var(--uc-schema-vlan-2); }
-.nuance--3, .fiche .vlan .nuance--3 { background: var(--uc-schema-vlan-3); }
-.nuance--4, .fiche .vlan .nuance--4 { background: var(--uc-schema-vlan-4); }
-.nuance--5, .fiche .vlan .nuance--5 { background: var(--uc-schema-vlan-5); }
-.nuance--6, .fiche .vlan .nuance--6 { background: var(--uc-schema-vlan-6); }
-.nuance--7, .fiche .vlan .nuance--7 { background: var(--uc-schema-vlan-7); }
-.nuance--8, .fiche .vlan .nuance--8 { background: var(--uc-schema-vlan-8); }
+.nuance--1 { background: var(--uc-schema-vlan-1); }
+.nuance--2 { background: var(--uc-schema-vlan-2); }
+.nuance--3 { background: var(--uc-schema-vlan-3); }
+.nuance--4 { background: var(--uc-schema-vlan-4); }
+.nuance--5 { background: var(--uc-schema-vlan-5); }
+.nuance--6 { background: var(--uc-schema-vlan-6); }
+.nuance--7 { background: var(--uc-schema-vlan-7); }
+.nuance--8 { background: var(--uc-schema-vlan-8); }
+.nuance--9 { background: var(--uc-schema-vlan-9); }
+.nuance--10 { background: var(--uc-schema-vlan-10); }
+.nuance--11 { background: var(--uc-schema-vlan-11); }
+.nuance--12 { background: var(--uc-schema-vlan-12); }
+.nuance--13 { background: var(--uc-schema-vlan-13); }
+.nuance--14 { background: var(--uc-schema-vlan-14); }
+.nuance--15 { background: var(--uc-schema-vlan-15); }
+.nuance--16 { background: var(--uc-schema-vlan-16); }
+.nuance--17 { background: var(--uc-schema-vlan-17); }
+.nuance--18 { background: var(--uc-schema-vlan-18); }
+.nuance--19 { background: var(--uc-schema-vlan-19); }
+.nuance--20 { background: var(--uc-schema-vlan-20); }
+.nuance--21 { background: var(--uc-schema-vlan-21); }
+.nuance--22 { background: var(--uc-schema-vlan-22); }
+.nuance--23 { background: var(--uc-schema-vlan-23); }
+.nuance--24 { background: var(--uc-schema-vlan-24); }
 .vlan { display: grid; grid-template-columns: 20px 54px 1fr 28px; align-items: center; gap: var(--uc-esp-4); }
 .vlan input { width: 100%; box-sizing: border-box; }
 .vlan .btn { justify-content: center; padding: 0; }
-/* la couleur d'un VLAN se choisit sur sa pastille */
-.fiche .vlan select { appearance: none; width: 20px; height: 20px; padding: 0; color: transparent; }
-.vlan option { background: var(--uc-fond); color: var(--uc-texte); }
-.point { padding: 0; background: none; border: 0; text-align: left; line-height: 1.4; }
-.point:hover { color: #3b55e6; }
+/* la couleur d'un VLAN se choisit sur sa pastille, dans la palette qui s'ouvre dessous */
+.nuancier { position: relative; }
+.nuancier > button { display: block; width: 20px; height: 20px; padding: 0; }
+.nuancier__liste { position: absolute; top: 24px; left: 0; z-index: 3; width: 232px; padding: var(--uc-esp-8); box-sizing: border-box; background: var(--uc-fond); border: 1px solid var(--uc-bord); box-shadow: var(--uc-ombre-forte); }
+.nuancier__liste.couleurs { grid-template-columns: repeat(6, 1fr); }
 .pied { align-items: center; }
 .pied .menu__liste { top: auto; bottom: 32px; right: auto; left: 0; }
 .pied .outil { height: 24px; border: 0; }

@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
-import { cadreZone, relire as relireSchema, vide as schemaVide } from '../../documents/src/schema';
+import { COULEURS_VLAN, NUANCIER, cadreZone, relire as relireSchema, vide as schemaVide } from '../../documents/src/schema';
 import { documentSvg, emprise } from '../src/dessin';
 import { avecFond } from '../src/Fiche';
 import { nouvelleForme } from '../src/formes';
@@ -126,5 +128,12 @@ describe('page mêlée', () => {
   it('un fond plein éclaircit le texte, un fond pâle le rend', () => {
     expect(avecFond('schema-vlan-1', 'texte').encre).toBe('sur-anthracite');
     expect(avecFond('fond', 'sur-anthracite').encre).toBe('texte');
+  });
+
+  it('24 couleurs de VLAN, toutes définies dans les deux thèmes', () => {
+    expect(new Set(COULEURS_VLAN).size).toBe(24);
+    expect([...NUANCIER].sort((a, b) => a - b)).toEqual(COULEURS_VLAN.map((_, i) => i + 1));
+    const jetons = readFileSync(new URL('../../documents/src/theme/tokens.css', import.meta.url), 'utf8');
+    COULEURS_VLAN.forEach((_, i) => expect(jetons.split(`--uc-schema-vlan-${i + 1}:`).length, `couleur ${i + 1}`).toBe(3));
   });
 });

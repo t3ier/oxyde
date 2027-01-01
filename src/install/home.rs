@@ -49,7 +49,8 @@ pub(crate) fn remove_self() {
     progress::step("Suppression de l'entrée « Applications installées »");
     let _ = run("reg", &["delete", ARP, "/f"]);
     progress::step("Suppression du raccourci du menu Démarrer");
-    let _ = fs::remove_file(start_lnk("Oxyde"));
+    remove_shortcut("Oxyde");
+    remove_old_shortcuts("Oxyde", "oxyde.exe");
     progress::step("Suppression du dossier d'Oxyde");
     crate::ui::tray::quit_others(); // depuis « Applications installées » : la copie en veille tiendrait son exe
     let _ = fs::remove_dir_all(home());

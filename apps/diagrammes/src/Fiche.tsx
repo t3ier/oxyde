@@ -1,6 +1,6 @@
 // La fiche de ce qui est choisi (à droite) : une forme, une liaison, un élément du schéma réseau ou
 // plusieurs à la fois ; sans rien de choisi, le schéma de la page.
-import type { Schema } from '../../documents/src/schema';
+import { COULEURS_VLAN, NUANCIER, type Schema } from '../../documents/src/schema';
 import { Champ, FicheReseau } from './FicheReseau';
 import { gabarit } from './formes';
 import { alignables, type Alignement, type Forme, type Lien, type Page } from './modele';
@@ -21,7 +21,7 @@ export interface Actions {
 }
 
 /** Couleurs proposées : celles du schéma réseau, qui suivent le thème. */
-const VIVES: [string, string][] = [['schema-vlan-1', 'bleu'], ['schema-vlan-2', 'vert'], ['schema-vlan-3', 'violet'], ['schema-vlan-4', 'rouge'], ['schema-vlan-5', 'sarcelle'], ['schema-vlan-6', 'brun'], ['schema-vlan-7', 'rose'], ['schema-vlan-8', 'ardoise']];
+const VIVES: [string, string][] = NUANCIER.map((n) => [`schema-vlan-${n}`, COULEURS_VLAN[n - 1].toLowerCase()]);
 const FONDS: [string, string][] = [['', 'aucun'], ['fond', 'ordinaire'], ['fond-3', 'gris'], ['schema-zone-lan-fond', 'bleu pâle'], ['schema-zone-serveurs-fond', 'sarcelle pâle'], ['schema-zone-dmz-fond', 'rouge pâle'], ['schema-zone-invites-fond', 'violet pâle'], ['schema-zone-gestion-fond', 'brun pâle'], ...VIVES];
 const TRAITS: [string, string][] = [['', 'aucun'], ['bord', 'ordinaire'], ['schema-lien', 'gris'], ['texte', 'noir'], ...VIVES];
 const ENCRES: [string, string][] = [['texte', 'ordinaire'], ['texte-2', 'gris'], ['sur-anthracite', 'clair'], ...VIVES];
@@ -51,10 +51,9 @@ function Couleurs({ nom, liste, valeur, choisir }: { nom: string; liste: [string
 const ALIGNEMENTS: [Alignement, string][] = [['gauche', 'Gauche'], ['centre', 'Centre'], ['droite', 'Droite'], ['haut', 'Haut'], ['milieu', 'Milieu'], ['bas', 'Bas'], ['repartir-h', 'Répartir ↔'], ['repartir-v', 'Répartir ↕']];
 const ordonnees = (n: number, liste: number[]) => [...new Set([...liste, n])].sort((a, b) => a - b);
 
-export function Fiche({ page, selection, montrer, modifierSchema, ajuster, actions }: {
+export function Fiche({ page, selection, modifierSchema, ajuster, actions }: {
   page: Page;
   selection: Set<string>;
-  montrer: (id: string) => void;
   modifierSchema: (s: Schema, etape?: string) => void;
   ajuster: (zone: string) => void;
   actions: Actions;
@@ -67,7 +66,6 @@ export function Fiche({ page, selection, montrer, modifierSchema, ajuster, actio
       <FicheReseau
         page={page}
         selection={selection}
-        selectionner={(s) => montrer([...s][0])}
         modifier={modifierSchema}
         lierDepuis={actions.lier}
         ajuster={ajuster}

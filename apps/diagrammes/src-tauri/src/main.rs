@@ -15,7 +15,6 @@ use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEve
 use tauri_plugin_dialog::DialogExt;
 
 const EXTENSION: &str = "oxydiag";
-const RECENTS: usize = 8;
 
 struct Etat {
     donnees: PathBuf,
@@ -52,11 +51,6 @@ fn ecrire(chemin: &Path, octets: &[u8]) -> Result<(), String> {
     })
 }
 
-fn recents(etat: &Etat) -> Vec<String> {
-    let lu = std::fs::read_to_string(etat.donnees.join("recents.json")).ok().and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok()).unwrap_or_default();
-    lu.into_iter().filter(|c| Path::new(c).is_file()).collect()
-}
-
 fn autoriser(etat: &Etat, chemin: &Path) {
     if let Ok(mut p) = etat.permis.lock() {
         p.insert(chemin.to_path_buf());
@@ -72,22 +66,10 @@ fn permis(etat: &Etat, chemin: &str) -> Result<PathBuf, String> {
     }
 }
 
-fn noter_recent(etat: &Etat, chemin: &str) {
-    let mut liste = recents(etat);
-    liste.retain(|c| c != chemin);
-    liste.insert(0, chemin.to_string());
-    liste.truncate(RECENTS);
-    if let Ok(t) = serde_json::to_string(&liste) {
-        // la liste des fichiers récents n'est qu'un confort
-        let _ = ecrire(&etat.donnees.join("recents.json"), t.as_bytes());
-    }
-}
-
 fn contenu(etat: &Etat, chemin: &Path) -> Result<Value, String> {
     let texte = std::fs::read_to_string(chemin).map_err(|e| format!("Lecture impossible ({}) : {e}", chemin.display()))?;
     autoriser(etat, chemin);
     let c = chemin.to_string_lossy().into_owned();
-    noter_recent(etat, &c);
     Ok(json!({ "chemin": c, "texte": texte }))
 }
 
@@ -95,15 +77,13 @@ fn contenu(etat: &Etat, chemin: &Path) -> Result<Value, String> {
 fn init(etat: State<Etat>) -> Value {
     let fichier = etat.demarrage.lock().ok().and_then(|mut d| d.take());
     let ouvert = fichier.map(|f| contenu(&etat, &f));
-    let liste = recents(&etat);
-    liste.iter().for_each(|c| autoriser(&etat, Path::new(c)));
     let brouillon = std::fs::read_to_string(etat.donnees.join("brouillon.oxydiag")).ok();
     let (ouvert, erreur) = match ouvert {
         Some(Ok(v)) => (Some(v), None),
         Some(Err(e)) => (None, Some(e)),
         None => (None, None),
     };
-    json!({ "ouvert": ouvert, "erreur": erreur, "recents": liste, "brouillon": brouillon })
+    json!({ "ouvert": ouvert, "erreur": erreur, "brouillon": brouillon })
 }
 
 #[tauri::command]
@@ -146,7 +126,6 @@ async fn choisir_destination(app: tauri::AppHandle, fenetre: tauri::WebviewWindo
 fn enregistrer(etat: State<Etat>, chemin: String, texte: String) -> Result<(), String> {
     let c = permis(&etat, &chemin)?;
     ecrire(&c, texte.as_bytes())?;
-    noter_recent(&etat, &chemin);
     Ok(())
 }
 
@@ -214,7 +193,7 @@ fn main() {
                 demande_depuis: Default::default(),
             });
             let mut fenetre = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Blueprint")
+                .title("Oxyde Blueprint")
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(900.0, 560.0)
                 .decorations(false)

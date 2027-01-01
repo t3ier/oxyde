@@ -364,7 +364,7 @@ pub(crate) fn retire_modules() -> Result<(), String> {
     init()?;
     let errors: Vec<String> = [taskmgr::retire(), retire_explorer(), retire_files(), retire_search()].into_iter().filter_map(Result::err).collect();
     if !rx_present() && !files_dir().is_dir() {
-        let _ = fs::remove_file(start_lnk("Oxyde Explorer"));
+        let _ = fs::remove_file(flat_lnk("Oxyde Explorer"));
         if let Some(d) = oxyde_common::paths::local_appdata(r"Oxyde\vignettes") {
             let _ = fs::remove_dir_all(d);
         }

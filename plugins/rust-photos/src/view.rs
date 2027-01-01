@@ -167,7 +167,7 @@ pub(crate) fn loaded((gen_, path, r): (u32, PathBuf, Result<imgview::Image, Stri
         }
         a.full_pending = false;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        unsafe { SetWindowTextW(a.hwnd, w(&format!("{name} - Pixel")).as_ptr()) };
+        unsafe { SetWindowTextW(a.hwnd, w(&format!("{name} - Oxyde Pixel")).as_ptr()) };
         Some(a.hwnd)
     })
     .flatten();

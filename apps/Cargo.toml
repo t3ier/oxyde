@@ -26,7 +26,6 @@ percent-encoding = "2.3.2"
 typst = "=0.14.2"
 typst-pdf = "=0.14.2"
 typst-svg = "=0.14.2"
-flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 windows = "0.62.2"
 
@@ -90,7 +89,6 @@ enum-ordinalize = { opt-level = 3 }
 equivalent = { opt-level = 3 }
 fastrand = { opt-level = 3 }
 fdeflate = { opt-level = 3 }
-flate2 = { opt-level = 3 }
 float-cmp = { opt-level = 3 }
 fnv = { opt-level = 3 }
 foldhash = { opt-level = 3 }

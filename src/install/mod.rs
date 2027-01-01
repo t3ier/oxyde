@@ -53,13 +53,38 @@ pub(crate) fn program_data() -> PathBuf {
     PathBuf::from(env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into()))
 }
 
-/// Start Menu shortcut: search and the bar's Start panel list Start Menu shortcuts only.
-pub(crate) fn start_lnk(name: &str) -> PathBuf {
+/// Le nom d'une application dans Windows : « Oxyde Snap » ; la recherche « oxyde » les trouve toutes.
+pub(crate) fn windows_name(label: &str) -> String {
+    if label == "Oxyde" { label.into() } else { format!("Oxyde {label}") }
+}
+
+/// Le raccourci de l'application `label`, dans le dossier « Oxyde » du menu Démarrer. La recherche de Windows ne trouve que ces raccourcis.
+pub(crate) fn start_lnk(label: &str) -> PathBuf {
+    flat_lnk("Oxyde").with_extension("").join(format!("{}.lnk", windows_name(label)))
+}
+
+/// Un raccourci posé directement dans le menu Démarrer, comme avant la 0.9.81.
+pub(crate) fn flat_lnk(name: &str) -> PathBuf {
     program_data().join(format!(r"Microsoft\Windows\Start Menu\Programs\{name}.lnk"))
 }
 
-/// Les anciens noms des raccourcis : (nom actuel, ancien nom). Retirés quand le nouveau est créé, et à la désinstallation.
-const OLD_LNK: [(&str, &str); 6] = [
+/// Retire le raccourci de `label`, puis le dossier « Oxyde » s'il ne contient plus rien.
+pub(crate) fn remove_shortcut(label: &str) {
+    let lnk = start_lnk(label);
+    let _ = fs::remove_file(&lnk);
+    if let Some(d) = lnk.parent() {
+        let _ = fs::remove_dir(d);
+    }
+}
+
+/// Les anciens raccourcis, hors du dossier « Oxyde » : (application, ancien nom). Retirés quand le nouveau est créé, et à la désinstallation.
+const OLD_LNK: [(&str, &str); 12] = [
+    ("Oxyde", "Oxyde"),
+    ("Snap", "Snap"),
+    ("Blueprint", "Blueprint"),
+    ("DocForge", "DocForge"),
+    ("Pilot", "Pilot"),
+    ("Pixel", "Pixel"),
     ("Snap", "Capture d'écran"),
     ("Blueprint", "Diagrammes"),
     ("DocForge", "Documents techniques"),
@@ -79,7 +104,7 @@ fn lnk_targets(lnk: &[u8], exe: &str) -> bool {
 /// Retire les raccourcis que `name` a portés avant, s'ils visent bien `exe`.
 pub(crate) fn remove_old_shortcuts(name: &str, exe: &str) {
     for (_, old) in OLD_LNK.iter().filter(|(now, _)| *now == name) {
-        let lnk = start_lnk(old);
+        let lnk = flat_lnk(old);
         if fs::read(&lnk).is_ok_and(|b| lnk_targets(&b, exe)) {
             let _ = fs::remove_file(lnk);
         }
@@ -97,6 +122,9 @@ fn shortcut_script(lnk: &Path, target: &Path, description: &str) -> String {
 /// Crée (ou refait) le raccourci « name » du menu Démarrer, vérifie qu'il existe, puis retire ses anciens noms.
 pub(crate) fn shortcut(name: &str, target: &Path) -> Result<(), String> {
     let lnk = start_lnk(name);
+    if let Some(d) = lnk.parent() {
+        fs::create_dir_all(d).map_err(|e| format!("{} : {e}", d.display()))?;
+    }
     let description = PLUGINS.iter().find(|p| p.label == name).map_or("Réglages de Windows et applications Oxyde.", |p| p.desc);
     run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &shortcut_script(&lnk, target, description)])?;
     if !fs::read(&lnk).is_ok_and(|b| lnk_targets(&b, &target.file_name().unwrap_or_default().to_string_lossy())) {
@@ -316,8 +344,17 @@ mod shortcut_tests {
         assert!(!lnk_targets(br"C:\Autre\diagrammes-pro.exe", "diagrammes.exe"));
         assert!(!lnk_targets(b"", "diagrammes.exe"));
         for (now, old) in OLD_LNK {
-            assert!(PLUGINS.iter().any(|p| !p.module && p.label == now), "{now}");
-            assert!(!PLUGINS.iter().any(|p| p.label == old), "{old} est encore un nom en service");
+            assert!(now == "Oxyde" || PLUGINS.iter().any(|p| !p.module && p.label == now), "{now}");
+            assert!(PLUGINS.iter().all(|p| start_lnk(p.label) != flat_lnk(old)) && start_lnk("Oxyde") != flat_lnk(old), "{old} est encore un raccourci en service");
+        }
+    }
+
+    #[test]
+    fn every_application_is_named_after_oxyde_in_one_start_menu_folder() {
+        assert!(start_lnk("Snap").ends_with(r"Programs\Oxyde\Oxyde Snap.lnk"));
+        assert!(start_lnk("Oxyde").ends_with(r"Programs\Oxyde\Oxyde.lnk"));
+        for p in PLUGINS.iter().filter(|p| !p.module) {
+            assert!(OLD_LNK.contains(&(p.label, p.label)), "l'ancien raccourci « {} » resterait à côté du nouveau", p.label);
         }
     }
 

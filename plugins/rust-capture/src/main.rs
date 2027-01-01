@@ -60,7 +60,7 @@ pub(crate) unsafe fn balloon(host: HWND, text: &str) {
     d.hWnd = host;
     d.uID = 1;
     d.uFlags = NIF_INFO;
-    for (i, c) in w("Snap").iter().take(63).enumerate() { d.szInfoTitle[i] = *c; }
+    for (i, c) in w("Oxyde Snap").iter().take(63).enumerate() { d.szInfoTitle[i] = *c; }
     for (i, c) in w(text).iter().take(255).enumerate() { d.szInfo[i] = *c; }
     Shell_NotifyIconW(NIM_MODIFY, &d);
 }
@@ -74,7 +74,7 @@ unsafe fn tray_add(h: HWND) {
     d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     d.uCallbackMessage = WM_TRAY;
     d.hIcon = oxyde_common::win::tray_icon();
-    for (i, c) in w("Snap (Impr. écran)").iter().enumerate() { d.szTip[i] = *c; }
+    for (i, c) in w("Oxyde Snap (Impr. écran)").iter().enumerate() { d.szTip[i] = *c; }
     // l'ajout échoue aussi quand l'icône est déjà là (« TaskbarCreated » suit également un changement d'échelle)
     if Shell_NotifyIconW(NIM_ADD, &d) != 0 || Shell_NotifyIconW(NIM_MODIFY, &d) != 0 {
         KillTimer(h, T_TRAY);
@@ -273,7 +273,7 @@ unsafe fn become_resident(want: Option<usize>) -> bool {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     if want.is_some() {
-        oxyde_common::dialog::alert(null_mut(), "Snap", "Snap est déjà ouvert mais ne répond pas.");
+        oxyde_common::dialog::alert(null_mut(), "Oxyde Snap", "Snap est déjà ouvert mais ne répond pas.");
     }
     false
 }
@@ -305,7 +305,7 @@ fn main() {
         }
         let inst = oxyde_common::win::Class::new(HOST_CLASS, Some(host_proc)).register();
         let class = w(HOST_CLASS);
-        let host = CreateWindowExW(WS_EX_TOOLWINDOW, class.as_ptr(), w("Capture d'écran Oxyde").as_ptr(), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), inst, null());
+        let host = CreateWindowExW(WS_EX_TOOLWINDOW, class.as_ptr(), w("Oxyde Snap").as_ptr(), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), inst, null());
         keys::install(host);
         if let Some(m) = want {
             PostMessageW(host, WM_TRIGGER, m, 0);

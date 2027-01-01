@@ -43,20 +43,7 @@ pub fn load(dir: &Path) -> Result<Data, String> {
 }
 
 pub fn save(dir: &Path, data: &Data) -> io::Result<()> {
-    let bytes = serde_json::to_vec(data)?;
-    // un antivirus ou la sauvegarde du jour peut tenir le fichier un instant
-    for _ in 0..4 {
-        match atomic::save(&data_file(dir), &bytes) {
-            Err(e) if is_held(&e) => std::thread::sleep(std::time::Duration::from_millis(50)),
-            r => return r,
-        }
-    }
-    atomic::save(&data_file(dir), &bytes)
-}
-
-/// Le fichier est tenu par un autre programme, ou refusé (accès refusé, partage, verrou).
-fn is_held(e: &io::Error) -> bool {
-    matches!(e.raw_os_error(), Some(5 | 32 | 33))
+    atomic::save(&data_file(dir), serde_json::to_vec(data)?)
 }
 
 pub fn pieces_dir(dir: &Path, project: u64) -> PathBuf {
@@ -125,7 +112,7 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
         if e.file_type()?.is_dir() {
             copy_tree(&e.path(), &target)?;
         } else if let Err(err) = fs::copy(e.path(), target) {
-            if !is_held(&err) {
+            if !atomic::is_held(&err) {
                 return Err(err);
             }
             oxyde_common::guard::crash_log("projets", &format!("sauvegarde sans {} : {err}", e.path().display()));

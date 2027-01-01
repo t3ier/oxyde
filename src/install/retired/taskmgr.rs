@@ -53,6 +53,6 @@ pub(super) fn retire() -> Result<(), String> {
     let _ = run("reg", &["delete", TM_STATE, "/f"]);
     let _ = run("schtasks", &["/delete", "/tn", "rtaskmgr", "/f"]);
     let _ = run("schtasks", &["/delete", "/tn", "rtaskmgr-boot", "/f"]);
-    let _ = fs::remove_file(start_lnk("Task manager"));
+    let _ = fs::remove_file(flat_lnk("Task manager"));
     super::remove_dir(&tm_dir())
 }

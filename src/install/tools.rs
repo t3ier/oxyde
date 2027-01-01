@@ -84,7 +84,7 @@ pub(crate) fn tool_install(exe: &str, dir: &Path, lnk: Option<&str>) -> Result<(
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         put(&d.join(exe), &dst)?;
         if let Some(n) = lnk {
-            soft(&format!("le raccourci « {n} » du menu Démarrer n'a pas été créé : la recherche ne le trouvera pas"), shortcut(n, &dst));
+            soft(&format!("le raccourci « Oxyde {n} » du menu Démarrer n'a pas été créé : la recherche ne le trouvera pas"), shortcut(n, &dst));
         }
         Ok(())
     })
@@ -93,7 +93,7 @@ pub(crate) fn tool_install(exe: &str, dir: &Path, lnk: Option<&str>) -> Result<(
 /// Err : le programme est encore là (fichier tenu), donc toujours « installé » ; on peut recommencer.
 pub(crate) fn tool_remove(exe: &str, dir: &Path, lnk: Option<&str>) -> Result<(), String> {
     if let Some(n) = lnk {
-        let _ = fs::remove_file(start_lnk(n));
+        remove_shortcut(n);
         remove_old_shortcuts(n, exe);
     }
     stop_program(&dir.join(exe));

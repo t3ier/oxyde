@@ -1,14 +1,14 @@
 // La fiche d'un élément du schéma réseau : équipement, liaison ou zone ; et, sans rien de choisi, les
-// VLAN et les points à vérifier de la page.
+// VLAN de la page.
 import { Icone } from '../../documents/src/composants/Icone';
 import {
   BADGES,
   COULEURS_VLAN,
   GENRES,
   GENRES_ZONE,
+  NUANCIER,
   TYPES_LIEN,
   ajouterVlan,
-  avertissements,
   basculerVlan,
   changerGenre,
   changerHote,
@@ -27,12 +27,12 @@ import {
   type Schema,
   type TypeLien,
 } from '../../documents/src/schema';
-import { attache, type Page } from './modele';
+import type { Page } from './modele';
+import { useDeroulant } from './panneaux';
 
 export interface EditeurReseau {
   page: Page;
   selection: Set<string>;
-  selectionner: (s: Set<string>) => void;
   /** Change le schéma de la page ; une suite de même `etape` ne s'annule qu'une fois. */
   modifier: (s: Schema, etape?: string) => void;
   lierDepuis: (id: string) => void;
@@ -60,6 +60,25 @@ export function Choix<T extends string>({ nom, valeur, liste, ecrire }: { nom: s
         ))}
       </select>
     </label>
+  );
+}
+
+/** La pastille d'un VLAN : elle ouvre la palette des couleurs proposées. */
+function Nuancier({ nom, valeur, choisir }: { nom: string; valeur: number; choisir: (couleur: number) => void }) {
+  const [ouvert, boite, setOuvert] = useDeroulant();
+  return (
+    <div className="nuancier" ref={boite}>
+      <button type="button" className={`nuance nuance--${valeur}`} aria-label={`${nom} : ${COULEURS_VLAN[valeur - 1]}`} aria-haspopup="true" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)} />
+      {ouvert && (
+        <div className="nuancier__liste couleurs" role="group" aria-label={nom}>
+          {NUANCIER.map((n) => (
+            <button key={n} type="button" aria-label={COULEURS_VLAN[n - 1]} aria-pressed={n === valeur} onClick={() => { setOuvert(false); choisir(n); }}>
+              <svg viewBox="0 0 18 18"><rect width="18" height="18" fill={`var(--uc-schema-vlan-${n})`} /></svg>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -179,20 +198,13 @@ export function FicheReseau(p: EditeurReseau) {
     );
   }
 
-  // relié à une forme, un équipement n'est pas isolé
-  const relies = new Set(p.page.liens.flatMap((l) => [l.a, l.b]).flatMap((b) => (attache(b) ? [b.forme] : [])));
-  const points = avertissements(s).filter((x) => !(x.cle.startsWith('isole:') && relies.has(x.cible)));
   return (
     <aside className="reglages" aria-label="Fiche">
       {(s.noeuds.length > 0 || s.vlans.length > 0) && <div className="fiche">
         <h2>VLAN</h2>
         {s.vlans.map((v) => (
           <div key={v.id} className="vlan">
-            <select className={`nuance nuance--${v.couleur}`} aria-label={`Couleur du VLAN ${v.numero}`} value={v.couleur} onChange={(e) => p.modifier(changerVlan(s, v.id, { couleur: Number(e.target.value) }))}>
-              {COULEURS_VLAN.map((c, i) => (
-                <option key={c} value={i + 1}>{c}</option>
-              ))}
-            </select>
+            <Nuancier nom={`Couleur du VLAN ${v.numero}`} valeur={v.couleur} choisir={(couleur) => p.modifier(changerVlan(s, v.id, { couleur }))} />
             <input
               key={`${v.id}:${v.numero}`}
               type="number"
@@ -216,14 +228,6 @@ export function FicheReseau(p: EditeurReseau) {
           <button type="button" className="btn" onClick={() => p.modifier(ajouterVlan(s))}>Ajouter un VLAN</button>
         </div>
       </div>}
-      {points.length > 0 && (
-        <div className="fiche">
-          <h2>Points à vérifier ({points.length})</h2>
-          {points.map((x) => (
-            <button key={x.cle} type="button" className="point" onClick={() => !x.cible.startsWith('vlan:') && p.selectionner(new Set([x.cible]))}>{x.texte}</button>
-          ))}
-        </div>
-      )}
       <p className="aide">Pour relier deux éléments, tirez un point bleu de l'un jusqu'à l'autre.</p>
       <p className="aide">Double-clic : écrire ou renommer. Clic droit : lier, dupliquer, supprimer. Molette : défiler. Ctrl + molette : zoomer. Espace + glisser : déplacer la vue.</p>
     </aside>

@@ -403,7 +403,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             0
         }
         contract::WM_PROJECTS_SETTINGS => {
-            let ok = app::with(|a| system::set_hotkey(a.hwnd, hotkey_wanted(&a.dir)) || !system::notify(a.hwnd, "Pilot", "Ctrl+H est déjà utilisé par un autre programme."));
+            let ok = app::with(|a| system::set_hotkey(a.hwnd, hotkey_wanted(&a.dir)) || !system::notify(a.hwnd, "Oxyde Pilot", "Ctrl+H est déjà utilisé par un autre programme."));
             let _ = ok;
             0
         }
@@ -532,7 +532,7 @@ fn main() {
         let inst = oxyde_common::win::Class::new(contract::PROJECTS_HOST_CLASS, Some(proc)).style(CS_DBLCLKS).register();
         let class = wide(contract::PROJECTS_HOST_CLASS);
         let style_bits = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_CLIPCHILDREN;
-        let h = CreateWindowExW(WS_EX_TOOLWINDOW, class.as_ptr(), wide("Pilot").as_ptr(), style_bits, 0, 0, 420, 720, null_mut(), null_mut(), inst, null());
+        let h = CreateWindowExW(WS_EX_TOOLWINDOW, class.as_ptr(), wide("Oxyde Pilot").as_ptr(), style_bits, 0, 0, 420, 720, null_mut(), null_mut(), inst, null());
         if h.is_null() {
             return;
         }
@@ -587,7 +587,7 @@ fn main() {
             SetTimer(h, T_TICK, 15_000, None);
             let wanted = app::with(|a| hotkey_wanted(&a.dir)).unwrap_or(true);
             if !system::set_hotkey(h, wanted) {
-                system::notify(h, "Pilot", "Ctrl+H est déjà utilisé par un autre programme.");
+                system::notify(h, "Oxyde Pilot", "Ctrl+H est déjà utilisé par un autre programme.");
             }
             app::with(App::tick);
             if let Some(e) = broken {

@@ -5,8 +5,8 @@ import { Icone } from '../../documents/src/composants/Icone';
 import { GENRES, type Genre } from '../../documents/src/schema';
 import { BIBLIOTHEQUES, type Gabarit } from './formes';
 
-/** Bouton qui déroule une courte liste d'actions. */
-export function Menu({ titre, bouton, choix, principal }: { titre: string; bouton: ReactNode; choix: { nom: string; faire: () => void }[]; principal?: boolean }) {
+/** Ouverture d'une liste déroulante, refermée par un clic ailleurs ou Échap. */
+export function useDeroulant() {
   const [ouvert, setOuvert] = useState(false);
   const boite = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -20,6 +20,12 @@ export function Menu({ titre, bouton, choix, principal }: { titre: string; bouto
       window.removeEventListener('keydown', echap);
     };
   }, [ouvert]);
+  return [ouvert, boite, setOuvert] as const;
+}
+
+/** Bouton qui déroule une courte liste d'actions. */
+export function Menu({ titre, bouton, choix, principal }: { titre: string; bouton: ReactNode; choix: { nom: string; faire: () => void }[]; principal?: boolean }) {
+  const [ouvert, boite, setOuvert] = useDeroulant();
   return (
     <div className="menu" ref={boite}>
       <button type="button" className={principal ? 'outil outil--principal' : 'outil'} aria-label={titre} aria-haspopup="menu" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)}>

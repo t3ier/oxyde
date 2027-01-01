@@ -17,7 +17,7 @@ pub fn register() {
     let id = format!(r"HKCU\Software\Classes\AppUserModelId\{APP_ID}");
     let protocol = format!(r"HKCU\Software\Classes\{SCHEME}");
     let command = format!("\"{}\" \"%1\"", exe.display());
-    let ok = reg::set_text(&id, "DisplayName", 1, "Pilot")
+    let ok = reg::set_text(&id, "DisplayName", 1, "Oxyde Pilot")
         && reg::set_text(&protocol, "", 1, "URL:Pilot")
         && reg::set_text(&protocol, "URL Protocol", 1, "")
         && reg::set_text(&format!(r"{protocol}\shell\open\command"), "", 1, &command);

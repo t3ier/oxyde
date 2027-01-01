@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconDeviceFloppy, IconDownload, IconFilePlus, IconFolderOpen, IconMaximize, IconMinus, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconArrowBackUp, IconArrowForwardUp, IconDeviceFloppy, IconDownload, IconFilePlus, IconFolderOpen, IconMaximize, IconMinus, IconPlus, IconTrash } from '@tabler/icons-react';
 
 import { creerEnregistreur } from '../../documents/src/enregistreur';
 import { nouvelleForme } from './formes';
@@ -58,7 +58,6 @@ export default function App() {
   const etape = useRef('');
   const [etat, setEtat] = useState('');
   const [message, setMessage] = useState('');
-  const [recents, setRecents] = useState<string[]>([]);
   const [question, setQuestion] = useState<{ texte: string; repondre: (oui: boolean) => void } | null>(null);
   // `window.confirm` est remplacé par le module de dialogue (asynchrone, non autorisé) : question posée dans la page
   const demander = (texte: string) => new Promise<boolean>((ok) => setQuestion({ texte, repondre: (oui) => { setQuestion(null); ok(oui); } }));
@@ -138,12 +137,10 @@ export default function App() {
       const suite = schema ? avecBrouillon(d) : d;
       charger(suite, schema ? null : f.chemin);
       if (schema) await hote.brouillon(JSON.stringify(suite));
-      else noterRecent(f.chemin);
     } catch (e) {
       dire(e);
     }
   };
-  const noterRecent = (c: string) => setRecents((r) => [c, ...r.filter((x) => x !== c)].slice(0, 10));
   const fermer = async () => {
     await validerSaisie();
     await enregistreur.vider();
@@ -154,7 +151,6 @@ export default function App() {
 
   useEffect(() => {
     void hote.init().then((d) => {
-      setRecents(d.recents);
       if (d.erreur) dire(d.erreur);
       try {
         if (d.ouvert) {
@@ -281,7 +277,6 @@ export default function App() {
     cheminRef.current = c;
     setChemin(c);
     setEtat('Enregistré');
-    noterRecent(c);
   };
   const ouvrir = async () => {
     const f = await hote.choisirOuverture();
@@ -397,9 +392,6 @@ export default function App() {
             </span>
             <button type="button" className="outil" onClick={faire(nouveau)}><IconFilePlus size={16} />Nouveau</button>
             <button type="button" className="outil" onClick={faire(ouvrir)}><IconFolderOpen size={16} />Ouvrir</button>
-            {recents.length > 0 && (
-              <Menu titre="Fichiers récents" bouton={<IconChevronDown size={14} />} choix={recents.map((c) => ({ nom: nomFichier(c), faire: faire(async () => ouvrirFichier(await hote.lire(c))) }))} />
-            )}
             <button type="button" className="outil" onClick={faire(enregistrerSous)}><IconDeviceFloppy size={16} />Enregistrer sous…</button>
             <Menu
               titre="Exporter"
@@ -477,7 +469,7 @@ export default function App() {
           <button type="button" className="outil" aria-label="Ajouter une page" onClick={ajouterPage}><IconPlus size={14} /></button>
         </footer>
       </main>
-      <Fiche page={page} selection={selection} montrer={(id) => montrer(page, id)} modifierSchema={modifierSchema} ajuster={(id) => modifier(ajusterZone(page, id))} actions={actions} />
+      <Fiche page={page} selection={selection} modifierSchema={modifierSchema} ajuster={(id) => modifier(ajusterZone(page, id))} actions={actions} />
     </div>
   );
 }

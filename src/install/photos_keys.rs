@@ -40,12 +40,12 @@ pub(crate) fn install_ops(exe: &str) -> Vec<Op> {
     let prog = format!(r"{CLASSES}\{PROG_ID}");
     let caps = format!(r"HKCU\{CAPS}");
     let mut v = vec![
-        set(&app, "FriendlyAppName", "Pixel"),
+        set(&app, "FriendlyAppName", "Oxyde Pixel"),
         set(&format!(r"{app}\shell\open\command"), "", &cmd),
         set(&prog, "", "Image (Pixel)"),
         set(&format!(r"{prog}\DefaultIcon"), "", &format!("\"{exe}\",0")),
         set(&format!(r"{prog}\shell\open\command"), "", &cmd),
-        set(&caps, "ApplicationName", "Pixel"),
+        set(&caps, "ApplicationName", "Oxyde Pixel"),
         set(&caps, "ApplicationDescription", "Visionneuse d'images ultra légère"),
         set(r"HKCU\Software\RegisteredApplications", REGISTERED_NAME, CAPS),
     ];
@@ -98,8 +98,8 @@ mod tests {
     fn the_visible_name_changes_without_losing_the_default_app() {
         assert_eq!((PROG_ID, REGISTERED_NAME), ("OxydePhotos.Image", "OxydePhotos"));
         let ops = install_ops("x");
-        assert!(ops.contains(&set(r"HKCU\Software\Oxyde\Photos\Capabilities", "ApplicationName", "Pixel")));
-        assert!(ops.contains(&set(r"HKCU\Software\Classes\Applications\oxyde-photos.exe", "FriendlyAppName", "Pixel")));
+        assert!(ops.contains(&set(r"HKCU\Software\Oxyde\Photos\Capabilities", "ApplicationName", "Oxyde Pixel")));
+        assert!(ops.contains(&set(r"HKCU\Software\Classes\Applications\oxyde-photos.exe", "FriendlyAppName", "Oxyde Pixel")));
     }
 
     #[test]
