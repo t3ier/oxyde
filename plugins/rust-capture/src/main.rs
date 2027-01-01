@@ -2,16 +2,17 @@
 //! Windows. Clic gauche sur l'icône, Impression écran ou Win+Maj+S : l'écran se fige, on trace une zone, puis Copier ou
 //! Enregistrer. Rien n'est jamais envoyé en ligne : l'image va dans le presse-papiers ou dans Images\Captures d'écran.
 //!
-//!   capture.exe            démarre (ou réveille) le programme résident
-//!   capture.exe --now      lance la sélection de zone tout de suite (démarre le programme au besoin)
-//!   capture.exe --screen   capture l'écran entier ; --window : la fenêtre active
+//!   capture.exe               sélection de zone (démarre le programme résident au besoin) : le raccourci du menu Démarrer
+//!   capture.exe --background  programme résident seul, sans rien montrer (ouverture de session, installation)
+//!   capture.exe --now         comme sans argument, mais sans attendre que le menu Démarrer se referme
+//!   capture.exe --screen      capture l'écran entier ; --window : la fenêtre active
 #![windows_subsystem = "windows"]
 #![allow(unsafe_op_in_unsafe_fn)]
 mod edit;
 mod overlay;
 mod shot;
 
-use oxyde_common::design::icon as ic;
+use oxyde_common::{design::icon as ic, guard::ResultExt};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::{
     Foundation::*,
@@ -32,12 +33,14 @@ pub(crate) const WM_SAVED: u32 = WM_APP + 3;
 
 pub(crate) use oxyde_common::wstr::wide as w;
 
-/// La dernière capture enregistrée : un clic sur la bulle l'ouvre dans Oxyde Pixel.
+/// La dernière capture enregistrée : un clic sur la bulle l'ouvre dans Pixel.
 pub(crate) static LAST: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
 
 const NIN_BALLOONUSERCLICK: u32 = WM_USER + 5;
+/// Minuterie : reposer l'icône que la zone de notification n'a pas prise.
+const T_TRAY: usize = 1;
 
-/// Ouvre la dernière capture avec Oxyde Pixel (sinon le programme d'images par défaut).
+/// Ouvre la dernière capture avec Pixel (sinon le programme d'images par défaut).
 unsafe fn open_last() {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     let Some(p) = LAST.lock().ok().and_then(|l| l.clone()) else { return };
@@ -62,6 +65,7 @@ pub(crate) unsafe fn balloon(host: HWND, text: &str) {
     Shell_NotifyIconW(NIM_MODIFY, &d);
 }
 
+/// Pose l'icône ; à l'ouverture de session, l'Explorateur est parfois trop occupé pour la prendre : on réessaie.
 unsafe fn tray_add(h: HWND) {
     let mut d: NOTIFYICONDATAW = std::mem::zeroed();
     d.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
@@ -71,7 +75,12 @@ unsafe fn tray_add(h: HWND) {
     d.uCallbackMessage = WM_TRAY;
     d.hIcon = oxyde_common::win::tray_icon();
     for (i, c) in w("Snap (Impr. écran)").iter().enumerate() { d.szTip[i] = *c; }
-    Shell_NotifyIconW(NIM_ADD, &d);
+    // l'ajout échoue aussi quand l'icône est déjà là (« TaskbarCreated » suit également un changement d'échelle)
+    if Shell_NotifyIconW(NIM_ADD, &d) != 0 || Shell_NotifyIconW(NIM_MODIFY, &d) != 0 {
+        KillTimer(h, T_TRAY);
+    } else {
+        SetTimer(h, T_TRAY, 5000, None);
+    }
 }
 
 unsafe fn tray_menu(h: HWND) -> i32 {
@@ -114,6 +123,10 @@ unsafe extern "system" fn host_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> 
     match m {
         WM_CREATE => {
             CREATED.store(RegisterWindowMessageW(w("TaskbarCreated").as_ptr()), std::sync::atomic::Ordering::Relaxed);
+            tray_add(h);
+            0
+        }
+        WM_TIMER if wp == T_TRAY => {
             tray_add(h);
             0
         }
@@ -168,9 +181,18 @@ mod keys {
 
     static HOST: AtomicIsize = AtomicIsize::new(0);
 
-    pub unsafe fn install(host: HWND) {
+    pub fn install(host: HWND) {
         HOST.store(host as isize, Relaxed);
-        SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), GetModuleHandleW(null()) as _, 0);
+        // sur son propre fil : Windows retire, sans prévenir, un crochet dont le fil tarde à répondre (copie d'un grand écran,
+        // presse-papiers occupé), et Impr. écran resterait muette jusqu'au redémarrage du programme
+        oxyde_common::guard::spawn("rust-capture", "clavier", || unsafe {
+            if SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), GetModuleHandleW(null()) as _, 0).is_null() {
+                oxyde_common::guard::crash_log("rust-capture", "crochet clavier refusé : Impr. écran ne répondra pas");
+            }
+            let mut msg: MSG = std::mem::zeroed();
+            while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {}
+        })
+        .log_err("rust-capture", "fil du clavier");
     }
 
     unsafe extern "system" fn hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -207,26 +229,60 @@ mod keys {
     }
 }
 
-/// Réveille le programme déjà lancé (s'il y en a un) avec ce que l'utilisateur demande.
-unsafe fn tell_running(mode: usize) -> bool {
+/// La capture que demande la ligne de commande (les valeurs de `WM_TRIGGER`) ; `None` : rester en arrière-plan.
+fn asked(args: &[String]) -> Option<usize> {
+    if args.iter().any(|a| a == oxyde_common::contract::BACKGROUND) {
+        return None;
+    }
+    let named = args.iter().find_map(|a| match a.as_str() {
+        "--screen" => Some(1),
+        "--window" => Some(2),
+        _ => None,
+    });
+    Some(named.unwrap_or(0))
+}
+
+/// Transmet la demande au programme déjà lancé ; `false` s'il n'a pas de fenêtre ou la refuse.
+unsafe fn tell_running(want: Option<usize>) -> bool {
     let h = FindWindowW(w(HOST_CLASS).as_ptr(), null());
     if h.is_null() {
         return false;
     }
-    PostMessageW(h, WM_TRIGGER, mode, 0);
-    true
+    let Some(mode) = want else { return true };
+    let mut pid = 0;
+    GetWindowThreadProcessId(h, &mut pid);
+    AllowSetForegroundWindow(pid);
+    PostMessageW(h, WM_TRIGGER, mode, 0) != 0
+}
+
+/// `true` : ce processus devient le programme résident ; `false` : il y en a un, à qui la demande est passée.
+unsafe fn become_resident(want: Option<usize>) -> bool {
+    let name = w("Oxyde.Capture.Instance");
+    // l'autre peut être en train de démarrer (pas encore de fenêtre) ou de se fermer : on insiste trois secondes
+    for _ in 0..30 {
+        let mutex = CreateMutexW(null(), 0, name.as_ptr());
+        if !matches!(GetLastError(), ERROR_ALREADY_EXISTS | ERROR_ACCESS_DENIED) {
+            return true; // le mutex reste ouvert jusqu'à la fin du processus
+        }
+        if !mutex.is_null() {
+            CloseHandle(mutex);
+        }
+        if tell_running(want) {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    if want.is_some() {
+        oxyde_common::dialog::alert(null_mut(), "Snap", "Snap est déjà ouvert mais ne répond pas.");
+    }
+    false
 }
 
 fn main() {
     oxyde_common::guard::install_panic_hook("capture");
     unsafe {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let want = args.iter().find_map(|a| match a.as_str() {
-            "--now" | "--region" => Some(0),
-            "--screen" => Some(1),
-            "--window" => Some(2),
-            _ => None,
-        });
+        let want = asked(&args);
         if std::env::var_os("OXYDE_PREVIEW").is_some() {
             // aperçu : un faux écran et une zone choisie d'avance, ni crochet clavier ni icône
             let inst = GetModuleHandleW(null());
@@ -239,15 +295,14 @@ fn main() {
             }
             return;
         }
-        let mutex = CreateMutexW(null(), 0, w("Oxyde.Capture.Instance").as_ptr());
-        if GetLastError() == ERROR_ALREADY_EXISTS {
-            if let Some(m) = want {
-                tell_running(m);
-            }
+        windows_sys::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(-4isize as _); // en plus du manifeste
+        if args.is_empty() {
+            // lancé du menu Démarrer ou de la recherche : le temps qu'ils se referment, sinon ils seraient sur l'image
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        }
+        if !become_resident(want) {
             return;
         }
-        let _keep = mutex;
-        windows_sys::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(-4isize as _); // en plus du manifeste
         let inst = oxyde_common::win::Class::new(HOST_CLASS, Some(host_proc)).register();
         let class = w(HOST_CLASS);
         let host = CreateWindowExW(WS_EX_TOOLWINDOW, class.as_ptr(), w("Capture d'écran Oxyde").as_ptr(), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), inst, null());
@@ -260,5 +315,18 @@ fn main() {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn started_by_hand_it_captures_and_at_logon_it_stays_quiet() {
+        let asked = |a: &[&str]| super::asked(&a.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        assert_eq!(asked(&[]), Some(0));
+        assert_eq!(asked(&["--region"]), Some(0));
+        assert_eq!(asked(&["--screen"]), Some(1));
+        assert_eq!(asked(&["--window"]), Some(2));
+        assert_eq!(asked(&["--background"]), None);
     }
 }

@@ -45,10 +45,11 @@ fn ecrire(chemin: &Path, octets: &[u8]) -> Result<(), String> {
     let mut temporaire = chemin.as_os_str().to_owned();
     temporaire.push(".tmp");
     let temporaire = PathBuf::from(temporaire);
-    let mut f = std::fs::File::create(&temporaire).map_err(echec)?;
-    f.write_all(octets).and_then(|()| f.sync_all()).map_err(echec)?;
-    drop(f);
-    std::fs::rename(&temporaire, chemin).map_err(echec)
+    let ecrit = std::fs::File::create(&temporaire).and_then(|mut f| f.write_all(octets).and_then(|()| f.sync_all()));
+    ecrit.and_then(|()| std::fs::rename(&temporaire, chemin)).map_err(|e| {
+        let _ = std::fs::remove_file(&temporaire);
+        echec(e)
+    })
 }
 
 fn recents(etat: &Etat) -> Vec<String> {

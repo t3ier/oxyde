@@ -24,10 +24,6 @@ svg { flex: none; }
 .palette__titre { display: flex; align-items: center; gap: var(--uc-esp-6); width: 100%; padding: var(--uc-esp-8) 0; background: none; border: 0; font-weight: 600; }
 .palette__titre::after { content: ''; width: 5px; height: 5px; margin-left: auto; border: solid var(--uc-atone); border-width: 0 1px 1px 0; transform: rotate(-45deg); }
 .palette__titre[aria-expanded='true']::after { transform: rotate(45deg); }
-.palette__formes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--uc-esp-4); padding-bottom: var(--uc-esp-8); }
-.palette__formes button { display: flex; flex-direction: column; align-items: center; gap: var(--uc-esp-4); min-width: 0; padding: var(--uc-esp-8) var(--uc-esp-2) var(--uc-esp-6); background: var(--uc-fond-2); border: 1px solid transparent; font-size: 10.5px; line-height: 1.2; text-align: center; color: var(--uc-texte-2); }
-.palette__formes button:hover { border-color: var(--uc-anthracite); color: var(--uc-texte); }
-.palette__formes svg { width: 40px; height: 34px; }
 
 .scene { position: relative; flex: 1; min-height: 0; display: flex; }
 .toile { position: relative; flex: 1; min-height: 0; overflow: hidden; }
@@ -41,7 +37,7 @@ svg { flex: none; }
 .poignee--n, .poignee--s { cursor: ns-resize; }
 .poignee--e, .poignee--o { cursor: ew-resize; }
 .attache { fill: #3b55e6; stroke: #fff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: crosshair; }
-.saisie { position: absolute; height: 68px; resize: none; text-align: center; background: #fff; color: #1a1d24; border: 1px solid #3b55e6; box-shadow: var(--uc-ombre); }
+.saisie { position: absolute; height: 68px; resize: none; text-align: center; background: var(--uc-fond); color: var(--uc-texte); border: 1px solid #3b55e6; box-shadow: var(--uc-ombre); }
 
 .flottant { position: absolute; right: var(--uc-esp-12); bottom: var(--uc-esp-12); display: flex; align-items: center; gap: var(--uc-esp-2); padding: var(--uc-esp-4); background: var(--uc-fond); border: 1px solid var(--uc-bord); box-shadow: var(--uc-ombre); }
 .flottant button { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0; background: none; border: 0; }
@@ -55,7 +51,7 @@ svg { flex: none; }
 .pied nav { display: flex; align-items: stretch; gap: var(--uc-esp-2); height: 34px; overflow-x: auto; }
 .pied nav button, .pied nav input { display: inline-flex; align-items: center; padding: 0 var(--uc-esp-12); background: none; border: 0; border-top: 2px solid transparent; white-space: nowrap; color: var(--uc-atone); }
 .pied nav button:hover { background: var(--uc-fond-3); }
-.pied nav input { border-top-color: var(--uc-anthracite); color: var(--uc-texte); font-weight: 600; }
+.pied nav input { field-sizing: content; border-top-color: var(--uc-anthracite); color: var(--uc-texte); font-weight: 600; }
 
 .reglages { display: flex; flex-direction: column; }
 .reglages > * { padding: var(--uc-esp-12); border-bottom: 1px solid var(--uc-bord); }
@@ -78,13 +74,16 @@ svg { flex: none; }
 .voile p { margin: 0 0 var(--uc-esp-12); }
 .voile .boutons { justify-content: flex-end; }
 
-/* page « Schéma réseau » : le dessin garde les couleurs du schéma, la sélection suit Oxyde */
+/* le dessin garde les couleurs du schéma, la sélection suit Oxyde */
 .plan { fill: var(--uc-fond-2); }
 .grille__point { fill: var(--uc-bord); }
 .toile__vide { position: absolute; inset: 45% 0 auto; margin: 0; text-align: center; color: var(--uc-atone); pointer-events: none; }
 .uc-schema__boite { cursor: grab; }
-.uc-schema__boite text, .uc-schema__zone text, .uc-schema__legende { pointer-events: none; }
-.uc-schema__boite:hover > rect:first-child { stroke: #3b55e6; }
+.forme { cursor: grab; }
+.uc-schema__boite text, .uc-schema__zone text, .uc-schema__legende, .uc-schema__port, .uc-schema__etiquette, .etiquettes { pointer-events: none; }
+.toile--lier, .toile--lier .forme, .toile--lier .uc-schema__boite { cursor: crosshair; }
+.uc-schema__boite:hover > rect:first-child, .uc-schema__boite:focus-visible > rect:first-child, .uc-schema__zone:focus-visible > rect:first-child { stroke: #3b55e6; }
+.uc-schema__boite:focus-visible, .uc-schema__zone:focus-visible { box-shadow: none; }
 .uc-schema__boite[aria-pressed='true'] > rect:first-child, .uc-schema__boite[aria-current] > rect:first-child { stroke: #3b55e6; stroke-width: 2; }
 .uc-schema__lien[aria-current] > .uc-schema__trait { stroke: #3b55e6; }
 .uc-schema__lien > .uc-schema__prise { stroke: transparent; stroke-width: 14; cursor: pointer; }
@@ -93,34 +92,37 @@ svg { flex: none; }
 .uc-schema__zone[aria-current] > rect:first-child { stroke: #3b55e6; stroke-width: 2; }
 .menu-contexte { position: fixed; right: auto; }
 .avis--haut { top: var(--uc-esp-12); bottom: auto; margin: 0; }
-.palette__entete { margin: var(--uc-esp-8) 0; font-size: 12px; font-weight: 600; }
-.palette__liste { display: flex; flex-direction: column; gap: var(--uc-esp-2); }
-.palette__liste button { display: flex; align-items: center; gap: var(--uc-esp-8); padding: var(--uc-esp-6) var(--uc-esp-8); background: none; border: 1px solid transparent; text-align: left; }
+.palette__liste { display: flex; flex-direction: column; padding-bottom: var(--uc-esp-8); }
+.palette__liste button { display: flex; align-items: center; gap: var(--uc-esp-8); height: 28px; padding: 0 var(--uc-esp-8); background: none; border: 1px solid transparent; text-align: left; }
+.palette__liste svg, .palette__zone { color: var(--uc-atone); }
+.vignette { width: 16px; height: 16px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.3px; stroke-linecap: round; stroke-linejoin: round; }
+.vignette * { vector-effect: non-scaling-stroke; }
 .palette__liste button:hover { border-color: var(--uc-anthracite); }
 .palette__zone { width: 16px; height: 12px; margin: 0 1px; border: 1px solid currentColor; border-top-width: 4px; }
 .reglages .fiche { display: flex; flex-direction: column; gap: var(--uc-esp-8); }
 .fiche h2 { margin: 0; font-size: 12px; font-weight: 600; }
 .reglages .fiche .champ { display: flex; flex-direction: column; align-items: stretch; gap: var(--uc-esp-4); color: var(--uc-atone); }
+.fiche textarea { padding: var(--uc-esp-6); resize: vertical; background: var(--uc-fond); border: 1px solid var(--uc-bord); color: var(--uc-texte); }
 .fiche input[type='text'], .fiche input[type='number'], .fiche select { min-width: 0; height: 28px; padding: 0 var(--uc-esp-6); background: var(--uc-fond); border: 1px solid var(--uc-bord); color: var(--uc-texte); }
 .reglages .fiche fieldset { display: flex; flex-direction: column; gap: var(--uc-esp-4); padding: var(--uc-esp-4) 0 0; border: 0; }
 .case { display: flex; align-items: center; gap: var(--uc-esp-6); }
 .nuance { flex: none; width: 10px; height: 10px; background: var(--uc-fond-3); border: 1px solid var(--uc-bord); }
-.nuance--1 { background: var(--uc-schema-vlan-1); }
-.nuance--2 { background: var(--uc-schema-vlan-2); }
-.nuance--3 { background: var(--uc-schema-vlan-3); }
-.nuance--4 { background: var(--uc-schema-vlan-4); }
-.nuance--5 { background: var(--uc-schema-vlan-5); }
-.nuance--6 { background: var(--uc-schema-vlan-6); }
-.nuance--7 { background: var(--uc-schema-vlan-7); }
-.nuance--8 { background: var(--uc-schema-vlan-8); }
-.vlan { display: grid; grid-template-columns: 10px 54px 1fr; align-items: center; gap: var(--uc-esp-4); }
-.vlan select { grid-column: 2 / 3; }
-.vlan select, .vlan input { width: 100%; box-sizing: border-box; }
-.vlan .btn { grid-column: 3; justify-self: end; height: 28px; }
+.nuance--1, .fiche .vlan .nuance--1 { background: var(--uc-schema-vlan-1); }
+.nuance--2, .fiche .vlan .nuance--2 { background: var(--uc-schema-vlan-2); }
+.nuance--3, .fiche .vlan .nuance--3 { background: var(--uc-schema-vlan-3); }
+.nuance--4, .fiche .vlan .nuance--4 { background: var(--uc-schema-vlan-4); }
+.nuance--5, .fiche .vlan .nuance--5 { background: var(--uc-schema-vlan-5); }
+.nuance--6, .fiche .vlan .nuance--6 { background: var(--uc-schema-vlan-6); }
+.nuance--7, .fiche .vlan .nuance--7 { background: var(--uc-schema-vlan-7); }
+.nuance--8, .fiche .vlan .nuance--8 { background: var(--uc-schema-vlan-8); }
+.vlan { display: grid; grid-template-columns: 20px 54px 1fr 28px; align-items: center; gap: var(--uc-esp-4); }
+.vlan input { width: 100%; box-sizing: border-box; }
+.vlan .btn { justify-content: center; padding: 0; }
+/* la couleur d'un VLAN se choisit sur sa pastille */
+.fiche .vlan select { appearance: none; width: 20px; height: 20px; padding: 0; color: transparent; }
+.vlan option { background: var(--uc-fond); color: var(--uc-texte); }
 .point { padding: 0; background: none; border: 0; text-align: left; line-height: 1.4; }
 .point:hover { color: #3b55e6; }
 .pied { align-items: center; }
 .pied .menu__liste { top: auto; bottom: 32px; right: auto; left: 0; }
 .pied .outil { height: 24px; border: 0; }
-/* les formes sont dessinées pour le papier : leur aperçu reste sur fond clair */
-[data-uc-theme='sombre'] .palette__formes svg { background: #fbfcfe; }

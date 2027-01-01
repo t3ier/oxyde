@@ -259,7 +259,8 @@ pub(super) fn undo_items(ids: &[String]) -> Result<(), String> {
             undo(g)?; // one action stands for the whole group
             continue;
         }
-        let entries = g.journal().and_then(|n| Journal::open(&n).ok()).and_then(|j| j.entries().ok()).unwrap_or_default();
+        // un journal illisible n'est pas un journal vide : le défaut de Windows remplacerait l'ancienne valeur
+        let entries = g.journal().map_or(Ok(vec![]), |n| Journal::open(&n)?.entries())?;
         for i in mine {
             println!("{}", i.title);
             let wanted: Vec<Entry> = match &i.act {

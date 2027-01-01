@@ -371,8 +371,13 @@ export function DialogHost() {
   useEffect(() => {
     setValue(pending?.input?.initial ?? '');
   }, [pending]);
+  const enCours = useRef(pending);
+  enCours.current = pending;
   useEffect(() => {
     present = (p) => {
+      // une question remplacée est tenue pour refusée : celui qui l'a posée n'attend pas sans fin
+      enCours.current?.resolve(false, '');
+      enCours.current = p;
       origine.current = document.activeElement;
       setPending(p);
     };

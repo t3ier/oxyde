@@ -120,18 +120,32 @@ fn gif(f: &IWICImagingFactory, dec: &IWICBitmapDecoder, n: u32, first: (u32, u32
         let mut canvas = vec![0u8; cwu * chu * 4];
         let mut frames = Vec::new();
         for i in 0..n.min(budget as u32) {
-            let fr = dec.GetFrame(i)?;
+            // un fichier coupé montre les images déjà lues
+            let fr = match dec.GetFrame(i) {
+                Ok(fr) => fr,
+                Err(_) if i > 0 => break,
+                Err(e) => return Err(e),
+            };
+            let (mut fw, mut fh) = (0u32, 0u32);
+            fr.GetSize(&mut fw, &mut fh)?;
+            if fw as u64 * fh as u64 * 4 > 64 << 20 {
+                return Ok(None); // sous-image démesurée : image fixe, réduite au décodage
+            }
             let q = fr.GetMetadataQueryReader().ok();
             let get = |name: PCWSTR| q.as_ref().and_then(|q| read_u32(q, name));
             let (fx, fy) = (get(w!("/imgdesc/Left")).unwrap_or(0) as usize, get(w!("/imgdesc/Top")).unwrap_or(0) as usize);
-            let (px, sw, sh) = pixels(f, &fr, u32::MAX, None)?;
+            let (px, sw, sh) = match pixels(f, &fr, u32::MAX, None) {
+                Ok(p) => p,
+                Err(_) if i > 0 => break,
+                Err(e) => return Err(e),
+            };
             let delay = get(w!("/grctlext/Delay")).unwrap_or(10);
             let dispose = get(w!("/grctlext/Disposal")).unwrap_or(0);
             let before = (dispose == 3).then(|| canvas.clone());
             blit(&mut canvas, cwu, chu, &px, sw as usize, sh as usize, fx, fy);
             frames.push(Frame { px: canvas.clone(), delay_ms: if delay <= 1 { 100 } else { delay * 10 } });
             match dispose {
-                2 => {
+                2 if fx < cwu => {
                     for j in 0..(sh as usize).min(chu.saturating_sub(fy)) {
                         let a = ((fy + j) * cwu + fx) * 4;
                         let len = ((sw as usize).min(cwu.saturating_sub(fx))) * 4;

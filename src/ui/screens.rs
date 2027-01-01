@@ -93,15 +93,14 @@ unsafe fn app_buttons(f: &mut Frame, right: f32, by: f32, i: usize) -> f32 {
 /// Lance l'application avec le jeton du bureau (Oxyde, lui, est élevé).
 fn open_app(i: usize) {
     let p = &PLUGINS[i];
-    let (exe, arg) = match p.name {
-        // déjà en mémoire près de l'horloge : l'ouvrir, c'est lancer une capture de zone
-        "rust-capture" => (crate::install::cap_dir().join(oxyde_common::contract::CAPTURE_EXE), " --region"),
-        "rust-projets" => (crate::install::pj_dir().join(oxyde_common::contract::PROJECTS_EXE), ""),
-        "diagrammes" => (crate::install::diagrammes_dir().join(oxyde_common::contract::DIAGRAMS_EXE), ""),
-        "documents" => (crate::install::documents_dir().join(oxyde_common::contract::DOCUMENTS_EXE), ""),
-        _ => (crate::install::photos_exe(), ""),
+    let exe = match p.name {
+        "rust-capture" => crate::install::cap_dir().join(oxyde_common::contract::CAPTURE_EXE),
+        "rust-projets" => crate::install::pj_dir().join(oxyde_common::contract::PROJECTS_EXE),
+        "diagrammes" => crate::install::diagrammes_dir().join(oxyde_common::contract::DIAGRAMS_EXE),
+        "documents" => crate::install::documents_dir().join(oxyde_common::contract::DOCUMENTS_EXE),
+        _ => crate::install::photos_exe(),
     };
-    let line = format!("\"{}\"{arg}", exe.display());
+    let line = format!("\"{}\"", exe.display());
     let _ = oxyde_common::guard::spawn("oxyde", "ouvrir", move || {
         if !oxyde_common::launch::command_line(&line) {
             oxyde_common::dialog::alert(null_mut(), p.label, "L'application n'a pas pu être lancée.");

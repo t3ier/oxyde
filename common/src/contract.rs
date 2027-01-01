@@ -8,6 +8,10 @@ pub const CAPTURE_EXE: &str = "capture.exe";
 pub const CAPTURE_HOST_CLASS: &str = "OxydeCaptureHost";
 pub const WM_CAPTURE_TRIGGER: u32 = 0x8000 + 2; // WM_APP + 2
 
+/// Argument de Snap et de Pilot lancés sans qu'on les ait demandés (ouverture de session, mise à jour) : ils restent près de l'horloge.
+/// Sans argument, Snap ouvre la sélection de zone et Pilot sa fenêtre.
+pub const BACKGROUND: &str = "--background";
+
 pub const PROJECTS_EXE: &str = "projets.exe";
 pub const DOCUMENTS_EXE: &str = "documents-techniques.exe";
 pub const DIAGRAMS_EXE: &str = "diagrammes.exe";

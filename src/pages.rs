@@ -92,7 +92,7 @@ fn capture_send(mode: usize) {
         let class = oxyde_common::wstr::wide(oxyde_common::contract::CAPTURE_HOST_CLASS);
         let find = || unsafe { FindWindowW(class.as_ptr(), std::ptr::null()) };
         if find().is_null() {
-            let _ = oxyde_common::launch::program(&crate::install::cap_dir().join(oxyde_common::contract::CAPTURE_EXE).to_string_lossy());
+            oxyde_common::launch::command_line(&crate::install::background_line(&crate::install::cap_dir().join(oxyde_common::contract::CAPTURE_EXE))); // en arrière-plan : la demande suit, par message
         }
         for _ in 0..30 {
             let h = find();
@@ -199,14 +199,14 @@ fn capture() -> Cards {
     ]
 }
 
-/// Windows 11 ne laisse à aucun programme le soin de devenir l'application par défaut : la page des Paramètres s'ouvre sur la fiche d'Oxyde Pixel.
+/// Windows 11 ne laisse à aucun programme le soin de devenir l'application par défaut : la page des Paramètres s'ouvre sur la fiche de Pixel.
 fn photos() -> Cards {
     vec![(
         "Application par défaut".into(),
         vec![Row::button("Images", "Définir par défaut", Btn::Secondary, || {
             i18n::settings::open(&format!("ms-settings:defaultapps?registeredAppUser={}", i18n::imgview::REGISTERED_NAME));
         })
-        .hint("Windows réserve ce choix à l'utilisateur : choisissez Oxyde Pixel pour chaque type d'image.")
+        .hint("Windows réserve ce choix à l'utilisateur : choisissez Pixel pour chaque type d'image.")
         .enabled(photos_dir().join("oxyde-photos.exe").is_file() || PREVIEW.load(Relaxed))],
     )]
 }

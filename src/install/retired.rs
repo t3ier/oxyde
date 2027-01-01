@@ -300,7 +300,7 @@ fn restore_folder_bindings() -> Result<(), String> {
 }
 
 /// taskkill rend la main avant que Windows (ou un antivirus) ait libéré l'exécutable : quelques essais, comme `put`.
-fn remove_dir(dir: &Path) -> Result<(), String> {
+pub(crate) fn remove_dir(dir: &Path) -> Result<(), String> {
     let mut r = fs::remove_dir_all(dir);
     for _ in 0..30 {
         if r.is_ok() || !dir.exists() {

@@ -62,6 +62,13 @@ pub fn mouse_down(x: i32, y: i32) {
     });
 }
 
+/// Le second de deux clics rapprochés ne compte que sur les boutons qu'on répète : ailleurs, la page vient de changer sous la souris.
+pub fn double_click(x: i32, y: i32) {
+    if matches!(app::with(|a| hit(a, x, y).and_then(|n| act_of(a, n))).flatten(), Some(Act::Month(_) | Act::Format(_))) {
+        mouse_down(x, y);
+    }
+}
+
 pub fn mouse_up(x: i32, y: i32) {
     let clicked = app::with(|a| {
         // SAFETY: capture prise à l'enfoncement.
@@ -85,7 +92,10 @@ pub fn mouse_up(x: i32, y: i32) {
         (hit(a, x, y) == Some(n)).then(|| act_of(a, n)).flatten()
     })
     .flatten();
-    app::with(App::drop_empty_field);
+    app::with(|a| {
+        a.drop_empty_field();
+        a.leave_date();
+    });
     if let Some(act) = clicked {
         actions::run(act);
     }

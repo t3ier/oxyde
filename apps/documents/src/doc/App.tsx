@@ -121,7 +121,7 @@ export default function App() {
   }, [edition.remplacer]);
 
   // ---- Enregistrement (edition.ts) ------------------------------------------
-  const { save, saving, savedAt, setSavedAt, echec } = useEnregistrement(sessionRef, edition, notify, message);
+  const { save, saveTout, saving, savedAt, setSavedAt, echec } = useEnregistrement(sessionRef, edition, notify, message);
 
   // ---- Bibliothèque ---------------------------------------------------------
   // écrite 400 ms après la dernière modification ; une écriture en attente est faite tout de suite
@@ -151,10 +151,13 @@ export default function App() {
   const ouvrirSession = useCallback(
     (s: Session, a: Audit, { savedAt, page }: { savedAt: string | null; page?: string }) => {
       setSession(s);
+      // lue avant le prochain rendu quand plusieurs fichiers s'ouvrent à la suite
+      sessionRef.current = s;
       replaceAudit(a);
       setDirty(false);
       setSavedAt(savedAt);
       if (page) setSelected(page);
+      setModal((m) => (m === 'new' ? null : m));
     },
     [replaceAudit],
   );
@@ -167,6 +170,12 @@ export default function App() {
       try {
         const res = await window.api.openAudit(file ?? null);
         if (!res) return;
+        if (sessionRef.current) {
+          // un autre document s'est ouvert pendant que la boîte « Ouvrir » attendait
+          await window.api.closeAudit(res.sessionId).catch(() => {});
+          notify("Un document est déjà ouvert : revenez à l'accueil pour en ouvrir un autre.", 'error');
+          return;
+        }
         const a = normalizeAudit(res.audit);
         // « nombre » de Serveur physique, Switch et Impression converti en exemplaires (fonction.ts)
         convertirNombresAudit(a);
@@ -179,8 +188,11 @@ export default function App() {
     [notify, replaceAudit],
   );
 
+  // ouvertures demandées à l'application, l'une après l'autre : deux fichiers ouverts ensemble dans
+  // l'Explorateur ne se croisent pas, et rien ne s'ouvre avant la fin de `init`
+  const ouvertures = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
-    window.api
+    ouvertures.current = window.api
       .init()
       .then((b) => {
         setBoot({ config: b.config, recents: b.recents, dataDir: b.dataDir, version: b.version });
@@ -189,7 +201,7 @@ export default function App() {
         setConstatDefs(b.constats);
         // avis durable (jusqu'à sa fermeture) : l'ancienne bibliothèque reste récupérable
         if (b.libraryUpdate) setMajBibliotheque(b.libraryUpdate);
-        if (b.startupFile) void openFile(b.startupFile);
+        if (b.startupFile) return openFile(b.startupFile);
       })
       .catch((e) => setFatal(message(e)));
   }, [openFile, notify]);
@@ -290,50 +302,55 @@ export default function App() {
     };
   }, [more]);
 
+  /** Écrit tout ce qui attend ; si l'écriture est refusée, demande s'il faut y renoncer. Faux : on reste. */
+  const toutEcrireOuRenoncer = useCallback(
+    async (quitter: boolean) => {
+      await viderBibliotheque();
+      const ecrit = await saveTout();
+      if (ecrit && !biblioEnEchec.current) return true;
+      return confirmer({
+        title: quitter ? 'Quitter sans enregistrer ?' : 'Fermer sans enregistrer ?',
+        message: "L'enregistrement a échoué : les dernières modifications seront définitivement perdues.",
+        confirmLabel: quitter ? 'Quitter sans enregistrer' : 'Fermer sans enregistrer',
+        cancelLabel: quitter ? "Rester dans l'application" : 'Garder le document ouvert',
+        danger: true,
+      });
+    },
+    [saveTout, viderBibliotheque],
+  );
+
   // Fermeture de la fenêtre : on enregistre d'abord
   useEffect(
     () =>
       window.api.onRequestClose(async () => {
-        await viderBibliotheque();
-        if (biblioEnEchec.current || (dirtyRef.current && sessionRef.current)) {
-          const ecrit = !(dirtyRef.current && sessionRef.current) || (await save());
-          if (!ecrit || biblioEnEchec.current) {
-            window.api.closeHold();
-            const quit = await confirmer({
-              title: 'Quitter sans enregistrer ?',
-              message: "L'enregistrement a échoué : les dernières modifications seront définitivement perdues.",
-              confirmLabel: 'Quitter sans enregistrer',
-              cancelLabel: "Rester dans l'application",
-              danger: true,
-            });
-            if (!quit) return;
-          }
-        }
-        window.api.closeNow();
+        if (await toutEcrireOuRenoncer(true)) window.api.closeNow();
       }),
-    [save, viderBibliotheque],
+    [toutEcrireOuRenoncer],
   );
 
   // ligne du haut de la fenêtre (index.html), où vont les outils du document ouvert
   const outils = useMemo(() => document.getElementById('outils-page'), []);
 
-  /** Revient à l'accueil : ce qui attend est écrit d'abord, rien n'est fermé si l'écriture échoue. */
-  const fermerDocument = async () => {
+  /** Revient à l'accueil, ce qui attend écrit d'abord. Faux : le document reste ouvert. */
+  const fermerDocument = async (): Promise<boolean> => {
     const ouverte = sessionRef.current;
-    if (!ouverte) return;
-    await viderBibliotheque();
-    if (dirtyRef.current && !(await save())) return;
+    if (!ouverte) return true;
+    if (!(await toutEcrireOuRenoncer(false))) return false;
     await window.api.closeAudit(ouverte.sessionId).catch(() => {});
     setSession(null);
     replaceAudit(null);
     setDirty(false);
     setSelected(INFO_ID);
     sessionRef.current = null;
+    return true;
   };
 
   // un fichier ouvert depuis l'Explorateur : le document en cours est d'abord enregistré et fermé
   const ouvrirAilleurs = useRef<(f: string) => void>(() => {});
-  ouvrirAilleurs.current = (f) => void fermerDocument().then(() => openFile(f));
+  ouvrirAilleurs.current = (f) =>
+    void (ouvertures.current = ouvertures.current.then(async () => {
+      if (await fermerDocument()) await openFile(f);
+    }));
   useEffect(() => window.api.onOpenFile((f) => ouvrirAilleurs.current(f)), []);
 
   // ---- Actions --------------------------------------------------------------
@@ -478,8 +495,9 @@ export default function App() {
                 const a = createAudit(boot.config, input);
                 const s = await window.api.newAudit(a);
                 if (!s) return; // « Enregistrer sous » annulé : la boîte reste ouverte avec sa saisie
+                // un fichier ouvert depuis l'Explorateur pendant que la boîte attendait
+                if (!(await fermerDocument())) return void window.api.closeAudit(s.sessionId).catch(() => {});
                 ouvrirSession(s, a, { savedAt: new Date().toISOString(), page: INFO_ID });
-                setModal(null);
               } catch (e) {
                 notify(`Création impossible : ${message(e)}`, 'error');
               }

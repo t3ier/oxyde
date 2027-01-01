@@ -74,7 +74,7 @@ pub fn creer(chemins: &Chemins, sessions: &Sessions, audit: &Json, destination: 
 /// [`creer`], les deux verrous déjà pris par l'appelant.
 fn creer_verrouille(chemins: &Chemins, sessions: &Sessions, audit: &Json, destination: &Path) -> Resultat<SessionCreee> {
     meta(audit)?;
-    let fichier = avec_extension(destination);
+    let fichier = destination_confirmee(destination);
     if sessions.fichier_ouvert(&fichier) {
         return Err(Erreur::message(messages::FICHIER_OUVERT));
     }
@@ -157,7 +157,8 @@ pub fn enregistrer(chemins: &Chemins, sessions: &Sessions, identifiant: &str, au
 /// session **avant** que la boîte ne s'ouvre.
 pub fn chemin_propose_copie(chemins: &Chemins, sessions: &Sessions, identifiant: &str, audit: &Json) -> Resultat<PathBuf> {
     if let Some(fichier) = sessions.obtenir(identifiant)?.fichier {
-        return Ok(fichier);
+        // avec l'extension écrite à la fin : la boîte de Windows demande s'il faut remplacer ce nom-là
+        return Ok(avec_extension(&fichier));
     }
     let client = meta(audit)?.get("clientName");
     // safeName(x) commence par `String(x || '')` : un client absent donne « Audit »
@@ -168,13 +169,11 @@ pub fn chemin_propose_copie(chemins: &Chemins, sessions: &Sessions, identifiant:
 /// Commande `audit_save_as` après le choix du fichier (01 § 3.5) : ajoute `.audit` si le nom
 /// ne finit pas ainsi (sans tenir compte de la casse) et écrit l'archive.
 ///
-/// c'est une **copie**. La session reste sur l'audit du dossier du client : les
-/// enregistrements suivants y vont toujours (dans Audit, la session basculait sur la copie, que
-/// le Hub refuserait ensuite de rouvrir).
+/// C'est une **copie** : la session reste sur le fichier ouvert, où vont les enregistrements suivants.
 pub fn enregistrer_sous(sessions: &Sessions, identifiant: &str, audit: &Json, destination: &Path) -> Resultat<Enregistre> {
     let _un_enregistrement_a_la_fois = session::verrou_des_dossiers();
     let session = sessions.obtenir(identifiant)?;
-    let fichier = avec_extension(destination);
+    let fichier = destination_confirmee(destination);
     audit_fichier::ecrire(&session.dossier, audit, &fichier)?;
     Ok(enregistre(&fichier))
 }
@@ -219,6 +218,17 @@ fn avec_extension(destination: &Path) -> PathBuf {
     PathBuf::from(complet)
 }
 
+/// Fichier à écrire pour le choix de l'utilisateur. La boîte de Windows n'a demandé confirmation que
+/// pour le nom choisi : si l'extension ajoutée désigne un autre fichier déjà là, un nom libre est pris.
+fn destination_confirmee(destination: &Path) -> PathBuf {
+    let fichier = avec_extension(destination);
+    if fichier == destination || !fichier.exists() {
+        return fichier;
+    }
+    let base = fichier.file_stem().unwrap_or_default().to_string_lossy();
+    fichiers::chemin_unique(fichier.parent().unwrap_or(Path::new("")), &base, POINT_AUDIT)
+}
+
 /// Écrit l'archive, place l'audit en tête des récents, date l'enregistrement.
 fn ecrire_et_noter(chemins: &Chemins, dossier_session: &Path, audit: &Json, fichier: &Path) -> Resultat<Enregistre> {
     audit_fichier::ecrire(dossier_session, audit, fichier)?;
@@ -234,4 +244,77 @@ fn noter_dans_les_recents(_chemins: &Chemins, _fichier: &Path, _audit: &Json) {}
 
 fn enregistre(fichier: &Path) -> Enregistre {
     Enregistre { path: fichiers::texte_chemin(fichier), saved_at: fichiers::maintenant_iso() }
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+    use serde_json::json;
+
+    fn preparer(nom: &str) -> (PathBuf, Chemins, Sessions) {
+        let base = std::env::temp_dir().join(format!("oxyde-documents-{nom}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let chemins = Chemins::depuis_donnees(&base.join("données"), &base.join("temp"));
+        std::fs::create_dir_all(&chemins.sauvegardes).expect("dossier");
+        (base, chemins, Sessions::nouvelle())
+    }
+
+    #[test]
+    fn un_document_et_ses_images_se_relisent_malgre_les_accents() {
+        let (base, chemins, sessions) = preparer("accents");
+        let fichier = base.join("Étude d'été – réseau").join("Çà et là.oxydoc");
+        let creee = nouveau_dans(&chemins, &sessions, &json!({ "meta": {} }), &fichier).expect("création");
+        let image = crate::images::enregistrer(&sessions, &creee.session_id, "svg", b"<svg/>").expect("image");
+        let document = json!({ "meta": { "title": "Œuvre" }, "items": [{ "file": image }] });
+        enregistrer(&chemins, &sessions, &creee.session_id, &document).expect("écriture");
+        sessions.fermer(&creee.session_id);
+        let ouvert = ouvrir(&chemins, &sessions, &fichier).expect("ouverture");
+        assert_eq!(ouvert.audit, document);
+        let dossier = sessions.obtenir(&ouvert.session_id).expect("session").dossier;
+        assert_eq!(std::fs::read(dossier.join(image)).expect("image relue"), b"<svg/>");
+        sessions.fermer_toutes();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn la_copie_d_un_ancien_audit_ne_remplace_pas_un_oxydoc_sans_le_demander() {
+        let (base, chemins, sessions) = preparer("copie");
+        let (ancien, voisin) = (base.join("Rapport.audit"), base.join("Rapport.oxydoc"));
+        let document = json!({ "meta": {} });
+        let id = sessions.creer(&chemins, Some(&ancien)).expect("session");
+        std::fs::write(&voisin, "un autre document").expect("voisin");
+        assert_eq!(chemin_propose_copie(&chemins, &sessions, &id, &document).expect("nom"), voisin);
+        // « Rapport » ou « Rapport.audit » saisi à la main : la boîte n'a rien demandé pour le .oxydoc
+        for choisi in [&ancien, &base.join("Rapport")] {
+            let copie = enregistrer_sous(&sessions, &id, &document, choisi).expect("copie");
+            assert!(Path::new(&copie.path) != voisin && Path::new(&copie.path).is_file());
+        }
+        assert_eq!(std::fs::read(&voisin).expect("voisin"), b"un autre document");
+        // le nom confirmé dans la boîte est bien remplacé
+        assert_eq!(Path::new(&enregistrer_sous(&sessions, &id, &document, &voisin).expect("copie").path), voisin);
+        sessions.fermer_toutes();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn fichier_en_lecture_seule_refuse_et_fichier_disparu_recree() {
+        let (base, chemins, sessions) = preparer("lecture-seule");
+        let fichier = base.join("a.oxydoc");
+        let id = nouveau_dans(&chemins, &sessions, &json!({ "meta": {} }), &fichier).expect("création").session_id;
+        let avant = std::fs::read(&fichier).expect("lu");
+        let mut droits = std::fs::metadata(&fichier).expect("droits").permissions();
+        droits.set_readonly(true);
+        std::fs::set_permissions(&fichier, droits.clone()).expect("droits");
+        let suite = json!({ "meta": { "title": "suite" } });
+        assert!(enregistrer(&chemins, &sessions, &id, &suite).is_err());
+        assert_eq!(std::fs::read(&fichier).expect("lu"), avant);
+        #[allow(clippy::permissions_set_readonly_false)]
+        droits.set_readonly(false);
+        std::fs::set_permissions(&fichier, droits).expect("droits");
+        std::fs::remove_file(&fichier).expect("suppression");
+        enregistrer(&chemins, &sessions, &id, &suite).expect("recréé");
+        assert!(fichier.is_file());
+        sessions.fermer_toutes();
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

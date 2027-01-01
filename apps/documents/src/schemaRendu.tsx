@@ -5,6 +5,7 @@
 // (lue dans tokens.css, l'image ne dépend d'aucune feuille). L'éditeur y ajoute seulement ce qui se
 // manipule (`editeur` : focus, sélection, prises des liaisons, coin des zones) ; ses états
 // (survol, choisi, focus) sont dans composants.css. L'export ne peut donc pas diverger de l'écran.
+import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { Icone } from './composants/Icone';
@@ -81,14 +82,14 @@ interface Legende extends Rect {
   lignes: LigneLegende[];
 }
 const LEGENDE = { marge: 12, titre: 24, ligne: 20, echantillon: 28 };
-/** Ce qui est dessiné hors légende : zones et boîtes libres ; nul pour un schéma vide. */
-function contenu(s: Schema): Rect | null {
-  const rs = [...s.zones.map((z) => cadreZone(s, z)), ...s.noeuds.filter((n) => !hoteDe(s, n)).map((n) => cadre(n, s))];
+/** Ce qui est dessiné hors légende : zones, boîtes libres et `autour` (le reste de la page) ; nul si tout est vide. */
+function contenu(s: Schema, autour?: Rect | null): Rect | null {
+  const rs = [...(autour ? [autour] : []), ...s.zones.map((z) => cadreZone(s, z)), ...s.noeuds.filter((n) => !hoteDe(s, n)).map((n) => cadre(n, s))];
   return rs.length ? englobe(rs) : null;
 }
 /** La légende du schéma, posée sous ce qui est dessiné ; nulle s'il n'y a ni liaison, ni VLAN, ni zone d'une nature. */
-function legende(s: Schema): Legende | null {
-  const c = contenu(s);
+function legende(s: Schema, autour?: Rect | null): Legende | null {
+  const c = contenu(s, autour);
   if (!c) return null;
   const types = TYPES_LIEN.filter((t) => s.liens.some((l) => l.type === t.id));
   const zones = GENRES_ZONE.filter((g) => g.id !== 'libre' && s.zones.some((z) => z.genre === g.id));
@@ -107,10 +108,10 @@ function legende(s: Schema): Legende | null {
   return { x: c.x, y: c.y + c.h + MARGE, l, h, lignes };
 }
 /** Tout ce qui est dessiné (légende comprise), avec la marge de l'export ; nul pour un schéma vide. */
-export function cadrage(s: Schema): Rect | null {
-  const c = contenu(s);
+export function cadrage(s: Schema, autour?: Rect | null): Rect | null {
+  const c = contenu(s, autour);
   if (!c) return null;
-  const lg = legende(s);
+  const lg = legende(s, autour);
   const r = englobe(lg ? [c, lg] : [c]);
   return { x: Math.floor(r.x - MARGE_CADRE), y: Math.floor(r.y - MARGE_CADRE), l: Math.ceil(r.l + 2 * MARGE_CADRE), h: Math.ceil(r.h + 2 * MARGE_CADRE) };
 }
@@ -118,7 +119,6 @@ export function cadrage(s: Schema): Rect | null {
 /** Ce que l'éditeur ajoute au dessin : ce qui est choisi, l'équipement d'où part une liaison. */
 interface EtatEditeur {
   selection: string[];
-  choix: string | null;
   liaison: string | null;
 }
 
@@ -127,13 +127,23 @@ interface EtatEditeur {
  * d'abord), liaisons, boîtes, liaisons vers une machine virtuelle et petites boîtes des machines
  * virtuelles, ports et étiquettes des liaisons (par-dessus tout, jamais cachés), légende.
  */
-export function DessinSchema({ schema: s, couleurs: c = COULEURS_ECRAN, editeur }: { schema: Schema; couleurs?: Couleurs; editeur?: EtatEditeur }) {
+export function DessinSchema({ schema: s, couleurs: c = COULEURS_ECRAN, editeur, fonds = [], traits, autour }: {
+  schema: Schema;
+  couleurs?: Couleurs;
+  editeur?: EtatEditeur;
+  /** Autres fonds de la page (pièces…), empilés avec les zones, du plus grand au plus petit. */
+  fonds?: { r: Rect; dessin: ReactNode }[];
+  /** Autres traits de la page, sous les boîtes comme les liaisons. */
+  traits?: ReactNode;
+  /** Ce qu'occupe le reste de la page : la légende se pose dessous. */
+  autour?: Rect | null;
+}) {
   const parId = new Map(s.noeuds.map((n) => [n.id, n]));
   const dansUnServeur = s.noeuds.filter((n) => hoteDe(s, n));
   const libres = s.noeuds.filter((n) => !hoteDe(s, n));
   const versVm = new Set(dansUnServeur.map((n) => n.id));
-  const choix = editeur?.choix ?? null;
-  const zones = s.zones.map((z) => ({ z, r: cadreZone(s, z) })).sort((a, b) => b.r.l * b.r.h - a.r.l * a.r.h);
+  const choisi = (id: string) => editeur?.selection.includes(id) || undefined;
+  const zones = [...fonds.map((f) => ({ ...f, z: null })), ...s.zones.map((z) => ({ z, r: cadreZone(s, z), dessin: null }))].sort((a, b) => b.r.l * b.r.h - a.r.l * a.r.h);
 
   /** Trait d'une liaison, d'un centre de boîte à l'autre (sous les boîtes). */
   const trait = (l: Lien) => {
@@ -143,7 +153,7 @@ export function DessinSchema({ schema: s, couleurs: c = COULEURS_ECRAN, editeur 
     const st = STYLES_LIEN[l.type];
     const ligne = { x1: r1(ca.x), y1: r1(ca.y), x2: r1(cb.x), y2: r1(cb.y) };
     return (
-      <g key={l.id} className="uc-schema__lien" data-lien={l.id} data-type={l.type} aria-current={(editeur && choix === l.id) || undefined}>
+      <g key={l.id} className="uc-schema__lien" data-lien={l.id} data-type={l.type} aria-current={choisi(l.id)}>
         <line className="uc-schema__trait" {...ligne} stroke={c(st.couleur)} strokeWidth={st.epaisseur} strokeDasharray={st.tirets} />
         {st.double && <line className="uc-schema__creux" {...ligne} stroke={c('fond')} strokeWidth={st.epaisseur - 3} />}
         {/* trait large et invisible : la liaison se choisit sans viser au pixel */}
@@ -235,16 +245,16 @@ export function DessinSchema({ schema: s, couleurs: c = COULEURS_ECRAN, editeur 
     );
   };
 
-  const lg = legende(s);
+  const lg = legende(s, autour);
   return (
     <g className="uc-schema__dessin" fontFamily={c('police')}>
-      {zones.map(({ z, r }) => (
+      {zones.map(({ z, r, dessin }) => !z ? dessin : (
         <g
           key={z.id}
           className="uc-schema__zone"
           data-zone={z.id}
           data-genre={z.genre}
-          {...(editeur ? { tabIndex: 0, role: 'button', 'aria-label': `Zone ${z.nom || 'sans nom'}`, 'aria-current': choix === z.id || undefined } : {})}
+          {...(editeur ? { tabIndex: 0, role: 'button', 'aria-label': `Zone ${z.nom || 'sans nom'}`, 'aria-current': choisi(z.id) } : {})}
         >
           <rect x={r.x} y={r.y} width={r.l} height={r.h} rx={6} fill={c(`schema-zone-${z.genre}-fond`)} stroke={c(`schema-zone-${z.genre}`)} strokeWidth={1} />
           {/* bandeau du titre, coins du haut arrondis comme la zone */}
@@ -256,6 +266,7 @@ export function DessinSchema({ schema: s, couleurs: c = COULEURS_ECRAN, editeur 
         </g>
       ))}
       {/* les liaisons ordinaires sous les boîtes ; celles d'une machine virtuelle (dans son serveur) par-dessus les serveurs, jusqu'à sa petite boîte */}
+      {traits}
       {s.liens.filter((l) => !versVm.has(l.a) && !versVm.has(l.b)).map(trait)}
       {libres.map((n) => boite(n, false))}
       {s.liens.filter((l) => versVm.has(l.a) || versVm.has(l.b)).map(trait)}

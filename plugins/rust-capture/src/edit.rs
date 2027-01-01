@@ -76,6 +76,41 @@ impl Shape {
     }
 }
 
+/// Défaire et rétablir, par états complets : une suppression se défait comme un ajout.
+#[derive(Default)]
+pub struct History {
+    undo: Vec<Vec<Shape>>,
+    redo: Vec<Vec<Shape>>,
+}
+
+impl History {
+    /// À appeler avant un changement.
+    pub fn note(&mut self, shapes: &[Shape]) {
+        self.undo.push(shapes.to_vec());
+        self.redo.clear();
+    }
+
+    pub fn undo(&mut self, shapes: &mut Vec<Shape>) {
+        if let Some(before) = self.undo.pop() {
+            self.redo.push(std::mem::replace(shapes, before));
+        }
+    }
+
+    pub fn redo(&mut self, shapes: &mut Vec<Shape>) {
+        if let Some(after) = self.redo.pop() {
+            self.undo.push(std::mem::replace(shapes, after));
+        }
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+}
+
 /// Ce que le dessin a besoin de savoir : l'échelle de l'écran.
 #[derive(Clone, Copy)]
 pub struct Ctx {
@@ -366,7 +401,7 @@ fn box_blur(buf: &mut [u8], w: usize, h: usize, rad: usize) {
     let mut line = vec![[0u8; 4]; w.max(h)];
     let mut pass = |buf: &mut [u8], n: usize, count: usize, at: &dyn Fn(usize, usize) -> usize| {
         for k in 0..count {
-            for i in 0..n { let o = at(k, i); line[i].copy_from_slice(&buf[o..o + 4]); }
+            for (i, px) in line.iter_mut().enumerate().take(n) { let o = at(k, i); px.copy_from_slice(&buf[o..o + 4]); }
             for ch in 0..4 {
                 let get = |i: isize| line[i.clamp(0, n as isize - 1) as usize][ch] as u32;
                 let mut sum: u32 = (-(rad as isize)..=rad as isize).map(get).sum();
@@ -397,6 +432,31 @@ mod tests {
         }
         assert!(h.tool() == Tool::Highlight);
         assert!(Tool::Highlight.has_color() && !Tool::Highlight.has_width() && !Tool::Highlight.has_fill());
+    }
+
+    #[test]
+    fn a_deleted_shape_comes_back_when_undone() {
+        let step = |x| Shape { kind: Kind::Step(POINT { x, y: 0 }), color: 0, width: 4, fill: false, size: 16 };
+        let xs = |v: &[Shape]| v.iter().map(|s| match s.kind { Kind::Step(p) => p.x, _ => -1 }).collect::<Vec<_>>();
+        let (mut h, mut v) = (History::default(), vec![]);
+        for x in [1, 2, 3] {
+            h.note(&v);
+            v.push(step(x));
+        }
+        h.note(&v);
+        v.remove(0);
+        h.undo(&mut v);
+        assert_eq!(xs(&v), [1, 2, 3]);
+        h.undo(&mut v);
+        assert_eq!(xs(&v), [1, 2]);
+        h.redo(&mut v);
+        h.redo(&mut v);
+        assert_eq!(xs(&v), [2, 3]);
+        assert!(h.can_undo() && !h.can_redo());
+        h.note(&v);
+        v.clear();
+        h.undo(&mut v);
+        assert_eq!(xs(&v), [2, 3]);
     }
 
     #[test]

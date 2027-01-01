@@ -15,10 +15,15 @@ pub(crate) mod update;
 pub(crate) use {running::*, retired::*, home::*, photos::*, session::*, tools::*};
 
 pub(crate) fn out(prog: &str, args: &[&str]) -> Result<String, String> {
+    out_within(prog, args, std::time::Duration::from_secs(180))
+}
+
+/// Comme `out`, pour ce qui peut durer (téléchargement, nettoyage) : l'outil est arrêté après `limit`.
+pub(crate) fn out_within(prog: &str, args: &[&str], limit: std::time::Duration) -> Result<String, String> {
     // reg.exe: HKCU means the signed-in user's, not the elevated account's (see session.rs)
     let owned: Vec<String> = if prog == "reg" { i18n::reg::user_args(args) } else { args.iter().map(|a| a.to_string()).collect() };
     let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
-    let o = oxyde_common::exec::run_hidden_timeout(prog, &refs, std::time::Duration::from_secs(180)).map_err(|e| format!("{prog}: {e}"))?;
+    let o = oxyde_common::exec::run_hidden_timeout(prog, &refs, limit).map_err(|e| format!("{prog}: {e}"))?;
     if o.status.success() {
         Ok(String::from_utf8_lossy(&o.stdout).into_owned())
     } else {
@@ -28,7 +33,7 @@ pub(crate) fn out(prog: &str, args: &[&str]) -> Result<String, String> {
 
 /// Un programme de ce nom tourne-t-il ? (pour le relancer après sa mise à jour)
 pub(crate) fn is_running(exe: &str) -> bool {
-    out("tasklist", &["/fi", &format!("imagename eq {exe}"), "/nh"]).is_ok_and(|o| o.to_lowercase().contains(&exe.to_lowercase()))
+    !oxyde_common::proc::pids(exe).is_empty()
 }
 
 pub(crate) fn run(prog: &str, args: &[&str]) -> Result<(), String> {
@@ -53,14 +58,52 @@ pub(crate) fn start_lnk(name: &str) -> PathBuf {
     program_data().join(format!(r"Microsoft\Windows\Start Menu\Programs\{name}.lnk"))
 }
 
-/// Le script PowerShell du raccourci. Une apostrophe dans un chemin (« Capture d'écran ») se double, sinon la chaîne se ferme trop tôt.
-fn shortcut_script(lnk: &Path, target: &Path, args: &str) -> String {
-    let q = |s: &str| s.replace('\'', "''");
-    format!("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath='{}'; $s.Arguments='{}'; $s.Save()", q(&lnk.display().to_string()), q(&target.display().to_string()), q(args))
+/// Les anciens noms des raccourcis : (nom actuel, ancien nom). Retirés quand le nouveau est créé, et à la désinstallation.
+const OLD_LNK: [(&str, &str); 6] = [
+    ("Snap", "Capture d'écran"),
+    ("Blueprint", "Diagrammes"),
+    ("DocForge", "Documents techniques"),
+    ("Pilot", "Gestion de projets"),
+    ("Pixel", "Oxyde Photos"),
+    ("Pixel", "Oxyde Pixel"),
+];
+
+/// Un `.lnk` contient le chemin de sa cible, en ANSI ou en UTF-16 : suffit pour ne pas retirer le raccourci d'un autre programme.
+fn lnk_targets(lnk: &[u8], exe: &str) -> bool {
+    let low: Vec<u8> = lnk.to_ascii_lowercase();
+    let ansi = exe.to_ascii_lowercase().into_bytes();
+    let utf16: Vec<u8> = ansi.iter().flat_map(|&b| [b, 0]).collect();
+    low.windows(ansi.len()).any(|w| w == ansi) || low.windows(utf16.len()).any(|w| w == utf16)
 }
 
-pub(crate) fn shortcut(lnk: &Path, target: &Path, args: &str) -> Result<(), String> {
-    run("powershell", &["-NoProfile", "-Command", &shortcut_script(lnk, target, args)])
+/// Retire les raccourcis que `name` a portés avant, s'ils visent bien `exe`.
+pub(crate) fn remove_old_shortcuts(name: &str, exe: &str) {
+    for (_, old) in OLD_LNK.iter().filter(|(now, _)| *now == name) {
+        let lnk = start_lnk(old);
+        if fs::read(&lnk).is_ok_and(|b| lnk_targets(&b, exe)) {
+            let _ = fs::remove_file(lnk);
+        }
+    }
+}
+
+/// Le script PowerShell du raccourci. Dossier de travail : celui de l'utilisateur, car un programme ouvert depuis l'application en hérite
+/// et empêcherait de supprimer un dossier de Program Files. Sans « Stop », une propriété refusée laisserait un raccourci faux et un code de retour 0. Une apostrophe dans un chemin (« Capture d'écran ») se double, sinon la chaîne se ferme trop tôt.
+fn shortcut_script(lnk: &Path, target: &Path, description: &str) -> String {
+    let q = |s: &str| s.replace('\'', "''");
+    let exe = q(&target.display().to_string());
+    format!("$ErrorActionPreference='Stop'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath='{exe}'; $s.Arguments=''; $s.WorkingDirectory='%USERPROFILE%'; $s.IconLocation='{exe},0'; $s.Description='{}'; $s.Save()", q(&lnk.display().to_string()), q(description))
+}
+
+/// Crée (ou refait) le raccourci « name » du menu Démarrer, vérifie qu'il existe, puis retire ses anciens noms.
+pub(crate) fn shortcut(name: &str, target: &Path) -> Result<(), String> {
+    let lnk = start_lnk(name);
+    let description = PLUGINS.iter().find(|p| p.label == name).map_or("Réglages de Windows et applications Oxyde.", |p| p.desc);
+    run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &shortcut_script(&lnk, target, description)])?;
+    if !fs::read(&lnk).is_ok_and(|b| lnk_targets(&b, &target.file_name().unwrap_or_default().to_string_lossy())) {
+        return Err(format!("{} : absent ou incorrect après sa création", lnk.display()));
+    }
+    remove_old_shortcuts(name, &target.file_name().unwrap_or_default().to_string_lossy());
+    Ok(())
 }
 
 pub(crate) fn log(s: &str) {
@@ -73,14 +116,20 @@ pub(crate) fn log(s: &str) {
 }
 
 /// Copies over an exe that was just killed: taskkill returns before Windows (or an antivirus scan) releases the file, so retry ~6 s.
+/// Par un fichier voisin puis un renommage : un disque plein ne laisse pas un exe tronqué à la place de celui qui marchait.
 pub(crate) fn put(src: &Path, dst: &Path) -> Result<(), String> {
-    let mut r = fs::copy(src, dst).map(|_| ());
+    let stage = PathBuf::from(format!("{}.new", dst.display()));
+    let copy = || fs::copy(src, &stage).and_then(|_| fs::rename(&stage, dst));
+    let mut r = copy();
     for _ in 0..30 {
         if !matches!(&r, Err(e) if e.raw_os_error() == Some(32) || e.raw_os_error() == Some(5)) {
             break;
         }
         thread::sleep(std::time::Duration::from_millis(200));
-        r = fs::copy(src, dst).map(|_| ());
+        r = copy();
+    }
+    if r.is_err() {
+        let _ = fs::remove_file(&stage);
     }
     r.map_err(|e| format!("{}: {e}", dst.display()))
 }
@@ -249,5 +298,41 @@ mod shortcut_tests {
     fn an_apostrophe_in_the_name_does_not_close_the_string() {
         let s = shortcut_script(Path::new(r"C:\Menu\Capture d'écran.lnk"), Path::new(r"C:\Program Files\capture\capture.exe"), "");
         assert!(s.contains("Capture d''écran.lnk'"), "{s}");
+    }
+
+    #[test]
+    fn a_shortcut_has_its_folder_its_icon_and_stops_at_the_first_error() {
+        let s = shortcut_script(Path::new(r"C:\Menu\Snap.lnk"), Path::new(r"C:\Program Files\capture\capture.exe"), "Capture d'écran.");
+        for part in ["$ErrorActionPreference='Stop'", r"$s.WorkingDirectory='%USERPROFILE%'", r"$s.IconLocation='C:\Program Files\capture\capture.exe,0'", "$s.Description='Capture d''écran.'", "$s.Arguments=''"] {
+            assert!(s.contains(part), "{part} : {s}");
+        }
+    }
+
+    #[test]
+    fn old_names_are_removed_only_when_they_point_to_our_program() {
+        let utf16: Vec<u8> = r"C:\Program Files\oxyde-photos\Oxyde-Photos.exe".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert!(lnk_targets(&utf16, "oxyde-photos.exe"));
+        assert!(lnk_targets(br"xxC:\Program Files\oxyde-photos\oxyde-photos.exe", "oxyde-photos.exe"));
+        assert!(!lnk_targets(br"C:\Autre\diagrammes-pro.exe", "diagrammes.exe"));
+        assert!(!lnk_targets(b"", "diagrammes.exe"));
+        for (now, old) in OLD_LNK {
+            assert!(PLUGINS.iter().any(|p| !p.module && p.label == now), "{now}");
+            assert!(!PLUGINS.iter().any(|p| p.label == old), "{old} est encore un nom en service");
+        }
+    }
+
+    #[test]
+    fn a_failed_copy_keeps_the_working_program() {
+        let d = env::temp_dir().join(format!("oxyde-put-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let (new, dst) = (d.join("nouveau"), d.join("a.exe"));
+        fs::write(&dst, "ancien").unwrap();
+        assert!(put(&new, &dst).is_err(), "source absente");
+        assert_eq!(fs::read_to_string(&dst).unwrap(), "ancien");
+        fs::write(&new, "neuf").unwrap();
+        put(&new, &dst).unwrap();
+        assert_eq!(fs::read_to_string(&dst).unwrap(), "neuf");
+        assert!(!d.join("a.exe.new").exists());
+        fs::remove_dir_all(&d).unwrap();
     }
 }

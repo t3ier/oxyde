@@ -23,7 +23,6 @@ use std::{
     env, fs,
     io::Write,
     mem::{size_of, zeroed},
-    os::windows::process::CommandExt,
     path::{Path, PathBuf},
     ptr::{null, null_mut},
     sync::{
@@ -151,7 +150,7 @@ const PLUGINS: &[Plugin] = &[
         module: false,
         desc: "Schémas, organigrammes, réseaux et plans, exportés en PDF ou image.",
         info: Info {
-            brings: &["Des formes à glisser et des liaisons qui les suivent : organigrammes, réseaux, plans", "Plusieurs pages, export PDF, PNG et SVG, reprise d'un schéma réseau", "Des fichiers libres : ouverts et enregistrés où vous voulez"],
+            brings: &["Équipements réseau, zones, VLAN et formes libres mélangés sur la même page", "Des liaisons qui suivent ce qu'elles relient ; plusieurs pages, export PDF, PNG et SVG", "Des fichiers libres : ouverts et enregistrés où vous voulez"],
             enables: &["Un raccourci « Blueprint » dans le menu Démarrer", "L'ouverture des fichiers .oxydiag"],
             replaces: &["Rien : aucune application de Windows n'est remplacée"],
             cautions: &["Un diagramme jamais enregistré est gardé en brouillon sur ce PC"],
@@ -206,7 +205,7 @@ const PLUGINS: &[Plugin] = &[
         desc: "Visionneuse d'images très légère, pour ouvrir vos photos instantanément.",
         info: Info {
             brings: &["Une visionneuse d'images très légère : JPEG, PNG, GIF animé, WebP, HEIC, TIFF, BMP", "Zoom, rotation, plein écran, images précédente et suivante du dossier"],
-            enables: &["Oxyde Pixel proposé dans « Ouvrir avec » pour les images", "Un raccourci « Oxyde Pixel » dans le menu Démarrer"],
+            enables: &["Pixel proposé dans « Ouvrir avec » pour les images", "Un raccourci « Pixel » dans le menu Démarrer"],
             replaces: &["Rien : l'application Photos de Windows reste en place"],
             cautions: &["Windows 11 interdit de choisir l'application par défaut à votre place", "Pour la choisir : bouton « Définir par défaut » de sa page"],
             undo: &["Désinstaller retire l'inscription, le raccourci et le fichier", "Si elle était l'application par défaut, Windows demandera laquelle utiliser"],

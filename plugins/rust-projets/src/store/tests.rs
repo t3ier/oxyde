@@ -19,6 +19,10 @@ fn data_round_trips_and_a_broken_file_is_set_aside() {
     fs::write(d.join("projets.json"), "{cassé").unwrap();
     assert!(load(&d).is_err());
     assert_eq!(fs::read_to_string(d.join("projets-illisible.json")).unwrap(), "{cassé");
+    fs::write(d.join("projets.json"), "[encore").unwrap();
+    assert!(load(&d).is_err());
+    assert_eq!(fs::read_to_string(d.join("projets-illisible.json")).unwrap(), "{cassé", "le premier mis de côté est gardé");
+    assert_eq!(fs::read_to_string(d.join("projets-illisible (2).json")).unwrap(), "[encore");
     let _ = fs::remove_dir_all(&d);
 }
 
@@ -63,4 +67,47 @@ fn window_settings_are_kept_within_bounds() {
     fs::write(d.join("fenetre.ini"), "largeur=5\nhauteur=abc\n").unwrap();
     assert_eq!(settings(&d), Settings { pinned: false, w: 400, h: 720 });
     let _ = fs::remove_dir_all(&d);
+}
+
+/// Ouvre un fichier sans rien partager, comme un programme qui le verrouille.
+fn lock(f: &Path, share: u32) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    fs::File::options().read(true).share_mode(share).open(f).unwrap()
+}
+
+#[test]
+fn a_file_held_for_an_instant_does_not_lose_the_changes() {
+    let d = scratch("tenu");
+    save(&d, &Data::default()).unwrap();
+    let held = lock(&d.join("projets.json"), 1);
+    let free = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(70));
+        drop(held);
+    });
+    let data = Data { next_id: 9, ..Default::default() };
+    save(&d, &data).unwrap();
+    free.join().unwrap();
+    assert_eq!(load(&d).unwrap(), data);
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_locked_piece_does_not_prevent_the_backup_and_cut_copies_are_cleared() {
+    let d = scratch("verrou");
+    save(&d, &Data::default()).unwrap();
+    fs::create_dir_all(pieces_dir(&d, 1)).unwrap();
+    for n in ["libre.txt", "tenue.txt"] {
+        fs::write(pieces_dir(&d, 1).join(n), "x").unwrap();
+    }
+    let root = backups_dir(&d);
+    fs::create_dir_all(root.join("2029-12-31.partiel")).unwrap();
+    let held = lock(&pieces_dir(&d, 1).join("tenue.txt"), 0);
+    assert!(backup(&d, "2030-01-01").unwrap());
+    drop(held);
+    let copy = pieces_dir(&root.join("2030-01-01"), 1);
+    assert!(copy.join("libre.txt").is_file() && !copy.join("tenue.txt").exists());
+    assert!(root.join("2030-01-01").join("projets.json").is_file());
+    assert!(!root.join("2029-12-31.partiel").exists());
+    let _ = fs::remove_dir_all(&d);
+    let _ = fs::remove_dir_all(&root);
 }

@@ -21,6 +21,8 @@ export function useEditionAudit(bibliotheque: React.RefObject<RecoTemplate[]>, n
   const auditRef = useRef(audit);
   // augmente à chaque modification : un enregistrement ne marque « enregistré » que s'il n'y en a pas eu d'autre entre-temps
   const revision = useRef(0);
+  // dernière révision écrite dans le fichier
+  const ecrite = useRef(0);
   // Annuler / rétablir : pile d'états de l'audit (les états sont immuables, donc peu coûteux à conserver)
   const undoStack = useRef<Audit[]>([]);
   const redoStack = useRef<Audit[]>([]);
@@ -29,6 +31,7 @@ export function useEditionAudit(bibliotheque: React.RefObject<RecoTemplate[]>, n
 
   const remplacer = useCallback((a: Audit | null) => {
     auditRef.current = a;
+    ecrite.current = revision.current;
     undoStack.current = [];
     redoStack.current = [];
     setAudit(a);
@@ -92,7 +95,13 @@ export function useEditionAudit(bibliotheque: React.RefObject<RecoTemplate[]>, n
   const undo = useCallback(() => travel(undoStack, redoStack), [travel]);
   const redo = useCallback(() => travel(redoStack, undoStack), [travel]);
 
-  return { audit, auditRef, dirty, setDirty, revision, epoch, remplacer, update, undo, redo };
+  return { audit, auditRef, dirty, setDirty, revision, ecrite, epoch, remplacer, update, undo, redo };
+}
+
+/** Répète `ecrire` tant que `aJour` est faux ; s'arrête (faux) à la première écriture refusée. */
+export async function ecrireJusquAJour(aJour: () => boolean, ecrire: () => Promise<boolean>): Promise<boolean> {
+  while (!aJour()) if (!(await ecrire())) return false;
+  return true;
 }
 
 /**
@@ -102,7 +111,7 @@ export function useEditionAudit(bibliotheque: React.RefObject<RecoTemplate[]>, n
  */
 export function useEnregistrement(
   sessionRef: React.RefObject<Session | null>,
-  { auditRef, revision, setDirty }: Pick<ReturnType<typeof useEditionAudit>, 'auditRef' | 'revision' | 'setDirty'>,
+  { auditRef, revision, ecrite, setDirty }: Pick<ReturnType<typeof useEditionAudit>, 'auditRef' | 'revision' | 'ecrite' | 'setDirty'>,
   notify: Notifier,
   message: (e: unknown) => string,
 ) {
@@ -125,6 +134,7 @@ export function useEnregistrement(
         const res = await window.api.saveAudit(s.sessionId, a);
         setSavedAt(res.savedAt);
         setEchec(false);
+        ecrite.current = rev;
         if (revision.current === rev) setDirty(false);
         return true;
       } catch (e) {
@@ -139,5 +149,7 @@ export function useEnregistrement(
     f.fin = passe; // une passe ne rejette jamais
     return passe;
   }, [notify]);
-  return { save, saving, savedAt, setSavedAt, echec };
+  /** Écrit tout, frappe faite pendant une écriture comprise ; faux si l'écriture est refusée. */
+  const saveTout = useCallback(() => ecrireJusquAJour(() => !sessionRef.current || ecrite.current === revision.current, save), [save]);
+  return { save, saveTout, saving, savedAt, setSavedAt, echec };
 }

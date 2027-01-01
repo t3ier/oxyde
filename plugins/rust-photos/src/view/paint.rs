@@ -37,7 +37,7 @@ fn glyph_for(c: Cmd) -> &'static str {
         Cmd::Fullscreen => ic::FULLSCREEN,
         Cmd::Folder => ic::FOLDER_OPEN,
         Cmd::Delete => ic::DELETE,
-        Cmd::ZoomLabel => "",
+        Cmd::ZoomLabel | Cmd::Open => "",
     }
 }
 
@@ -91,10 +91,14 @@ pub(crate) fn paint(h: HWND, wdc: HDC) {
             text(dc, ic::WARNING, &RECT { left: 0, top: mid - sc(a, G90), right: cw, bottom: mid - sc(a, G30) }, big, design::alerte(), DT_CENTER | DT_VCENTER);
             text(dc, e, &RECT { left: sc(a, G40), top: mid - sc(a, G14), right: cw - sc(a, G40), bottom: mid + sc(a, G18) }, body, design::texte_2(), DT_CENTER | DT_VCENTER);
             text(dc, &a.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), &RECT { left: sc(a, G40), top: mid + sc(a, G20), right: cw - sc(a, G40), bottom: mid + sc(a, G44) }, caption, design::atone(), DT_CENTER | DT_VCENTER);
-        } else if a.path.as_os_str().is_empty() {
+        } else if let Some(b) = open_rect(a, &r) {
             let mid = ch / 2;
             text(dc, ic::PICTURE, &RECT { left: 0, top: mid - sc(a, G80), right: cw, bottom: mid - sc(a, G20) }, big, design::discret(), DT_CENTER | DT_VCENTER);
-            text(dc, "Glissez une image ici, ou Ctrl + O pour en ouvrir une.", &RECT { left: sc(a, G40), top: mid - sc(a, G8), right: cw - sc(a, G40), bottom: mid + sc(a, G20) }, body, design::atone(), DT_CENTER | DT_VCENTER);
+            text(dc, "Glissez une image ici, ou ouvrez-en une (Ctrl + O).", &RECT { left: sc(a, G40), top: mid - sc(a, G8), right: cw - sc(a, G40), bottom: mid + sc(a, G20) }, body, design::atone(), DT_CENTER | DT_VCENTER);
+            let hot = a.hover == bar_layout(a, &r).1.len() as i32;
+            let c = if hot { design::principal_2() } else { design::principal() };
+            round(dc, &b, sc(a, design::R_CONTROL), c, c);
+            text(dc, "Ouvrir une image", &b, body, design::sur_principal(), DT_CENTER | DT_VCENTER);
         }
         if a.loading && now().saturating_sub(a.shown_at) > 0 && a.img.is_none() && a.err.is_none() {
             text(dc, "Chargement...", &r, body, design::atone(), DT_CENTER | DT_VCENTER);

@@ -52,6 +52,7 @@ pub fn apply_topmost(h: HWND, pinned: bool) {
 
 pub fn hide(a: &mut App) {
     a.flush_note();
+    actions::save_date(a);
     a.hover = None;
     tip::hide();
     if std::mem::take(&mut a.menu) {
@@ -71,19 +72,28 @@ fn open_at(project: u64) {
     });
 }
 
+/// La place de la fenêtre (taille `w` x `h` en pixels logiques) : en bas à droite de la zone de travail `area`.
+fn corner(area: RECT, dpi: i32, w: i32, h: i32) -> RECT {
+    let px = |v: i32| v * dpi / 96;
+    let m = px(design::ESP_8);
+    let (w, h) = (px(w).min(area.right - area.left - 2 * m), px(h).min(area.bottom - area.top - 2 * m));
+    RECT { left: area.right - w - m, top: area.bottom - h - m, right: area.right - m, bottom: area.bottom - m }
+}
+
 /// Affiche la fenêtre en bas à droite de l'écran principal et la met devant.
 fn show(search: bool) {
-    let Some((h, s, visible, scale)) = app::with(|a| (a.hwnd, a.settings, unsafe { IsWindowVisible(a.hwnd) != 0 }, a.dpi())) else { return };
+    let Some((h, s, visible)) = app::with(|a| (a.hwnd, a.settings, unsafe { IsWindowVisible(a.hwnd) != 0 })) else { return };
     // SAFETY: `area` est rempli par l'appel ; les autres portent sur la fenêtre du fil. L'état n'est pas emprunté : ces appels
     // envoient des messages à la fenêtre.
     unsafe {
         if !visible {
             let mut area: RECT = std::mem::zeroed();
             SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut area as *mut _ as *mut _, 0);
-            let px = |v: i32| v * scale / 96;
-            let m = px(design::ESP_8);
-            let (w, hh) = (px(s.w).min(area.right - area.left - 2 * m), px(s.h).min(area.bottom - area.top - 2 * m));
-            SetWindowPos(h, if s.pinned { HWND_TOPMOST } else { HWND_NOTOPMOST }, area.right - w - m, area.bottom - hh - m, w, hh, SWP_NOACTIVATE);
+            // deux fois : venue d'un écran d'une autre échelle, la fenêtre ne prend celle-ci qu'une fois déplacée
+            for _ in 0..2 {
+                let r = corner(area, windows_sys::Win32::UI::HiDpi::GetDpiForWindow(h).max(96) as i32, s.w, s.h);
+                SetWindowPos(h, if s.pinned { HWND_TOPMOST } else { HWND_NOTOPMOST }, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE);
+            }
         }
         ShowWindow(h, if IsIconic(h) != 0 { SW_RESTORE } else { SW_SHOW });
         SetForegroundWindow(h);
@@ -209,6 +219,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         WM_LBUTTONDOWN => {
             let (x, y) = point(lp);
             input::mouse_down(x, y);
+            0
+        }
+        WM_LBUTTONDBLCLK => {
+            let (x, y) = point(lp);
+            input::double_click(x, y);
             0
         }
         WM_LBUTTONUP => {
@@ -409,11 +424,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             0
         }
         WM_QUERYENDSESSION => {
-            app::with(App::flush_note);
+            app::with(App::finish);
             1
         }
         WM_DESTROY => {
-            app::with(App::flush_note);
+            app::with(App::finish);
             system::tray_remove(h);
             PostQuitMessage(0);
             0
@@ -438,12 +453,48 @@ fn import(dir: &Path, file: &Path) -> Result<usize, String> {
     Ok(n)
 }
 
+/// `true` : ce processus devient le programme résident ; `false` : il y en a un, à qui la demande est passée.
+///
+/// # Safety
+/// À appeler du fil principal.
+unsafe fn become_resident(background: bool, project: u64) -> bool {
+    let (name, class) = (wide("Oxyde.Projets.Instance"), wide(contract::PROJECTS_HOST_CLASS));
+    // l'autre peut être en train de démarrer (pas encore de fenêtre) ou de se fermer : on insiste trois secondes
+    for _ in 0..30 {
+        // SAFETY: les chaînes vivent pendant les appels ; Windows valide les poignées.
+        unsafe {
+            let mutex = CreateMutexW(null(), 0, name.as_ptr());
+            // « accès refusé » : l'autre tourne en administrateur ; deux programmes se voleraient le fichier des projets
+            if !matches!(GetLastError(), ERROR_ALREADY_EXISTS | ERROR_ACCESS_DENIED) {
+                return true; // le mutex reste ouvert jusqu'à la fin du processus
+            }
+            if !mutex.is_null() {
+                CloseHandle(mutex);
+            }
+            let running = FindWindowW(class.as_ptr(), null());
+            if !running.is_null() {
+                let mut pid = 0;
+                GetWindowThreadProcessId(running, &mut pid);
+                AllowSetForegroundWindow(pid);
+                if background || PostMessageW(running, contract::WM_PROJECTS_SHOW, project as usize, 0) != 0 {
+                    return false;
+                }
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    if !background {
+        oxyde_common::dialog::alert(null_mut(), "Pilot", "Pilot est déjà ouvert mais ne répond pas.");
+    }
+    false
+}
+
 fn main() {
     oxyde_common::guard::install_panic_hook("projets");
     let args: Vec<String> = std::env::args().skip(1).collect();
     let preview = std::env::var_os("OXYDE_PREVIEW").is_some();
     let Some(dir) = (if preview { Some(preview::dir()) } else { store::dir() }) else { return };
-    let background = args.iter().any(|a| a == "--background");
+    let background = args.iter().any(|a| a == contract::BACKGROUND);
     // le clic sur une notification relance le programme avec le projet à ouvrir
     let asked = args.iter().find_map(|a| alert::target(a));
     if args.iter().any(|a| a == "--essai-rappel") {
@@ -464,19 +515,10 @@ fn main() {
             oxyde_common::dialog::alert(null_mut(), "Pilot", &text);
             std::process::exit(done.is_err() as i32);
         }
-        if !preview {
-            let _keep = CreateMutexW(null(), 0, wide("Oxyde.Projets.Instance").as_ptr());
-            if GetLastError() == ERROR_ALREADY_EXISTS {
-                if !background && !running.is_null() {
-                    let mut pid = 0;
-                    GetWindowThreadProcessId(running, &mut pid);
-                    AllowSetForegroundWindow(pid);
-                    PostMessageW(running, contract::WM_PROJECTS_SHOW, asked.unwrap_or(0) as usize, 0);
-                }
-                return;
-            }
-        }
         windows_sys::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(-4isize as _);
+        if !preview && !become_resident(background, asked.unwrap_or(0)) {
+            return;
+        }
         system::gdiplus_start();
         let (data, broken) = match store::load(&dir) {
             Ok(d) => (d, None),
@@ -563,5 +605,22 @@ fn main() {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_sits_in_the_corner_whatever_the_scale_and_the_screen() {
+        let at = |area, dpi| {
+            let r = corner(area, dpi, 420, 720);
+            (r.left, r.top, r.right, r.bottom)
+        };
+        assert_eq!(at(RECT { left: 0, top: 0, right: 1920, bottom: 1040 }, 96), (1492, 312, 1912, 1032));
+        assert_eq!(at(RECT { left: 0, top: 0, right: 2880, bottom: 1560 }, 144), (2238, 468, 2868, 1548));
+        // un petit écran : la fenêtre se réduit
+        assert_eq!(at(RECT { left: 0, top: 0, right: 1280, bottom: 560 }, 96), (852, 8, 1272, 552));
     }
 }

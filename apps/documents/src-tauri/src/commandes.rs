@@ -68,6 +68,7 @@ pub async fn init(app: AppHandle, etat: State<'_, Etat>) -> Reponse<Demarrage> {
     etat.rendu.preparer_socle();
     let chemins = Arc::clone(&etat.chemins);
     let fichier = etat.demarrage.lock().unwrap_or_else(|e| e.into_inner()).take();
+    etat.pret.store(true, Ordering::SeqCst);
     let version = app.package_info().version.to_string();
     hors_fil(move || demarrage::initialiser(&chemins, fichier, &version).map_err(texte)).await
 }
@@ -205,6 +206,10 @@ pub async fn image_save(requete: Request<'_>, etat: State<'_, Etat>) -> Reponse<
             &repli
         }
     };
+    // le HEIC est converti par `images` ; un format inconnu y a son propre message
+    if ["png", "jpg", "jpeg", "gif", "svg"].contains(&ext.as_str()) && !documents_rendu::image_lisible(&ext, octets) {
+        return Err("image illisible ou abîmée.".to_string());
+    }
     images::enregistrer(&etat.sessions, &session, &ext, octets).map_err(texte)
 }
 

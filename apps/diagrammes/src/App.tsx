@@ -5,34 +5,28 @@ import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconDeviceFloppy,
 import { creerEnregistreur } from '../../documents/src/enregistreur';
 import { nouvelleForme } from './formes';
 import { hote, type Fichier } from './hote';
-import { aimanter, aligner, annuler, avecGroupes, cadre, contient, copier, deplacer, empiler, historique, noter, nouvelId, pageReseau, pageSansContenu, pageVide, relire, retablir, supprimer, vide, type Diagramme, type Forme, type Lien, type Page, type Point } from './modele';
-import { Menu, Palette, Reglages, type Actions } from './panneaux';
-import { POLICE, etendue, svgPage, type Mesure } from './rendu';
-import { Toile, type Vue } from './Toile';
-import { FicheReseau, PaletteReseau } from './reseau/Panneaux';
-import { clavier as clavierReseau, svgReseau, type PressePapiers } from './reseau/operations';
-import { ToileReseau } from './reseau/ToileReseau';
-import { cadrage } from '../../documents/src/schemaRendu';
-import { PAS, PLAN, ajouterNoeud, cadre as cadreNoeud, ajouterVm, ajouterZone, relire as relireSchema, serveurs, type Genre, type Schema } from '../../documents/src/schema';
+import { aimanter, ajouterZone, ajuster as ajusterZone, aligner, annuler, coller, copier, copieVide, deplacer, empiler, historique, noter, nouvelId, pageSansContenu, pageVide, placeLibre, places, relire, retablir, supprimer, vide, type Copie, type Diagramme, type Page, type Point, type Rect } from './modele';
+import { emprise, svgDePage } from './dessin';
+import { Fiche, type Actions } from './Fiche';
+import { Menu, Palette } from './panneaux';
+import type { Mesure } from './rendu';
+import { Toile, enTexte, type Vue } from './Toile';
+import { BOITE, PAS, ajouterNoeud, ajouterVm, cadreZone, relire as relireSchema, serveurs, type Genre, type Schema } from '../../documents/src/schema';
 
 const contexte = document.createElement('canvas').getContext('2d')!;
 const mesure: Mesure = (t, corps) => {
-  contexte.font = `${corps}px "${POLICE}"`;
+  contexte.font = `600 ${corps}px "Segoe UI"`;
   return contexte.measureText(t).width;
 };
 
 const nomFichier = (chemin: string) => chemin.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, '');
 const VUE: Vue = { x: 40, y: 40, z: 1 };
-/** Ce qu'occupe le dessin d'une page ; nul pour une page vide. */
-const emprise = (q: Page) => (q.schema ? cadrage(q.schema) : q.formes.length ? etendue(q) : null);
-const dessin = (q: Page) => (q.schema ? svgReseau(q.schema) : svgPage(q, mesure));
-
 /** Un diagramme, ou un schéma réseau (JSON) repris dans un diagramme neuf sans toucher à sa source. */
 function lireFichier(f: Fichier): { diagramme: Diagramme; schema: boolean } {
   if (!f.chemin.toLowerCase().endsWith('.json')) return { diagramme: relire(f.texte), schema: false };
   const brut = JSON.parse(f.texte.replace(/^\uFEFF/, ''));
   if (!Array.isArray(brut?.noeuds)) throw new Error("Ce fichier n'est pas un schéma réseau.");
-  return { diagramme: { format: 1, pages: [pageReseau(nomFichier(f.chemin), relireSchema(brut))] }, schema: true };
+  return { diagramme: { format: 1, pages: [pageVide(nomFichier(f.chemin), relireSchema(brut))] }, schema: true };
 }
 
 async function enPng(svg: string, l: number, h: number): Promise<Uint8Array> {
@@ -62,7 +56,6 @@ export default function App() {
   const [edition, setEdition] = useState<string | null>(null);
   const [liaison, setLiaison] = useState<string | null>(null);
   const etape = useRef('');
-  const presseReseau = useRef<PressePapiers | null>(null);
   const [etat, setEtat] = useState('');
   const [message, setMessage] = useState('');
   const [recents, setRecents] = useState<string[]>([]);
@@ -71,7 +64,7 @@ export default function App() {
   const demander = (texte: string) => new Promise<boolean>((ok) => setQuestion({ texte, repondre: (oui) => { setQuestion(null); ok(oui); } }));
   const echec = useRef('');
   const attente = useRef<Diagramme | null>(null);
-  const presse = useRef<{ formes: Forme[]; liens: Lien[] } | null>(null);
+  const presse = useRef<{ copie: Copie; collages: number } | null>(null);
   const doc = hist.present;
   const page = doc.pages[Math.min(rang, doc.pages.length - 1)];
   const dire = useCallback((e: unknown) => setMessage(e instanceof Error ? e.message : String(e)), []);
@@ -190,7 +183,7 @@ export default function App() {
   // ---- modifications
   const changer = (d: Diagramme) => setHist((h) => noter(h, d));
   const modifier = (q: Page, cle = '') => {
-    const memeQue = (x: Page) => x.formes.length === q.formes.length && x.liens.length === q.liens.length && x.formes.every((f, i) => f === q.formes[i]) && x.liens.every((l, i) => l === q.liens[i]) && x.nom === q.nom;
+    const memeQue = (x: Page) => x.formes.length === q.formes.length && x.liens.length === q.liens.length && x.formes.every((f, i) => f === q.formes[i]) && x.liens.every((l, i) => l === q.liens[i]) && x.nom === q.nom && x.schema === q.schema;
     if (memeQue(page)) return;
     const suivant = (h: typeof hist) => ({ ...h.present, pages: h.present.pages.map((x) => (x.id === q.id ? q : x)) });
     // une suite de même clé (flèche maintenue) n'est qu'une étape à annuler
@@ -198,76 +191,81 @@ export default function App() {
     else setHist((h) => noter(h, suivant(h)));
     etape.current = cle;
   };
-  /** Changement du schéma de la page ; une suite de même `cle` (frappes, flèches) n'est qu'une étape à annuler. */
-  const modifierSchema = (schema: Schema, cle = '') => {
-    if (schema === page.schema) return;
-    const d = { ...doc, pages: doc.pages.map((x) => (x.id === page.id ? { ...x, schema } : x)) };
-    if (cle && cle === etape.current) setHist((h) => ({ ...h, present: d, apres: [] }));
-    else setHist((h) => noter(h, d));
-    etape.current = cle;
+  const modifierSchema = (schema: Schema, cle = '') => modifier({ ...page, schema }, cle);
+  /** La partie de la page qu'on voit, en coordonnées du plan. */
+  const visible = (): Rect => {
+    const el = document.querySelector('.toile');
+    return { x: -vue.x / vue.z, y: -vue.y / vue.z, l: (el?.clientWidth ?? 800) / vue.z, h: (el?.clientHeight ?? 500) / vue.z };
   };
-  const reseau = page.schema && { schema: page.schema, selection, selectionner: setSelection, modifier: modifierSchema, liaison, lier: setLiaison };
-  /** Coin haut gauche de ce qu'on voit, un peu en retrait, et jamais au bord du plan. */
-  const aInserer = () => ({ x: Math.min(PLAN.l - 600, Math.max(0, (40 - vue.x) / vue.z) + 3 * PAS), y: Math.min(PLAN.h - 400, Math.max(0, (40 - vue.y) / vue.z) + 6 * PAS) });
-  /** Nouvel équipement, vers `en` ou le coin haut gauche de ce qu'on voit. */
+  /** Choisit un élément et l'amène à l'écran s'il n'y est pas. */
+  const montrer = (q: Page, id: string) => {
+    setSelection(new Set([id]));
+    const zone = q.schema.zones.find((x) => x.id === id);
+    const lien = q.schema.liens.find((x) => x.id === id);
+    const r = zone ? cadreZone(q.schema, zone) : places(q).get(lien ? lien.a : id);
+    const v = visible();
+    if (!r || (r.x < v.x + v.l && v.x < r.x + r.l && r.y < v.y + v.h && v.y < r.y + r.h)) return;
+    setVue({ ...vue, x: (v.l / 2 - r.x - r.l / 2) * vue.z, y: (v.h / 2 - r.y - r.h / 2) * vue.z });
+  };
+  const ajouterForme = (type: string, en?: Point) => {
+    const f = nouvelleForme(type, nouvelId(), 0, 0);
+    Object.assign(f, en ? { x: aimanter(en.x - f.l / 2), y: aimanter(en.y - f.h / 2) } : placeLibre(page, visible(), f.l, f.h));
+    const suite = { ...page, formes: [...page.formes, f] };
+    modifier(suite);
+    montrer(suite, f.id);
+  };
   const ajouterEquipement = (genre: Genre, en?: Point) => {
-    const s = page.schema!;
-    // un peu en retrait : une zone qui l'accueille garde son titre dans le plan
-    const ou = en ?? aInserer();
-    let suite: Schema;
+    const s = page.schema;
+    let schema: Schema;
     if (genre === 'vm') {
       // une machine virtuelle va dans le serveur visé, sinon choisi (ou celui de la VM choisie), sinon le premier
       const choisie = s.noeuds.find((x) => x.genre === 'vm' && selection.has(x.id));
-      const vise = en && serveurs(s).find((x) => contient(cadreNoeud(x, s), en));
-      const hote = vise || serveurs(s).find((x) => selection.has(x.id) || x.id === choisie?.hote) || serveurs(s)[0];
-      if (!hote) return setMessage('Ajoutez d’abord le serveur qui porte la machine virtuelle.');
-      suite = ajouterVm(s, hote.id);
-    } else suite = ajouterNoeud(s, genre, ou);
-    modifierSchema(suite);
-    setSelection(new Set([suite.noeuds[suite.noeuds.length - 1].id]));
+      const ou = places(page);
+      const vise = en && serveurs(s).find((x) => { const r = ou.get(x.id)!; return en.x >= r.x && en.x <= r.x + r.l && en.y >= r.y && en.y <= r.y + r.h; });
+      const porteur = vise || serveurs(s).find((x) => selection.has(x.id) || x.id === choisie?.hote) || serveurs(s)[0];
+      if (!porteur) return setMessage('Ajoutez d’abord le serveur qui porte la machine virtuelle.');
+      schema = ajouterVm(s, porteur.id);
+    } else schema = ajouterNoeud(s, genre, en ? { x: en.x - BOITE.l / 2, y: en.y - BOITE.h / 2 } : placeLibre(page, visible(), BOITE.l, BOITE.h));
+    modifierSchema(schema);
+    montrer({ ...page, schema }, schema.noeuds[schema.noeuds.length - 1].id);
   };
   const ajouterUneZone = () => {
-    const suite = ajouterZone(page.schema!, aInserer(), [...selection]);
-    modifierSchema(suite);
-    setSelection(new Set([suite.zones[suite.zones.length - 1].id]));
+    const r = ajouterZone(page, selection, visible());
+    modifier(r.page);
+    montrer(r.page, r.id);
   };
+  /** Une forme s'écrit sur la toile ; un équipement, une zone ou sa liaison, dans la fiche. */
   const renommer = (id: string) => {
     setSelection(new Set([id]));
-    setTimeout(() => document.querySelector<HTMLInputElement>('#fiche-nom')?.select(), 0);
+    if (enTexte(page, id) && !page.schema.liens.some((l) => l.id === id)) setEdition(id);
+    else setTimeout(() => document.querySelector<HTMLInputElement>('#fiche-nom')?.select(), 0);
   };
-  const selectionnes = () => page.formes.filter((f) => selection.has(f.id));
-  const coller = (c: { formes: Forme[]; liens: Lien[] }) => {
-    modifier({ ...page, formes: [...page.formes, ...c.formes], liens: [...page.liens, ...c.liens] });
-    setSelection(new Set([...c.formes, ...c.liens].map((x) => x.id)));
+  const poser = (c: Copie, decalage: number) => {
+    const r = coller(page, c, decalage);
+    modifier(r.page);
+    setSelection(r.ids);
   };
   const actions: Actions = {
-    formes: (patch) => modifier({ ...page, formes: page.formes.map((f) => (selection.has(f.id) ? { ...f, ...patch } : f)) }),
-    liens: (patch) => modifier({ ...page, liens: page.liens.map((l) => (selection.has(l.id) ? { ...l, ...patch } : l)) }),
+    formes: (patch, cle) => modifier({ ...page, formes: page.formes.map((f) => (selection.has(f.id) ? { ...f, ...patch } : f)) }, cle),
+    liens: (patch, cle) => modifier({ ...page, liens: page.liens.map((l) => (selection.has(l.id) ? { ...l, ...patch } : l)) }, cle),
+    traits: (patch) => modifier({ ...page, formes: page.formes.map((f) => (selection.has(f.id) ? { ...f, ...patch } : f)), liens: page.liens.map((l) => (selection.has(l.id) ? { ...l, ...patch } : l)) }),
     aligner: (a) => modifier(aligner(page, selection, a)),
     empiler: (devant) => modifier(empiler(page, selection, devant)),
     grouper: (oui) => {
       const groupe = oui ? nouvelId() : undefined;
       modifier({ ...page, formes: page.formes.map((f) => (selection.has(f.id) ? { ...f, groupe } : f)) });
     },
-    dupliquer: () => coller(copier(page, selection)),
+    zone: ajouterUneZone,
+    lier: setLiaison,
+    dupliquer: () => {
+      const c = copier(page, selection);
+      if (!copieVide(c)) poser(c, 2 * PAS);
+    },
     supprimer: () => {
       modifier(supprimer(page, selection));
       setSelection(new Set());
+      setLiaison(null);
     },
-  };
-  // une page neuve de formes : au centre de la vue, sans recouvrir la précédente
-  const ajouter = (type: string, en?: Point) => {
-    const el = document.querySelector('.toile');
-    const q = en ?? { x: ((el?.clientWidth ?? 800) / 2 - vue.x) / vue.z, y: ((el?.clientHeight ?? 500) / 2 - vue.y) / vue.z };
-    const f = nouvelleForme(type, nouvelId(), 0, 0);
-    f.x = aimanter(q.x - f.l / 2);
-    f.y = aimanter(q.y - f.h / 2);
-    while (!en && page.formes.some((g) => g.x === f.x && g.y === f.y)) {
-      f.x += 24;
-      f.y += 24;
-    }
-    modifier({ ...page, formes: [...page.formes, f] });
-    setSelection(new Set([f.id]));
   };
 
   // ---- fichiers
@@ -289,20 +287,20 @@ export default function App() {
     const f = await hote.choisirOuverture();
     if (f) await ouvrirFichier(f);
   };
-  const nouveau = async (reseau = false) => {
+  const nouveau = async () => {
     if (!(await quitter())) return;
     const repris = attente.current;
     attente.current = null;
-    charger(repris ?? (reseau ? { format: 1, pages: [pageReseau('Page 1')] } : vide()), null);
+    charger(repris ?? vide(), null);
     if (repris) setMessage('Brouillon repris : ce diagramme n’avait pas été enregistré.');
   };
   const exporter = async (format: 'png' | 'svg' | 'pdf') => {
     const base = chemin ? nomFichier(chemin) : 'Diagramme';
     const c = await hote.choisirDestination(format === 'pdf' || doc.pages.length === 1 ? base : `${base} - ${page.nom}`, format);
     if (!c) return;
-    if (format === 'pdf') await hote.exporterPdf(c, doc.pages.map(dessin));
+    if (format === 'pdf') await hote.exporterPdf(c, doc.pages.map((q) => svgDePage(q, mesure)));
     else {
-      const s = dessin(page);
+      const s = svgDePage(page, mesure);
       await hote.exporter(c, format === 'svg' ? new TextEncoder().encode(s.svg) : await enPng(s.svg, s.l, s.h));
     }
     setMessage(`Exporté : ${c}`);
@@ -331,28 +329,27 @@ export default function App() {
     else if (ctrl && k === 'o') faire(ouvrir)();
     else if (ctrl && k === 'n') faire(nouveau)();
     else if (ctrl && k === 's') faire(chemin ? () => validerSaisie().then(() => enregistreur.vider()) : enregistrerSous)();
-    else if (page.schema) {
-      if (k === 'escape') {
-        setLiaison(null);
-        setSelection(new Set());
-      } else if (k === 'f2' && selection.size === 1) renommer([...selection][0]);
-      else if (!clavierReseau(e, page.schema, selection, setSelection, modifierSchema, presseReseau)) return;
-    } else if (ctrl && k === 'a') setSelection(new Set([...page.formes, ...page.liens].map((x) => x.id)));
-    else if (ctrl && k === 'c') presse.current = copier(page, selection, 0);
-    else if (ctrl && k === 'x') {
-      presse.current = copier(page, selection, 0);
-      actions.supprimer();
+    else if (ctrl && k === 'a') {
+      setSelection(new Set([...page.formes, ...page.liens, ...page.schema.noeuds, ...page.schema.zones, ...page.schema.liens].map((x) => x.id)));
+    } else if (ctrl && (k === 'c' || k === 'x')) {
+      const c = copier(page, selection);
+      if (copieVide(c)) return;
+      presse.current = { copie: c, collages: 0 };
+      if (k === 'x') actions.supprimer();
     } else if (ctrl && k === 'v' && presse.current) {
-      const source: Page = { ...page, ...presse.current };
-      presse.current = copier(source, new Set([...source.formes, ...source.liens].map((x) => x.id)));
-      coller(presse.current);
+      presse.current.collages += 1;
+      poser(presse.current.copie, presse.current.collages * 2 * PAS);
     } else if (ctrl && k === 'd') actions.dupliquer();
     else if (ctrl && k === 'g') actions.grouper(!e.shiftKey);
-    else if (k === 'delete' || k === 'backspace') actions.supprimer();
-    else if (k === 'escape') setSelection(new Set());
-    else if (k === 'f2' && selection.size === 1) setEdition([...selection][0]);
-    else if (fleches[k] && selection.size) modifier(deplacer(page, avecGroupes(page, selection), fleches[k][0] * (e.shiftKey ? 8 : 1), fleches[k][1] * (e.shiftKey ? 8 : 1)), `fleches:${[...selection].join()}`);
-    else return;
+    else if ((k === 'delete' || k === 'backspace') && selection.size) actions.supprimer();
+    else if (k === 'escape') {
+      setLiaison(null);
+      setSelection(new Set());
+    } else if (k === 'f2' && selection.size === 1) renommer([...selection][0]);
+    else if (fleches[k] && selection.size) {
+      const pas = e.shiftKey ? 1 : PAS;
+      modifier(deplacer(page, selection, fleches[k][0] * pas, fleches[k][1] * pas), `fleches:${[...selection].join()}`);
+    }     else return;
     e.preventDefault();
   };
   useEffect(() => {
@@ -363,7 +360,7 @@ export default function App() {
 
   const ajuster = () => {
     const el = document.querySelector('.toile');
-    const c = page.schema ? cadrage(page.schema) : cadre(page.formes);
+    const c = emprise(page);
     if (!el || !c) return setVue(VUE);
     const z = Math.min(1, (el.clientWidth - 64) / c.l, (el.clientHeight - 64) / c.h);
     setVue({ z, x: (el.clientWidth - c.l * z) / 2 - c.x * z, y: (el.clientHeight - c.h * z) / 2 - c.y * z });
@@ -382,9 +379,9 @@ export default function App() {
     setLiaison(null);
     etape.current = '';
   };
-  const ajouterPage = (reseau: boolean) => {
+  const ajouterPage = () => {
     const nom = `Page ${doc.pages.length + 1}`;
-    changer({ ...doc, pages: [...doc.pages, reseau ? pageReseau(nom) : pageVide(nom)] });
+    changer({ ...doc, pages: [...doc.pages, pageVide(nom)] });
     allerPage(doc.pages.length);
     setVue(VUE);
   };
@@ -398,14 +395,7 @@ export default function App() {
             <span className="etat">
               <strong>{chemin ? nomFichier(chemin) : 'Sans titre'}</strong> {etat}
             </span>
-            <Menu
-              titre="Nouveau"
-              bouton={<><IconFilePlus size={16} />Nouveau</>}
-              choix={[
-                { nom: 'Diagramme libre', faire: faire(() => nouveau()) },
-                { nom: 'Schéma réseau', faire: faire(() => nouveau(true)) },
-              ]}
-            />
+            <button type="button" className="outil" onClick={faire(nouveau)}><IconFilePlus size={16} />Nouveau</button>
             <button type="button" className="outil" onClick={faire(ouvrir)}><IconFolderOpen size={16} />Ouvrir</button>
             {recents.length > 0 && (
               <Menu titre="Fichiers récents" bouton={<IconChevronDown size={14} />} choix={recents.map((c) => ({ nom: nomFichier(c), faire: faire(async () => ouvrirFichier(await hote.lire(c))) }))} />
@@ -435,14 +425,28 @@ export default function App() {
           </div>
         </div>
       )}
-      {reseau ? <PaletteReseau ajouter={(g) => ajouterEquipement(g)} zone={ajouterUneZone} /> : <Palette ajouter={(t) => ajouter(t)} />}
+      <Palette equipement={(g) => ajouterEquipement(g)} zone={ajouterUneZone} forme={(t) => ajouterForme(t)} />
       <main>
         <div className="scene">
-          {reseau ? (
-            <ToileReseau key={page.id} {...reseau} vue={vue} regler={setVue} deposer={ajouterEquipement} renommer={renommer} />
-          ) : (
-            <Toile page={page} selection={selection} selectionner={setSelection} modifier={modifier} vue={vue} regler={setVue} mesure={mesure} deposer={ajouter} edition={edition} editer={setEdition} />
-          )}
+          <Toile
+            key={page.id}
+            page={page}
+            selection={selection}
+            selectionner={setSelection}
+            modifier={modifier}
+            vue={vue}
+            regler={setVue}
+            mesure={mesure}
+            deposerForme={ajouterForme}
+            deposerEquipement={ajouterEquipement}
+            edition={edition}
+            editer={setEdition}
+            renommer={renommer}
+            liaison={liaison}
+            lierDepuis={setLiaison}
+            dupliquer={actions.dupliquer}
+            supprimer={actions.supprimer}
+          />
           <div className="flottant" role="toolbar" aria-label="Vue">
             <button type="button" aria-label="Annuler" disabled={!hist.avant.length} onClick={() => revenir(annuler)}><IconArrowBackUp size={16} /></button>
             <button type="button" aria-label="Rétablir" disabled={!hist.apres.length} onClick={() => revenir(retablir)}><IconArrowForwardUp size={16} /></button>
@@ -470,17 +474,10 @@ export default function App() {
               <button type="button" aria-label="Supprimer la page" onClick={faire(async () => { if (!(await demander(`Supprimer « ${page.nom} » ?`))) return; changer({ ...doc, pages: doc.pages.filter((q) => q.id !== page.id) }); allerPage(Math.max(0, rang - 1)); })}><IconTrash size={14} /></button>
             )}
           </nav>
-          <Menu
-            titre="Ajouter une page"
-            bouton={<IconPlus size={14} />}
-            choix={[
-              { nom: 'Page libre', faire: () => ajouterPage(false) },
-              { nom: 'Schéma réseau', faire: () => ajouterPage(true) },
-            ]}
-          />
+          <button type="button" className="outil" aria-label="Ajouter une page" onClick={ajouterPage}><IconPlus size={14} /></button>
         </footer>
       </main>
-      {reseau ? <FicheReseau {...reseau} /> : <Reglages formes={selectionnes()} liens={page.liens.filter((l) => selection.has(l.id))} actions={actions} />}
+      <Fiche page={page} selection={selection} montrer={(id) => montrer(page, id)} modifierSchema={modifierSchema} ajuster={(id) => modifier(ajusterZone(page, id))} actions={actions} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-//! Archive `.audit` : format d'le logiciel d'origine, lisible dans les deux sens.
+//! Archive `.audit` : format du logiciel d'origine, lisible dans les deux sens.
 
 use std::collections::HashSet;
 use std::io::{Cursor, Read, Write};

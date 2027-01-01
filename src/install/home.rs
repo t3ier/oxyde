@@ -41,7 +41,8 @@ pub(crate) fn sweep() {
 }
 
 /// "Supprimer Oxyde": the uninstall entry, the shortcut and the installed copy go. A running copy cannot delete itself:
-/// when the folder is still there, a detached cmd removes it a few seconds after this process has exited.
+/// when the folder is still there, a detached PowerShell removes it once this process has exited (the result page stays open as long
+/// as the user wants), unless Oxyde was installed again meanwhile.
 pub(crate) fn remove_self() {
     progress::begin(SELF_ROW, false);
     progress::plan(&["Suppression de l'entrée « Applications installées »", "Suppression du raccourci du menu Démarrer", "Suppression du dossier d'Oxyde"]);
@@ -50,11 +51,18 @@ pub(crate) fn remove_self() {
     progress::step("Suppression du raccourci du menu Démarrer");
     let _ = fs::remove_file(start_lnk("Oxyde"));
     progress::step("Suppression du dossier d'Oxyde");
+    crate::ui::tray::quit_others(); // depuis « Applications installées » : la copie en veille tiendrait son exe
     let _ = fs::remove_dir_all(home());
     if home().exists() {
-        let _ = oxyde_common::exec::command("cmd").raw_arg(format!("/c ping -n 4 127.0.0.1 >nul & rmdir /s /q \"{}\"", home().display())).spawn();
+        let _ = oxyde_common::exec::command("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &remove_later(std::process::id(), &home())]).current_dir(env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).spawn();
     }
     progress::end(Ok(()));
+}
+
+fn remove_later(pid: u32, dir: &Path) -> String {
+    let arp = ARP.replacen("HKLM", "HKLM:", 1);
+    let dir = dir.display().to_string().replace('\'', "''");
+    format!("Wait-Process -Id {pid} -ErrorAction SilentlyContinue; Start-Sleep 1; if (-not (Test-Path '{arp}')) {{ [IO.Directory]::Delete('{dir}', $true) }}")
 }
 
 /// The button of the welcome screen (and `oxyde setup`). Not installed: puts Oxyde in Program Files and registers it. Installed:
@@ -99,9 +107,6 @@ fn update_self() -> Result<String, String> {
             return Err(format!("Oxyde.exe n'a pas pu être remplacé : {e}"));
         }
     sweep();
-    for ancien in ["Capture d'écran", "Diagrammes", "Documents techniques", "Gestion de projets", "Oxyde Photos"] {
-        let _ = fs::remove_file(start_lnk(ancien));
-    }
     register(); // DisplayVersion
     let mut errs = Vec::new();
     let todo: Vec<usize> = (0..PLUGINS.len()).filter(|&i| PLUGINS[i].actions.is_some() && (PLUGINS[i].installed)()).collect();
@@ -172,7 +177,7 @@ fn register() {
     for (name, kind, data) in vals {
         soft("aucune entrée dans Applications installées", run("reg", &["add", ARP, "/v", name, "/t", kind, "/d", data, "/f"]));
     }
-    soft("le raccourci « Oxyde » du menu Démarrer n'a pas été créé", shortcut(&start_lnk("Oxyde"), &self_exe(), ""));
+    soft("le raccourci « Oxyde » du menu Démarrer n'a pas été créé", shortcut("Oxyde", &self_exe()));
 }
 
 /// Copy of this exe into Program Files, the uninstall entry and the Start Menu shortcut. Only the copy is fatal.
@@ -182,4 +187,16 @@ fn enable() -> Result<(), String> {
     put(&me, &self_exe())?;
     register();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_folder_goes_after_this_process_and_not_after_a_new_install() {
+        let s = remove_later(42, Path::new(r"C:\Program Files\Oxyde"));
+        let at = |p: &str| s.find(p).unwrap_or_else(|| panic!("{p} : {s}"));
+        assert!(at("Wait-Process -Id 42 ") < at(r"Test-Path 'HKLM:\SOFTWARE\") && at("Test-Path") < at(r"Delete('C:\Program Files\Oxyde', $true)"));
+    }
 }

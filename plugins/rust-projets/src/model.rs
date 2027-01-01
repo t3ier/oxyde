@@ -338,7 +338,7 @@ fn days_in(y: u32, m: u32) -> u32 {
     match m {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
-        2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29,
+        2 if y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400)) => 29,
         2 => 28,
         _ => 0,
     }
@@ -452,6 +452,8 @@ pub fn when_fr(at: &str) -> String {
 #[derive(Debug, PartialEq)]
 pub struct Due {
     pub project: Option<u64>,
+    /// Le rappel annoncé ; aucun pour la date d'un projet.
+    pub reminder: Option<u64>,
     pub name: String,
     pub text: String,
 }
@@ -478,13 +480,13 @@ pub fn take_due(d: &mut Data, now: &str) -> Vec<Due> {
     let mut out = vec![];
     for r in d.reminders.iter_mut().filter(|r| !r.done && !r.notified && r.at.as_str() <= now) {
         r.notified = true;
-        out.push(Due { project: None, name: "Rappel".into(), text: r.text.clone() });
+        out.push(Due { project: None, reminder: Some(r.id), name: "Rappel".into(), text: r.text.clone() });
     }
     for p in d.projects.iter_mut().filter(|p| p.state != State::Termine) {
         let name = p.label();
         for r in p.reminders.iter_mut().filter(|r| !r.notified && r.at.as_str() <= now) {
             r.notified = true;
-            out.push(Due { project: Some(p.id), name: name.clone(), text: r.text.clone() });
+            out.push(Due { project: Some(p.id), reminder: Some(r.id), name: name.clone(), text: r.text.clone() });
         }
         if p.state == State::EnCours
             && !p.date.is_empty()
@@ -492,10 +494,27 @@ pub fn take_due(d: &mut Data, now: &str) -> Vec<Due> {
             && format!("{} {DATE_HOUR}", p.date).as_str() <= now
         {
             p.date_notified = true;
-            out.push(Due { project: Some(p.id), name: name.clone(), text: format!("Passé en cours, comme prévu le {}", Day::parse_iso(&p.date).map_or(p.date.clone(), Day::fr)) });
+            out.push(Due { project: Some(p.id), reminder: None, name: name.clone(), text: format!("Passé en cours, comme prévu le {}", Day::parse_iso(&p.date).map_or(p.date.clone(), Day::fr)) });
         }
     }
     out
+}
+
+/// La notification n'est pas partie : ce rappel, et lui seul, redevient à annoncer.
+pub fn announce_again(d: &mut Data, due: &Due) {
+    let list = match due.project {
+        None => &mut d.reminders,
+        Some(id) => {
+            let Some(p) = d.project_mut(id) else { return };
+            if due.reminder.is_none() {
+                p.date_notified = false;
+            }
+            &mut p.reminders
+        }
+    };
+    if let Some(r) = list.iter_mut().find(|r| Some(r.id) == due.reminder) {
+        r.notified = false;
+    }
 }
 
 pub fn base64_decode(s: &str) -> Option<Vec<u8>> {

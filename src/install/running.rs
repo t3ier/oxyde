@@ -22,8 +22,8 @@ pub(crate) fn is_under(dirs: &[PathBuf], image: &Path) -> bool {
 }
 
 /// Programmes à rouvrir après la mise à jour : ceux qu'un utilisateur attend (zone de notification, fenêtres). Les outils lancés
-/// pour une opération (debloat…) ne sont pas relancés.
-const RESTART: [&str; 4] = [oxyde_common::contract::CAPTURE_EXE, oxyde_common::contract::PROJECTS_EXE, "oxyde-photos.exe", "cleanup.exe"];
+/// pour une opération (debloat, cleanup : relancé, il supprimerait encore) ne sont pas relancés.
+const RESTART: [&str; 5] = [oxyde_common::contract::CAPTURE_EXE, oxyde_common::contract::PROJECTS_EXE, oxyde_common::contract::DOCUMENTS_EXE, oxyde_common::contract::DIAGRAMS_EXE, "oxyde-photos.exe"];
 
 fn wanted_again(exe: &Path) -> bool {
     exe.file_name().is_some_and(|n| RESTART.iter().any(|r| n.eq_ignore_ascii_case(r)))
@@ -78,17 +78,23 @@ pub(crate) fn restart_modules(list: &[Running]) {
             continue;
         }
         done.push(name.clone());
-        if !oxyde_common::launch::command_line(&restart_cmdline(&r.exe, if name == oxyde_common::contract::PROJECTS_EXE { "" } else { &r.cmdline })) {
+        if !oxyde_common::launch::command_line(&restart_cmdline(&r.exe, &r.cmdline)) {
             soft(&format!("{name} n'a pas été relancé"), Err("démarrage impossible".into()));
         }
     }
 }
 
+/// Lancement sans fenêtre d'un programme résident.
+pub(crate) fn background_line(exe: &Path) -> String {
+    format!("\"{}\" {}", exe.display(), oxyde_common::contract::BACKGROUND)
+}
+
 /// La ligne de commande d'origine, ou l'exe seul quand elle n'a pas pu être lue.
 fn restart_cmdline(exe: &Path, cmdline: &str) -> String {
-    // la gestion de projets revient toujours sans fenêtre
-    if exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case(oxyde_common::contract::PROJECTS_EXE)) {
-        return format!("\"{}\" --background", exe.display());
+    // personne ne les a demandés : ni fenêtre, ni sélection de zone
+    let resident = [oxyde_common::contract::CAPTURE_EXE, oxyde_common::contract::PROJECTS_EXE];
+    if exe.file_name().is_some_and(|n| resident.iter().any(|r| n.eq_ignore_ascii_case(r))) {
+        return background_line(exe);
     }
     if cmdline.trim().is_empty() { format!("\"{}\"", exe.display()) } else { cmdline.trim().to_string() }
 }
@@ -111,6 +117,18 @@ mod tests {
         assert!(wanted_again(Path::new(r"C:\Program Files\capture\capture.exe")));
         assert!(wanted_again(Path::new(r"C:\Program Files\capture\CAPTURE.EXE")));
         assert!(!wanted_again(Path::new(r"C:\Program Files\debloat\debloat.exe")));
+        assert!(!wanted_again(Path::new(r"C:\Program Files\cleanup\cleanup.exe")), "un nettoyage interrompu ne repart pas");
+        assert!(wanted_again(Path::new(r"C:\Program Files\diagrammes\diagrammes.exe")));
+    }
+
+    #[test]
+    fn resident_programs_come_back_without_opening_anything() {
+        for n in ["capture.exe", "projets.exe"] {
+            let exe = PathBuf::from(format!(r"C:\x\{n}"));
+            for old in ["", &format!("\"{}\"", exe.display()), &format!("\"{}\" --region", exe.display())] {
+                assert_eq!(restart_cmdline(&exe, old), format!("\"{}\" --background", exe.display()));
+            }
+        }
     }
 
     #[test]

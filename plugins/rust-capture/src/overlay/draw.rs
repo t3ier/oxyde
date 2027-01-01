@@ -116,12 +116,11 @@ pub(super) unsafe fn draw_bars(b: HDC, o: &Ov) {
         pill(b, r, rad, Some(oxyde_common::style::card()), Some(dz::bord()));
     }
     let active = current_tool(o);
-    let can_undo = !o.shapes.is_empty();
     for (id, r) in &items {
         let hot = o.hot == Some(*id);
         let on = matches!(id, Id::Tool(t) if Some(*t) == active) || matches!(id, Id::Select if o.tool.is_none());
         let primary = *id == Id::Copy;
-        let off = matches!(id, Id::Undo) && !can_undo || matches!(id, Id::Redo) && o.redo.is_empty();
+        let off = matches!(id, Id::Undo) && !o.hist.can_undo() || matches!(id, Id::Redo) && !o.hist.can_redo();
         let (fill, fg) = if primary { (Some(if hot { dz::principal_2() } else { dz::principal() }), dz::sur_principal()) } else if on { (Some(dz::principal()), dz::sur_principal()) } else { ((hot && !off).then(dz::row_hover), if off { dz::discret() } else { dz::texte() }) };
         match id {
             Id::Color(i) => {

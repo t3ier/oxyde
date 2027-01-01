@@ -114,9 +114,10 @@ export function NewAuditDialog({ config, onCancel, onCreate }: { config: Config;
   const [step, setStep] = useState(0);
   const [clientName, setClientName] = useState('');
   const [clientAddress, setClientAddress] = useState('');
-  const [brandMode, setBrandMode] = useState<BrandMode>(retenus.brandMode ?? 'one');
+  const [brandMode, setBrandMode] = useState<BrandMode>(retenus.brandMode ?? (companies.length ? 'one' : 'groupe'));
   const [filialeId, setFilialeId] = useState<string>(retenus.filialeId ?? companies[0]?.id ?? '');
-  const etapes = ETAPES;
+  // un modèle sans société n'a qu'un rédacteur possible : rien à demander
+  const etapes = companies.length ? ETAPES : ETAPES.slice(0, 1);
   const etape = etapes[Math.min(step, etapes.length - 1)];
   const derniere = step >= etapes.length - 1;
   const valid = clientName.trim().length > 0;
@@ -155,9 +156,11 @@ export function NewAuditDialog({ config, onCancel, onCreate }: { config: Config;
       size="large"
       footer={
         <>
-          <span className="uc-discret uc-num pied-gauche">
-            Question {step + 1} / {etapes.length}
-          </span>
+          {etapes.length > 1 && (
+            <span className="uc-discret uc-num pied-gauche">
+              Question {step + 1} / {etapes.length}
+            </span>
+          )}
           {step === 0 ? (
             <button type="button" className="uc-btn uc-btn--secondaire" onClick={() => void fermerAvecDemande(saisie, onCancel)}>
               Annuler
@@ -174,11 +177,13 @@ export function NewAuditDialog({ config, onCancel, onCreate }: { config: Config;
       }
     >
       <div className="depart" ref={corps} tabIndex={-1} onKeyDown={entree}>
-        <ol className="depart__etapes" aria-hidden="true">
-          {etapes.map((e, i) => (
-            <li key={e} className={i === step ? 'active' : i < step ? 'faite' : undefined} />
-          ))}
-        </ol>
+        {etapes.length > 1 && (
+          <ol className="depart__etapes" aria-hidden="true">
+            {etapes.map((e, i) => (
+              <li key={e} className={i === step ? 'active' : i < step ? 'faite' : undefined} />
+            ))}
+          </ol>
+        )}
         <h3 className="depart__question">{QUESTIONS[etape]}</h3>
         {etape === 'client' && (
           <div className="uc-formulaire">
@@ -263,7 +268,7 @@ export function SettingsModal({ config, onSave, onClose }: { config: Config; dat
         </div>
       </div>
 
-      <h3 className="uc-titre-section">Filiales</h3>
+      {draft.companies.length > 0 && <h3 className="uc-titre-section">Filiales</h3>}
       <div className="societes">
         {draft.companies.map((co, i) => (
           <div className="societe" key={co.id}>

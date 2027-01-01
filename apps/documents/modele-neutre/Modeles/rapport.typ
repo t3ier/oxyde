@@ -70,7 +70,7 @@
   else if b.type == "pagebreak" { pagebreak(weak: true) }
   else if b.type == "images" {
     grid(columns: (1fr,) * b.columns, gutter: 8pt, ..b.items.map(i => [
-      #align(center, image(i.file, width: b.at("width", default: 100) * 1%))
+      #align(center, layout(t => { let l = if b.columns == 1 { b.at("width", default: 100) * 1% } else { 100% }; let p = image(i.file, width: t.width * l); if measure(p).height > 20cm { image(i.file, height: 20cm) } else { p } }))
       #legende(i.at("caption", default: none))
     ]))
   }

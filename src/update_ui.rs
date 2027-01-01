@@ -74,11 +74,18 @@ pub(super) unsafe fn run(hwnd: HWND) {
     InvalidateRect(hwnd, null(), 0);
     let h = hwnd as isize;
     let _ = oxyde_common::guard::spawn("oxyde", "update_ui#2", move || {
-        let _end = JobEnd { hwnd: h, msg: WM_DB, wparam: 0 };
-        *MSG.lock_safe() = match update::download_and_run(&rel) {
-            Ok(m) => (m, true),
-            Err(e) => (format!("Erreur : {e}"), false),
-        };
+        let end = JobEnd { hwnd: h, msg: WM_DB, wparam: 0 };
+        match update::download_and_run(&rel) {
+            Ok((m, mut setup)) => {
+                *MSG.lock_safe() = (m, true);
+                drop(end); // libre : occupée, cette fenêtre refuserait de laisser la place à la nouvelle version
+                if setup.wait().is_ok_and(|s| !s.success()) {
+                    *MSG.lock_safe() = ("Erreur : la mise à jour n'a pas abouti (voir %ProgramData%\\oxyde\\install.log).".to_string(), false);
+                    unsafe { PostMessageW(h as HWND, WM_DB, 0, 0) };
+                }
+            }
+            Err(e) => *MSG.lock_safe() = (format!("Erreur : {e}"), false),
+        }
     });
 }
 

@@ -1,13 +1,14 @@
 //! Écriture d'un fichier de réglages sans jamais le laisser à moitié écrit : `fs::write` le tronque d'abord, une coupure ou
 //! une lecture simultanée (Oxyde et le gestionnaire des tâches partagent `settings.ini`) verrait un fichier vide ou coupé.
-use std::{fs, io, path::Path};
+use std::{fs, io::{self, Write}, path::Path};
 
 /// Écrit `bytes` dans un fichier voisin puis le renomme sur `path` (`fs::rename` remplace sous Windows, d'un seul bloc).
 pub fn write(path: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(format!(".{}.tmp", std::process::id()));
     let tmp = std::path::PathBuf::from(tmp);
-    let r = fs::write(&tmp, bytes).and_then(|_| fs::rename(&tmp, path));
+    // sur le disque avant le renommage : sinon une coupure de courant peut laisser un fichier vide à la place de l'ancien
+    let r = fs::File::create(&tmp).and_then(|mut f| f.write_all(bytes.as_ref()).and_then(|_| f.sync_all())).and_then(|_| fs::rename(&tmp, path));
     if r.is_err() {
         let _ = fs::remove_file(&tmp);
     }

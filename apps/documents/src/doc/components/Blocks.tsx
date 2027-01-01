@@ -4,13 +4,12 @@ import { BackupGuide } from './BackupGuide';
 import { chartSvg } from '../renderdata';
 import { urlMedia } from '../hote';
 import { enregistrerImages, FORMATS_ACCEPTES, IMAGE_ACCEPT, isSupportedImage } from '../images';
-import { pngDuSchema, type SchemaClient } from '../schemasClient';
 import { allBlocks, alpha, BLOCK_LABELS, deplacerColonne, domainScores, isOsHeader, newBlock, OS_LIST, presetOf, stateForOs, STATES, uid } from '../model';
 import { ConstatsBlock, FonctionBlock } from './Fonction';
 import { ensureReco, hasReco } from '../actions';
 import type { Audit, Block, CalloutKind } from '../types';
 import { RichText } from './RichText';
-import { Icon, IconButton, Modal } from './ui';
+import { Icon, IconButton } from './ui';
 import { entreesLigne, useMenuContextuel } from './MenuContextuel';
 import { deplacerLigne, insererLigne, supprimerLigne } from '../lignes';
 
@@ -31,11 +30,13 @@ export function SupprimerImage({ onClick, label = "Supprimer l'image" }: { onCli
   );
 }
 
-function ImagesBlock({ block, patch }: { block: Of<'images'>; patch: Patch<Of<'images'>> }) {
+type ImagePosee = Of<'images'>['items'][number];
+
+/** Import d'images, le même pour le bouton de la page et pour un bloc : `poser` reçoit les images enregistrées. */
+function useImportImages(poser: (images: ImagePosee[]) => void) {
   const { sessionId, notify } = useEditorCtx();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [over, setOver] = useState(false);
 
   const addFiles = async (files: File[]) => {
     const ok = files.filter(isSupportedImage);
@@ -46,10 +47,7 @@ function ImagesBlock({ block, patch }: { block: Of<'images'>; patch: Patch<Of<'i
       // un fichier refusé (photo HEIC illisible…) n'empêche pas les autres d'entrer
       const { fichiers, erreurs } = await enregistrerImages(ok, (ext, data) => window.api.saveImage(sessionId, ext, data));
       for (const erreur of erreurs) notify(erreur, 'error');
-      const added = fichiers.map((file) => ({ id: uid(), file, caption: '' }));
-      patch((b) => {
-        b.items.push(...added);
-      });
+      if (fichiers.length) poser(fichiers.map((file) => ({ id: uid(), file, caption: '' })));
     } catch (e) {
       notify(e instanceof Error ? e.message : String(e), 'error');
     } finally {
@@ -57,33 +55,26 @@ function ImagesBlock({ block, patch }: { block: Of<'images'>; patch: Patch<Of<'i
     }
   };
 
-  // un ou plusieurs schémas réseau du client, insérés en image (légende : leur nom)
-  const [choixSchemas, setChoixSchemas] = useState<{ liste: SchemaClient[]; coches: Set<string> } | null>(null);
-  const insererSchemas = async (liste: SchemaClient[]) => {
-    setBusy(true);
-    try {
-      const added: { id: string; file: string; caption: string }[] = [];
-      for (const s of liste) added.push({ id: uid(), file: await window.api.saveImage(sessionId, 'png', await pngDuSchema(s.schema)), caption: `Schéma réseau – ${s.nom}` });
-      patch((b) => {
-        b.items.push(...added);
-      });
-      notify(liste.length > 1 ? `${liste.length} schémas réseau insérés.` : 'Schéma réseau inséré.', 'succes');
-    } catch (e) {
-      notify(e instanceof Error ? e.message : String(e), 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-  const proposerSchemas = async () => {
-    try {
-      const liste = (await window.api.clientSchemas?.()) ?? [];
-      if (!liste.length) notify('Ce client n’a encore aucun schéma réseau : il se dessine dans la rubrique Schéma réseau de sa fiche.', 'info');
-      else if (liste.length === 1) await insererSchemas(liste);
-      else setChoixSchemas({ liste, coches: new Set([liste[0].cle]) });
-    } catch (e) {
-      notify(e instanceof Error ? e.message : String(e), 'error');
-    }
-  };
+  const champ = (
+    <input
+      ref={input}
+      type="file"
+      accept={IMAGE_ACCEPT}
+      multiple
+      hidden
+      onChange={(e) => {
+        void addFiles([...(e.target.files ?? [])]);
+        e.target.value = '';
+      }}
+    />
+  );
+  return { busy, addFiles, champ, choisir: () => input.current?.click() };
+}
+
+function ImagesBlock({ block, patch }: { block: Of<'images'>; patch: Patch<Of<'images'>> }) {
+  const { sessionId } = useEditorCtx();
+  const { busy, addFiles, champ, choisir } = useImportImages((images) => patch((b) => void b.items.push(...images)));
+  const [over, setOver] = useState(false);
 
   return (
     <div
@@ -147,72 +138,13 @@ function ImagesBlock({ block, patch }: { block: Of<'images'>; patch: Patch<Of<'i
             </div>
           </figure>
         ))}
-        <button type="button" className="thumb-add" onClick={() => input.current?.click()} disabled={busy}>
+        <button type="button" className="thumb-add" onClick={choisir} disabled={busy}>
           <Icon name="image" size={22} />
-          <span>{busy ? 'Import en cours…' : 'Ajouter des images'}</span>
+          <span>{busy ? 'Import en cours…' : 'Importer une image'}</span>
           <small>glisser-déposer ou Ctrl+V</small>
         </button>
-        {window.api.clientSchemas && (
-          <button type="button" className="thumb-add" id="inserer-schema-client" onClick={() => void proposerSchemas()} disabled={busy}>
-            <Icon name="image" size={22} />
-            <span>Insérer un schéma du client</span>
-            <small>en image, depuis sa rubrique Schéma réseau</small>
-          </button>
-        )}
       </div>
-      {choixSchemas && (
-        <Modal
-          titre="Insérer des schémas réseau"
-          onClose={() => setChoixSchemas(null)}
-          footer={
-            <>
-              <button type="button" className="uc-btn uc-btn--secondaire" onClick={() => setChoixSchemas(null)}>
-                Annuler
-              </button>
-              <button
-                type="button"
-                className="uc-btn uc-btn--primaire"
-                disabled={!choixSchemas.coches.size}
-                onClick={() => {
-                  const choisis = choixSchemas.liste.filter((s) => choixSchemas.coches.has(s.cle));
-                  setChoixSchemas(null);
-                  void insererSchemas(choisis);
-                }}
-              >
-                Insérer
-              </button>
-            </>
-          }
-        >
-          <p className="uc-discret">Chaque schéma entre en image, à sa dernière version ; il se modifie dans la rubrique Schéma réseau du client.</p>
-          {choixSchemas.liste.map((s) => (
-            <label key={s.cle} className="uc-case">
-              <input
-                type="checkbox"
-                checked={choixSchemas.coches.has(s.cle)}
-                onChange={(e) => {
-                  const coches = new Set(choixSchemas.coches);
-                  if (e.target.checked) coches.add(s.cle);
-                  else coches.delete(s.cle);
-                  setChoixSchemas({ ...choixSchemas, coches });
-                }}
-              />
-              {s.nom}
-            </label>
-          ))}
-        </Modal>
-      )}
-      <input
-        ref={input}
-        type="file"
-        accept={IMAGE_ACCEPT}
-        multiple
-        hidden
-        onChange={(e) => {
-          void addFiles([...(e.target.files ?? [])]);
-          e.target.value = '';
-        }}
-      />
+      {champ}
     </div>
   );
 }
@@ -687,11 +619,16 @@ export function BlockView({ block, patch, index, count, onMove, onDelete }: { bl
 
 // ---------------------------------------------------------------------------
 export function AddBlock({ onAdd }: { onAdd: (b: Block) => void }) {
+  const { busy, champ, choisir } = useImportImages((items) => onAdd({ ...(newBlock('images') as Of<'images'>), items }));
   return (
     <div className="add-block">
+      <button type="button" className="uc-btn uc-btn--primaire uc-btn--petit" id="importer-image" onClick={choisir} disabled={busy}>
+        <Icon name="image" /> {busy ? 'Import en cours…' : 'Importer une image'}
+      </button>
+      {champ}
       <span className="uc-champ__libelle">Ajouter</span>
       {/* noms de BLOCK_LABELS (BLO-9), icône plus sur chaque bouton (AJO-2) */}
-      {(['images', 'text', 'callout', 'table', 'pagebreak'] as const).map((t) => (
+      {(['text', 'callout', 'table', 'pagebreak'] as const).map((t) => (
         <button key={t} type="button" className="uc-btn uc-btn--secondaire uc-btn--petit" onClick={() => onAdd(newBlock(t))}>
           <Icon name="plus" /> {BLOCK_LABELS[t]}
         </button>

@@ -55,14 +55,22 @@ pub fn tray_add(h: HWND) {
     d.uCallbackMessage = WM_TRAY;
     d.hIcon = oxyde_common::win::tray_icon();
     copy_into(&mut d.szTip, "Pilot");
-    // SAFETY: `d` vit pendant l'appel.
-    unsafe { Shell_NotifyIconW(NIM_ADD, &d) };
+    // SAFETY: `d` vit pendant les appels. L'ajout échoue aussi quand l'icône est déjà là (« TaskbarCreated » suit également un
+    // changement d'échelle).
+    ADDED.set(unsafe { Shell_NotifyIconW(NIM_ADD, &d) != 0 || Shell_NotifyIconW(NIM_MODIFY, &d) != 0 });
 }
 
-thread_local! { static SHOWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+thread_local! {
+    static SHOWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static ADDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 /// L'icône avec une pastille quand quelque chose attend aujourd'hui.
 pub fn tray_badge(h: HWND, count: usize) {
+    // à l'ouverture de session, l'Explorateur est parfois trop occupé pour prendre l'icône : on réessaie à chaque passage
+    if !ADDED.get() {
+        tray_add(h);
+    }
     if SHOWN.replace(count) == count {
         return;
     }

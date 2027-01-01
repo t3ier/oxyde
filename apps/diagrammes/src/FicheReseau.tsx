@@ -1,6 +1,6 @@
-// Panneaux d'une page « Schéma réseau » : la liste des équipements (à gauche) et la fiche de ce
-// qui est choisi (à droite) : équipement, liaison, zone, ou le schéma (VLAN, points à vérifier).
-import { Icone } from '../../../documents/src/composants/Icone';
+// La fiche d'un élément du schéma réseau : équipement, liaison ou zone ; et, sans rien de choisi, les
+// VLAN et les points à vérifier de la page.
+import { Icone } from '../../documents/src/composants/Icone';
 import {
   BADGES,
   COULEURS_VLAN,
@@ -8,7 +8,6 @@ import {
   GENRES_ZONE,
   TYPES_LIEN,
   ajouterVlan,
-  ajusterZone,
   avertissements,
   basculerVlan,
   changerGenre,
@@ -16,7 +15,6 @@ import {
   changerVlan,
   changerZone,
   declarerVlan,
-  membres,
   nomAffiche,
   numeroVlanLibre,
   retirerVlan,
@@ -26,35 +24,24 @@ import {
   type GenreZone,
   type Lien,
   type Noeud,
+  type Schema,
   type TypeLien,
-} from '../../../documents/src/schema';
-import { supprimer } from './operations';
-import type { EditeurReseau } from './ToileReseau';
+} from '../../documents/src/schema';
+import { attache, type Page } from './modele';
 
-export function PaletteReseau({ ajouter, zone }: { ajouter: (g: Genre) => void; zone: () => void }) {
-  return (
-    <aside className="palette" aria-label="Équipements">
-      <h2 className="palette__entete">Équipements</h2>
-      <div className="palette__liste">
-        {GENRES.map((g) => (
-          <button key={g.id} type="button" draggable onDragStart={(e) => e.dataTransfer.setData('text/genre', g.id)} onClick={() => ajouter(g.id)}>
-            <Icone nom={g.icone} taille={16} />
-            {g.libelle}
-          </button>
-        ))}
-      </div>
-      <h2 className="palette__entete">Plan</h2>
-      <div className="palette__liste">
-        <button type="button" onClick={zone}>
-          <span className="palette__zone" aria-hidden="true" />
-          Zone
-        </button>
-      </div>
-    </aside>
-  );
+export interface EditeurReseau {
+  page: Page;
+  selection: Set<string>;
+  selectionner: (s: Set<string>) => void;
+  /** Change le schéma de la page ; une suite de même `etape` ne s'annule qu'une fois. */
+  modifier: (s: Schema, etape?: string) => void;
+  lierDepuis: (id: string) => void;
+  ajuster: (zone: string) => void;
+  dupliquer: () => void;
+  supprimer: () => void;
 }
 
-function Champ({ nom, valeur, ecrire, exemple, id }: { nom: string; valeur: string; ecrire: (v: string) => void; exemple?: string; id?: string }) {
+export function Champ({ nom, valeur, ecrire, exemple, id }: { nom: string; valeur: string; ecrire: (v: string) => void; exemple?: string; id?: string }) {
   return (
     <label className="champ">
       {nom}
@@ -63,7 +50,7 @@ function Champ({ nom, valeur, ecrire, exemple, id }: { nom: string; valeur: stri
   );
 }
 
-function Choix<T extends string>({ nom, valeur, liste, ecrire }: { nom: string; valeur: T; liste: { id: T; libelle: string }[]; ecrire: (v: T) => void }) {
+export function Choix<T extends string>({ nom, valeur, liste, ecrire }: { nom: string; valeur: T; liste: { id: T; libelle: string }[]; ecrire: (v: T) => void }) {
   return (
     <label className="champ">
       {nom}
@@ -77,19 +64,18 @@ function Choix<T extends string>({ nom, valeur, liste, ecrire }: { nom: string; 
 }
 
 export function FicheReseau(p: EditeurReseau) {
-  const s = p.schema;
+  const s = p.page.schema;
   const choisis = [...p.selection];
   const seul = choisis.length === 1 ? choisis[0] : null;
   const noeud = s.noeuds.find((n) => n.id === seul);
   const lien = s.liens.find((l) => l.id === seul);
   const zone = s.zones.find((z) => z.id === seul);
   const changer = <T extends { id: string }>(liste: T[], id: string, champs: Partial<T>) => liste.map((x) => (x.id === id ? { ...x, ...champs } : x));
-  const retirer = () => {
-    p.modifier(supprimer(s, choisis));
-    p.selectionner(new Set());
-  };
-  const boutonRetirer = (
-    <button type="button" className="btn" onClick={retirer}>Supprimer</button>
+  const boutons = (
+    <>
+      <button type="button" className="btn" onClick={p.dupliquer}>Dupliquer</button>
+      <button type="button" className="btn" onClick={p.supprimer}>Supprimer</button>
+    </>
   );
 
   /** Cases des VLAN déclarés (et de ceux cités sans l'être) ; « Nouveau VLAN » en déclare un et le coche. */
@@ -108,18 +94,6 @@ export function FicheReseau(p: EditeurReseau) {
       </div>
     </fieldset>
   );
-
-  if (choisis.length > 1) {
-    return (
-      <aside className="reglages" aria-label="Fiche">
-        <div className="fiche">
-          <h2>{choisis.length} éléments choisis</h2>
-          <p className="aide">Glissez-en un ou utilisez les flèches pour les déplacer ensemble. Ctrl + D les duplique.</p>
-          <div className="boutons">{boutonRetirer}</div>
-        </div>
-      </aside>
-    );
-  }
 
   if (noeud) {
     const ecrire = (champs: Partial<Noeud>, etape?: string) => p.modifier({ ...s, noeuds: changer(s.noeuds, noeud.id, champs) }, etape && `${noeud.id}:${etape}`);
@@ -154,8 +128,8 @@ export function FicheReseau(p: EditeurReseau) {
             ))}
           </fieldset>
           <div className="boutons">
-            <button type="button" className="btn" onClick={() => p.lier(noeud.id)}>Lier</button>
-            {boutonRetirer}
+            <button type="button" className="btn" onClick={() => p.lierDepuis(noeud.id)}>Lier</button>
+            {boutons}
           </div>
         </div>
       </aside>
@@ -175,12 +149,14 @@ export function FicheReseau(p: EditeurReseau) {
           <Choix<TypeLien> nom="Type" valeur={lien.type} liste={TYPES_LIEN} ecrire={(type) => ecrire({ type })} />
           <Champ nom={`Port sur ${nom(lien.a)}`} valeur={lien.portA} ecrire={(portA) => ecrire({ portA }, 'portA')} exemple="1" />
           <Champ nom={`Port sur ${nom(lien.b)}`} valeur={lien.portB} ecrire={(portB) => ecrire({ portB }, 'portB')} exemple="24" />
-          <Champ nom="Étiquette" valeur={lien.etiquette} ecrire={(etiquette) => ecrire({ etiquette }, 'etiquette')} exemple="1 Gbit/s" />
+          <Champ id="fiche-nom" nom="Étiquette" valeur={lien.etiquette} ecrire={(etiquette) => ecrire({ etiquette }, 'etiquette')} exemple="1 Gbit/s" />
           {vlans(lien.vlans, (v) => ecrire({ vlans: v }), (numero) => {
             const suite = declarerVlan(s, numero, '');
             p.modifier({ ...suite, liens: changer(suite.liens, lien.id, { vlans: basculerVlan(lien.vlans, numero) }) });
           })}
-          <div className="boutons">{boutonRetirer}</div>
+          <div className="boutons">
+            <button type="button" className="btn" onClick={p.supprimer}>Supprimer</button>
+          </div>
         </div>
       </aside>
     );
@@ -195,22 +171,28 @@ export function FicheReseau(p: EditeurReseau) {
           <Choix<GenreZone> nom="Nature" valeur={zone.genre} liste={GENRES_ZONE} ecrire={(genre) => p.modifier({ ...s, zones: changer(s.zones, zone.id, { genre }) })} />
           <p className="aide">Glissez son titre pour la déplacer avec son contenu, son coin bas droit pour l'agrandir.</p>
           <div className="boutons">
-            <button type="button" className="btn" disabled={!membres(s, zone.id).length} onClick={() => p.modifier(ajusterZone(s, zone.id))}>Ajuster au contenu</button>
-            {boutonRetirer}
+            <button type="button" className="btn" onClick={() => p.ajuster(zone.id)}>Ajuster au contenu</button>
+            {boutons}
           </div>
         </div>
       </aside>
     );
   }
 
-  const points = avertissements(s);
+  // relié à une forme, un équipement n'est pas isolé
+  const relies = new Set(p.page.liens.flatMap((l) => [l.a, l.b]).flatMap((b) => (attache(b) ? [b.forme] : [])));
+  const points = avertissements(s).filter((x) => !(x.cle.startsWith('isole:') && relies.has(x.cible)));
   return (
     <aside className="reglages" aria-label="Fiche">
-      <div className="fiche">
+      {(s.noeuds.length > 0 || s.vlans.length > 0) && <div className="fiche">
         <h2>VLAN</h2>
         {s.vlans.map((v) => (
           <div key={v.id} className="vlan">
-            <i className={`nuance nuance--${v.couleur}`} />
+            <select className={`nuance nuance--${v.couleur}`} aria-label={`Couleur du VLAN ${v.numero}`} value={v.couleur} onChange={(e) => p.modifier(changerVlan(s, v.id, { couleur: Number(e.target.value) }))}>
+              {COULEURS_VLAN.map((c, i) => (
+                <option key={c} value={i + 1}>{c}</option>
+              ))}
+            </select>
             <input
               key={`${v.id}:${v.numero}`}
               type="number"
@@ -227,18 +209,13 @@ export function FicheReseau(p: EditeurReseau) {
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             />
             <input type="text" aria-label={`Nom du VLAN ${v.numero}`} placeholder="Nom" value={v.nom} onChange={(e) => p.modifier(changerVlan(s, v.id, { nom: e.target.value }), `${v.id}:nom`)} />
-            <select aria-label={`Couleur du VLAN ${v.numero}`} value={v.couleur} onChange={(e) => p.modifier(changerVlan(s, v.id, { couleur: Number(e.target.value) }))}>
-              {COULEURS_VLAN.map((c, i) => (
-                <option key={c} value={i + 1}>{c}</option>
-              ))}
-            </select>
             <button type="button" className="btn" aria-label={`Supprimer le VLAN ${v.numero}`} onClick={() => p.modifier(retirerVlan(s, v.id))}>×</button>
           </div>
         ))}
         <div className="boutons">
           <button type="button" className="btn" onClick={() => p.modifier(ajouterVlan(s))}>Ajouter un VLAN</button>
         </div>
-      </div>
+      </div>}
       {points.length > 0 && (
         <div className="fiche">
           <h2>Points à vérifier ({points.length})</h2>
@@ -247,7 +224,8 @@ export function FicheReseau(p: EditeurReseau) {
           ))}
         </div>
       )}
-      <p className="aide">Clic droit : lier, renommer, supprimer. Molette : défiler. Ctrl + molette : zoomer. Espace + glisser : déplacer la vue.</p>
+      <p className="aide">Pour relier deux éléments, tirez un point bleu de l'un jusqu'à l'autre.</p>
+      <p className="aide">Double-clic : écrire ou renommer. Clic droit : lier, dupliquer, supprimer. Molette : défiler. Ctrl + molette : zoomer. Espace + glisser : déplacer la vue.</p>
     </aside>
   );
 }

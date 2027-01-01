@@ -367,6 +367,26 @@ fn open_reminder(a: &mut App, form: Form) {
     a.open_form(Some(form), Some("rem_text"));
 }
 
+/// Enregistre la date de l'état telle qu'elle est écrite dans son champ : `Some(true)` si elle a changé, `None` si elle ne se lit pas.
+pub fn save_date(a: &mut App) -> Option<bool> {
+    let Some(project) = current(a).filter(|_| a.fields.contains_key("date")) else { return Some(false) };
+    let text = a.field_text("date");
+    let Some(p) = a.data.project_mut(project) else { return Some(false) };
+    let day = if p.state == State::Termine { Day::parse_fr_past(&text, a.today) } else { Day::parse_fr(&text, a.today) };
+    if day.is_none() && !text.trim().is_empty() {
+        return None;
+    }
+    if day == Day::parse_iso(&p.date) {
+        return Some(false);
+    }
+    p.date = day.map_or_else(String::new, Day::iso);
+    // une date déjà arrivée fait passer le projet « En cours » sous les yeux de l'utilisateur : rien à annoncer
+    p.date_notified = day.is_some_and(|d| d <= a.today);
+    model::start_due(&mut a.data, a.today);
+    a.save();
+    Some(true)
+}
+
 /// Entrée dans un champ, ou « Enregistrer ». `key` est le champ, vide pour le bouton.
 pub fn submit(a: &mut App, key: &str) -> Option<String> {
     let project = current(a);
@@ -408,18 +428,9 @@ pub fn submit(a: &mut App, key: &str) -> Option<String> {
         return None;
     }
     if key == "date" {
-        let text = a.field_text("date");
-        let ended = a.data.project(project?)?.state == State::Termine;
-        let day = if ended { Day::parse_fr_past(&text, a.today) } else { Day::parse_fr(&text, a.today) };
-        if day.is_none() && !text.trim().is_empty() {
+        if save_date(a).is_none() {
             return Some("Date non reconnue : écrivez JJ/MM/AAAA.".into());
         }
-        let p = a.data.project_mut(project?)?;
-        p.date = day.map_or_else(String::new, Day::iso);
-        // une date déjà arrivée fait passer le projet « En cours » sous les yeux de l'utilisateur : rien à annoncer
-        p.date_notified = day.is_some_and(|d| d <= a.today);
-        model::start_due(&mut a.data, a.today);
-        a.save();
         a.open_form(None, None);
         return None;
     }

@@ -1,6 +1,6 @@
-//! Oxyde Pixel in the registry: what makes Windows list it as a program that can open images ("Open with", the Default apps
+//! Pixel in the registry: what makes Windows list it as a program that can open images ("Open with", the Default apps
 //! page). Only per-user keys (HKCU). Windows 11 protects the user's choice of default app (UserChoice carries a hash), so nothing
-//! here, or anywhere, can make Oxyde Pixel the default: the user picks it once in Settings.
+//! here, or anywhere, can make Pixel the default: the user picks it once in Settings.
 //!
 //! Pure (no registry access): `install_ops` and `remove_ops` are plain lists. The installer plays them through reg.exe, which
 //! also aims HKCU at the signed-in user; the tests below check that undo mirrors do and leaves other programs' keys alone.
@@ -28,7 +28,7 @@ fn set(key: &str, name: &str, data: &str) -> Op {
     Op::Set { key: key.to_string(), name: name.to_string(), data: data.to_string() }
 }
 
-/// The extensions Oxyde Pixel offers to open (what WIC reads), with their dot.
+/// The extensions Pixel offers to open (what WIC reads), with their dot.
 pub(crate) fn types() -> Vec<String> {
     IMAGE_EXTS.iter().filter(|e| **e != "dib").map(|e| format!(".{e}")).collect()
 }
@@ -40,12 +40,12 @@ pub(crate) fn install_ops(exe: &str) -> Vec<Op> {
     let prog = format!(r"{CLASSES}\{PROG_ID}");
     let caps = format!(r"HKCU\{CAPS}");
     let mut v = vec![
-        set(&app, "FriendlyAppName", "Oxyde Pixel"),
+        set(&app, "FriendlyAppName", "Pixel"),
         set(&format!(r"{app}\shell\open\command"), "", &cmd),
-        set(&prog, "", "Image (Oxyde Pixel)"),
+        set(&prog, "", "Image (Pixel)"),
         set(&format!(r"{prog}\DefaultIcon"), "", &format!("\"{exe}\",0")),
         set(&format!(r"{prog}\shell\open\command"), "", &cmd),
-        set(&caps, "ApplicationName", "Oxyde Pixel"),
+        set(&caps, "ApplicationName", "Pixel"),
         set(&caps, "ApplicationDescription", "Visionneuse d'images ultra légère"),
         set(r"HKCU\Software\RegisteredApplications", REGISTERED_NAME, CAPS),
     ];
@@ -91,6 +91,15 @@ mod tests {
         assert!(has(r"HKCU\Software\Oxyde\Photos\Capabilities\FileAssociations", ".png", PROG_ID));
         assert!(has(r"HKCU\Software\RegisteredApplications", "OxydePhotos", r"Software\Oxyde\Photos\Capabilities"));
         assert!(has(r"HKCU\Software\Classes\.webp\OpenWithProgids", PROG_ID, ""));
+    }
+
+    /// Le nom change, pas l'identité : `UserChoice` de l'utilisateur vise `PROG_ID`, et la page des Paramètres `REGISTERED_NAME`.
+    #[test]
+    fn the_visible_name_changes_without_losing_the_default_app() {
+        assert_eq!((PROG_ID, REGISTERED_NAME), ("OxydePhotos.Image", "OxydePhotos"));
+        let ops = install_ops("x");
+        assert!(ops.contains(&set(r"HKCU\Software\Oxyde\Photos\Capabilities", "ApplicationName", "Pixel")));
+        assert!(ops.contains(&set(r"HKCU\Software\Classes\Applications\oxyde-photos.exe", "FriendlyAppName", "Pixel")));
     }
 
     #[test]

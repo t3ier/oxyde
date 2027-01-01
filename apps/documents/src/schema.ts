@@ -125,8 +125,8 @@ export const COULEURS_VLAN = ['Bleu', 'Vert', 'Violet', 'Rouge', 'Sarcelle', 'Br
 /** Liaisons physiques entre deux prises : ports attendus aux deux bouts. */
 const AVEC_PORTS: TypeLien[] = ['cuivre', 'fibre', 'agregat'];
 
-/** Taille du plan et pas de l'aimantation. */
-export const PLAN = { l: 2400, h: 1400 };
+/** Limites du plan (coin haut gauche `x`, `y` ; coin bas droit `l`, `h`) : assez loin pour ne jamais gêner. */
+export const PLAN = { x: -12000, y: -12000, l: 12000, h: 12000 };
 export const PAS = 8;
 const ZONE_MIN = { l: 120, h: 80 };
 /** Bandeau du titre d'une zone, et marges autour de son contenu (une zone s'agrandit pour lui). */
@@ -138,7 +138,7 @@ export const vide = (): Schema => ({ format: 2, origine: 'Saisie', noeuds: [], l
 const aimanter = (v: number) => Math.round(v / PAS) * PAS;
 const entre = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 /** Position d'une boîte (de taille `t`, ordinaire par défaut) ramenée sur la grille et dans le plan. */
-export const placer = (x: number, y: number, t: { l: number; h: number } = BOITE) => ({ x: entre(aimanter(x), 0, PLAN.l - t.l), y: entre(aimanter(y), 0, PLAN.h - t.h) });
+export const placer = (x: number, y: number, t: { l: number; h: number } = BOITE) => ({ x: entre(aimanter(x), PLAN.x, PLAN.l - t.l), y: entre(aimanter(y), PLAN.y, PLAN.h - t.h) });
 
 // ---- zoom du plan (jamais enregistré dans le schéma)
 export const ZOOM_MIN = 0.25;
@@ -302,7 +302,7 @@ export function ajouterNoeud(s: Schema, g: Genre, vers: { x: number; y: number }
   let p = placer(vers.x, vers.y);
   // à droite du précédent, puis à la ligne : jamais deux boîtes l'une sur l'autre
   // borné : au bas du plan, plus aucune place libre ne se trouve et la boîte en recouvre une
-  for (let essai = 0; essai < 200 && s.noeuds.some((n) => n.x === p.x && n.y === p.y); essai++) p = p.x + 2 * (BOITE.l + 3 * PAS) <= PLAN.l ? placer(p.x + BOITE.l + 3 * PAS, p.y) : placer(vers.x, p.y + BOITE.h + 3 * PAS);
+  for (let essai = 0; essai < 200 && s.noeuds.some((n) => n.x === p.x && n.y === p.y); essai++) p = p.x < vers.x + 4 * (BOITE.l + 3 * PAS) ? placer(p.x + BOITE.l + 3 * PAS, p.y) : placer(vers.x, p.y + BOITE.h + 3 * PAS);
   const n = noeudNeuf(nouvelId(), g, nomNouveau(s, g), p);
   return affecterZones({ ...s, noeuds: [...s.noeuds, n] }, [n.id], s);
 }
@@ -394,7 +394,7 @@ export function deplacerZone(s: Schema, id: string, dx: number, dy: number): Sch
   const suivis = new Set(s.noeuds.filter((n) => n.zone === id).map((n) => n.id));
   return {
     ...s,
-    zones: s.zones.map((z) => (z.id === id ? { ...z, x: entre(aimanter(z.x + dx), 0, PLAN.l - z.l), y: entre(aimanter(z.y + dy), 0, PLAN.h - z.h) } : z)),
+    zones: s.zones.map((z) => (z.id === id ? { ...z, x: entre(aimanter(z.x + dx), PLAN.x, PLAN.l - z.l), y: entre(aimanter(z.y + dy), PLAN.y, PLAN.h - z.h) } : z)),
     noeuds: s.noeuds.map((n) => {
       const h = hoteDe(s, n);
       if (!suivis.has(n.id) && !(h && suivis.has(h.id))) return n;
@@ -427,7 +427,7 @@ export function ajouterZone(s: Schema, vers: { x: number; y: number }, ids: stri
   const { l, h } = ZONE_NOUVELLE;
   const occupes: Rect[] = [...s.zones.map((z) => cadreZone(s, z)), ...s.noeuds.filter((n) => !hoteDe(s, n)).map((n) => cadre(n, s))];
   const libre = (x: number, y: number) => !occupes.some((r) => chevauche({ x, y, l, h }, r, 2 * PAS));
-  const depart = { x: entre(aimanter(vers.x), 0, PLAN.l - l), y: entre(aimanter(vers.y), 0, PLAN.h - h) };
+  const depart = { x: entre(aimanter(vers.x), PLAN.x, PLAN.l - l), y: entre(aimanter(vers.y), PLAN.y, PLAN.h - h) };
   let p = depart;
   // depuis la vue vers la droite puis vers le bas ; à défaut, tout le plan ; à défaut, la vue
   cherche: for (const [x0, y0] of [[depart.x, depart.y], [0, 0]]) {
@@ -612,12 +612,13 @@ export function deplacerNoeuds(s: Schema, ids: string[], dx: number, dy: number)
   const cadres = groupe.map((n) => cadre(n, s));
   const [x0, y0] = [Math.min(...cadres.map((c) => c.x)), Math.min(...cadres.map((c) => c.y))];
   const [x1, y1] = [Math.max(...cadres.map((c) => c.x + c.l)), Math.max(...cadres.map((c) => c.y + c.h))];
-  const [ddx, ddy] = [entre(dx, -x0, Math.max(0, PLAN.l - x1)), entre(dy, -y0, Math.max(0, PLAN.h - y1))];
+  const [ddx, ddy] = [entre(aimanter(dx), PLAN.x - x0, Math.max(0, PLAN.l - x1)), entre(aimanter(dy), PLAN.y - y0, Math.max(0, PLAN.h - y1))];
   const bougent = new Set(groupe.map((n) => n.id));
   return {
     ...s,
     noeuds: s.noeuds.map((n) => {
-      if (bougent.has(n.id)) return { ...n, ...placer(n.x + ddx, n.y + ddy, taille(n, s)) };
+      // le même écart pour tous : un alignement fin survit au déplacement
+      if (bougent.has(n.id)) return { ...n, x: n.x + ddx, y: n.y + ddy };
       // place de repli d'une machine virtuelle : elle suit son serveur
       const h = hoteDe(s, n);
       return h && bougent.has(h.id) ? { ...n, ...placer(n.x + ddx, n.y + ddy, taille(n)) } : n;
@@ -661,10 +662,10 @@ export const SUFFIXE_COPIE = ' (copie)';
  * Colle une copie : nouveaux identifiants, noms suffixés, décalage de `decalage` ; liaisons recréées
  * entre les copies. Une VM va dans la copie de son serveur, ou seule dans son serveur d'origine s'il
  * existe encore (sinon libre). Une copie reste dans la zone de l'original si elle existe encore.
- * Rend le schéma et les ids des copies, sans les VM venues avec leur serveur.
+ * Rend le schéma, les ids des copies sans les VM venues avec leur serveur, et l'id de copie de chaque original.
  */
-export function coller(s: Schema, c: Copie, decalage: number): { schema: Schema; ids: string[] } {
-  if (!c.noeuds.length) return { schema: s, ids: [] };
+export function coller(s: Schema, c: Copie, decalage: number): { schema: Schema; ids: string[]; nouveaux: Map<string, string> } {
+  if (!c.noeuds.length) return { schema: s, ids: [], nouveaux: new Map() };
   const nouveaux = new Map(c.noeuds.map((n) => [n.id, nouvelId()]));
   const existe = new Set(s.noeuds.map((n) => n.id));
   const serveurExiste = (id: string) => s.noeuds.some((n) => n.id === id && n.genre === 'serveur');
@@ -685,7 +686,7 @@ export function coller(s: Schema, c: Copie, decalage: number): { schema: Schema;
   const libres = noeuds.filter((n) => !hoteDe(suite, n)).map((n) => n.id);
   const copiesServeurs = new Set(noeuds.map((n) => n.id));
   const ids = noeuds.filter((n) => !(n.hote && copiesServeurs.has(n.hote))).map((n) => n.id);
-  return { schema: libres.length ? deplacerNoeuds(suite, libres, decalage, decalage) : suite, ids };
+  return { schema: libres.length ? deplacerNoeuds(suite, libres, decalage, decalage) : suite, ids, nouveaux };
 }
 
 // ---- annuler / rétablir

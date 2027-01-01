@@ -1,5 +1,5 @@
-//! rust-photos (Oxyde Pixel) : visionneuse d'images ultra légère. Une seule fenêtre, WIC pour le décodage (les codecs de Windows),
-//! GDI+ pour l'affichage ; aucun service, aucune bibliothèque d'images. `rust-photos.exe <image>`.
+//! rust-photos (Pixel) : visionneuse d'images ultra légère. Une seule fenêtre, WIC pour le décodage (les codecs de Windows),
+//! GDI+ pour l'affichage ; aucun service, aucune bibliothèque d'images. `rust-photos.exe <image>` ; sans image, la fenêtre propose d'en ouvrir une.
 //!
 //! Molette ou + / - : zoom ; glisser : déplacer ; double clic : ajuster / 100 % ; flèches : image précédente / suivante du dossier ;
 //! Suppr : corbeille ; Ctrl+C : copier ; F11 ou F : plein écran ; R : tourner ; Ctrl+O : ouvrir ; Ctrl+P : imprimer ; Échap : fermer.
@@ -87,26 +87,27 @@ fn now() -> u64 {
 
 fn main() {
     oxyde_common::guard::install_panic_hook("photos");
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // `args_os` : un nom de fichier que l'Unicode ne sait pas dire ne doit pas arrêter le programme
+    let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     unsafe {
-        // the app user model id of Windows' Photos: the taskbar groups this window with its button and icon
-        let id: Vec<u16> = "Microsoft.Windows.Photos_8wekyb3d8bbwe!App\0".encode_utf16().collect();
+        // sa propre identité dans la barre des tâches : elle s'y épingle et s'y regroupe seule
+        let id: Vec<u16> = "Oxyde.Pixel\0".encode_utf16().collect();
         windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(id.as_ptr());
     }
-    if args.first().is_some_and(|a| a == "--defaults") {
+    if args.first().is_some_and(|a| a.as_os_str() == "--defaults") {
         view::open_default_apps();
         return;
     }
     let preview = std::env::var_os("OXYDE_PREVIEW").is_some();
     imgview::gdip_start();
-    let path = args.iter().find(|a| !a.starts_with("--")).map(PathBuf::from);
+    let path = args.into_iter().find(|a| !a.to_string_lossy().starts_with("--"));
     unsafe {
         let hi = GetModuleHandleW(null());
         let cls = w("OxydePhotos");
         oxyde_common::win::Class::new("OxydePhotos", Some(proc)).style(CS_DBLCLKS).icon(oxyde_common::win::app_icon(GetSystemMetrics(SM_CXICON))).register();
         let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         let (ww, wh) = if preview { (1100, 720) } else { ((sw * 3 / 4).clamp(640, 1500), (sh * 3 / 4).clamp(480, 1000)) };
-        let hwnd = CreateWindowExW(WS_EX_ACCEPTFILES, cls.as_ptr(), w("Oxyde Pixel").as_ptr(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, (sw - ww) / 2, (sh - wh) / 2, ww, wh, null_mut(), null_mut(), hi, null());
+        let hwnd = CreateWindowExW(WS_EX_ACCEPTFILES, cls.as_ptr(), w("Pixel").as_ptr(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, (sw - ww) / 2, (sh - wh) / 2, ww, wh, null_mut(), null_mut(), hi, null());
         APP.with(|a| {
             *a.borrow_mut() = Some(App {
                 hwnd, path: PathBuf::new(), list: vec![], at: 0, img: None, err: None, loading: false, gen_: 0, full: false, full_pending: false, shown: PathBuf::new(), back: None, zoom: 1.0, fit: true, pan: (0.0, 0.0), rot: 0, frame: 0, alpha: false, info: String::new(),
@@ -133,6 +134,12 @@ fn main() {
     }
 }
 
+/// Plein écran : la fenêtre n'a plus ni cadre ni titre (lu sur son style : l'état peut être emprunté).
+fn bare(h: HWND) -> bool {
+    // SAFETY: simple lecture ; Windows valide le handle.
+    unsafe { GetWindowLongW(h, GWL_STYLE) as u32 & WS_CAPTION != WS_CAPTION }
+}
+
 unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let m = style::fold_system_change(m, lp); // le thème de Windows a changé : même message que le style d'Oxyde
     match m {
@@ -155,6 +162,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             view::rescale(h);
             0
         }
+        // en plein écran, pas de rangée du haut qui déplacerait la fenêtre, ni de bord laissé par l'agrandissement
+        WM_NCCALCSIZE if bare(h) => 0,
+        WM_NCHITTEST if bare(h) => HTCLIENT as LRESULT,
         WM_NCCALCSIZE => { if let Some(r) = oxyde_common::frame::nc_calc(h, wp, lp) { return r; } DefWindowProcW(h, m, wp, lp) }
         WM_NCHITTEST => { if let Some(r) = oxyde_common::frame::nc_hit(h, wp, lp, true, &|_, _| false) { return r; } DefWindowProcW(h, m, wp, lp) }
         WM_NCLBUTTONDOWN | WM_NCLBUTTONUP => { if let Some(r) = oxyde_common::frame::nc_click(h, m, wp) { return r; } DefWindowProcW(h, m, wp, lp) }
@@ -205,8 +215,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         }
         WM_DROPFILES => {
             let hd = wp as HDROP;
-            let mut b = [0u16; 1024];
-            let n = DragQueryFileW(hd, 0, b.as_mut_ptr(), 1024) as usize;
+            let mut b = vec![0u16; DragQueryFileW(hd, 0, null_mut(), 0) as usize + 1];
+            let n = DragQueryFileW(hd, 0, b.as_mut_ptr(), b.len() as u32) as usize;
             if n > 0 {
                 view::open(PathBuf::from(String::from_utf16_lossy(&b[..n])));
             }
@@ -258,6 +268,31 @@ mod tests {
         b.extend([0u8; 24]);
         b.extend(px);
         b
+    }
+
+    #[test]
+    fn an_opened_file_takes_its_full_path_and_its_real_name() {
+        let d = std::env::temp_dir().join(format!("oxyde-photos-chemin-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("Photo d'été.BMP"), bmp()).unwrap();
+        let (path, list, at) = view::locate(d.join("photo d'été.bmp"));
+        // le même chemin que dans la liste : sinon l'image supprimée y resterait
+        assert_eq!((&path, &path), (&d.join("Photo d'été.BMP"), &list[at]));
+        // un chemin relatif serait effacé pour de bon au lieu d'aller à la corbeille
+        assert!(view::locate(PathBuf::from("absente.png")).0.is_absolute());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_path_longer_than_260_characters_opens() {
+        let root = std::env::temp_dir().join(format!("oxyde-photos-long-{}", std::process::id()));
+        let d = root.join("dossier".repeat(20)).join("dossier".repeat(20));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("a.bmp"), bmp()).unwrap();
+        assert!(d.as_os_str().len() > 260);
+        assert_eq!(view::decode(&d.join("a.bmp"), 4096, true).map(|i| (i.w, i.h)), Ok((3, 2)));
+        assert_eq!(view::verbatim(std::path::Path::new(&format!(r"\\serveur\{}", "x".repeat(300)))), PathBuf::from(format!(r"\\?\UNC\serveur\{}", "x".repeat(300))));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

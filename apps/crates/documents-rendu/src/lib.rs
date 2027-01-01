@@ -27,5 +27,20 @@ pub use erreur::{Erreur, Resultat};
 pub use monde::{Charge, Graphique};
 pub use moteur::{Moteur, Ressources};
 
+/// Typst sait dessiner cette image. Une seule image refusée empêcherait l'aperçu et l'export de tout
+/// le document : elle est contrôlée à l'import, avec le format que Typst déduit de l'extension.
+pub fn image_lisible(ext: &str, octets: &[u8]) -> bool {
+    use typst::foundations::Bytes;
+    use typst::visualize::{ExchangeFormat, RasterImage, SvgImage};
+    let donnees = Bytes::new(octets.to_vec());
+    let format = match ext {
+        "svg" => return SvgImage::new(donnees).is_ok(),
+        "png" => ExchangeFormat::Png,
+        "gif" => ExchangeFormat::Gif,
+        _ => ExchangeFormat::Jpg,
+    };
+    RasterImage::plain(donnees, format).is_ok()
+}
+
 /// Valeur JSON opaque : `data.json` et les repères `<chap>` ne sont pas typés côté Rust.
 pub type Json = serde_json::Value;

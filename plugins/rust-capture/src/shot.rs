@@ -75,9 +75,9 @@ pub unsafe fn crop(s: &Screen, r: RECT) -> HBITMAP {
 /// Dans le presse-papiers (le système prend le bitmap : on ne le libère pas).
 pub unsafe fn to_clipboard(owner: HWND, bmp: HBITMAP) -> bool {
     // le presse-papiers est souvent tenu un instant par un autre programme : quelques essais avant d'abandonner
-    let opened = (0..5).any(|i| {
+    let opened = (0..20).any(|i| {
         if i > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::thread::sleep(std::time::Duration::from_millis(25));
         }
         OpenClipboard(owner) != 0
     });
@@ -169,9 +169,14 @@ unsafe fn usable(mut h: HWND) -> Option<HWND> {
     if !h.is_null() && IsWindowVisible(h) != 0 && IsIconic(h) == 0 && plain(h) {
         return Some(h);
     }
+    // les applications du Store gardent des fenêtres « visibles » mais masquées par le bureau, souvent au-dessus de toutes les autres
+    let cloaked = |h: HWND| {
+        let mut c = 0u32;
+        DwmGetWindowAttribute(h, DWMWA_CLOAKED as u32, &mut c as *mut _ as *mut _, size_of::<u32>() as u32) == 0 && c != 0
+    };
     h = GetTopWindow(null_mut());
     while !h.is_null() {
-        if IsWindowVisible(h) != 0 && IsIconic(h) == 0 && plain(h) && GetWindowTextLengthW(h) > 0 && GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW == 0 {
+        if IsWindowVisible(h) != 0 && IsIconic(h) == 0 && plain(h) && !cloaked(h) && GetWindowTextLengthW(h) > 0 && GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW == 0 {
             return Some(h);
         }
         h = GetWindow(h, GW_HWNDNEXT);

@@ -14,6 +14,8 @@ pub(crate) enum Cmd {
     Fullscreen,
     Folder,
     Delete,
+    /// Le bouton de la fenêtre vide.
+    Open,
 }
 
 fn sc(a: &App, v: i32) -> i32 {
@@ -42,13 +44,32 @@ pub(crate) fn rescale(h: HWND) {
     });
 }
 
+/// Le chemin complet de `p` tel que son dossier le nomme, les images de ce dossier et sa place parmi elles.
+pub(crate) fn locate(p: PathBuf) -> (PathBuf, Vec<PathBuf>, usize) {
+    let p = std::path::absolute(&p).unwrap_or(p);
+    let (list, at) = imgview::siblings(&p);
+    (list.get(at).cloned().unwrap_or(p), list, at)
+}
+
+/// Au-delà de 260 caractères, seule la forme `\\?\` d'un chemin s'ouvre.
+pub(crate) fn verbatim(p: &std::path::Path) -> PathBuf {
+    let s = p.to_string_lossy();
+    if s.len() < 250 || s.starts_with(r"\\?\") {
+        return p.to_path_buf();
+    }
+    match s.strip_prefix(r"\\") {
+        Some(share) => format!(r"\\?\UNC\{share}").into(),
+        None => format!(r"\\?\{s}").into(),
+    }
+}
+
+/// Un fichier abîmé au point d'interrompre le décodage est une erreur affichée, pas un chargement sans fin.
+pub(crate) fn decode(p: &std::path::Path, max_side: u32, animate: bool) -> Result<imgview::Image, String> {
+    oxyde_common::guard::guard("photos", "decode", || imgview::decode(&verbatim(p), max_side, animate)).unwrap_or_else(|| Err("Ce fichier est illisible ou abîmé.".into()))
+}
+
 pub(crate) fn open(p: PathBuf) {
-    with(|a| {
-        let (list, at) = imgview::siblings(&p);
-        a.path = p;
-        a.list = list;
-        a.at = at;
-    });
+    with(|a| (a.path, a.list, a.at) = locate(p));
     load(first_side());
 }
 
@@ -67,6 +88,9 @@ fn load(max_side: u32) {
     let Some((hwnd, path, gen_)) = with(|a| {
         a.gen_ += 1;
         a.loading = true;
+        if max_side == first_side() {
+            a.full_pending = false; // la pleine taille demandée pour l'image précédente ne concerne pas celle-ci
+        }
         (a.hwnd as isize, a.path.clone(), a.gen_)
     }) else {
         return;
@@ -93,7 +117,7 @@ fn load(max_side: u32) {
         if LATEST.load(std::sync::atomic::Ordering::Relaxed) != gen_ {
             return;
         }
-        let r = imgview::decode(&path, max_side, max_side == first_side());
+        let r = decode(&path, max_side, max_side == first_side());
         oxyde_common::ui_post::post_lp(hwnd as HWND, WM_LOADED, (gen_, path, r));
     });
 }
@@ -133,6 +157,8 @@ pub(crate) fn loaded((gen_, path, r): (u32, PathBuf, Result<imgview::Image, Stri
                     a.shown_at = now();
                 }
             }
+            // la pleine taille ne se lit pas (fichier parti, disque retiré) : l'image réduite reste à l'écran
+            Err(_) if same => a.full = true,
             Err(e) => {
                 a.img = None;
                 a.err = Some(e);
@@ -141,7 +167,7 @@ pub(crate) fn loaded((gen_, path, r): (u32, PathBuf, Result<imgview::Image, Stri
         }
         a.full_pending = false;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        unsafe { SetWindowTextW(a.hwnd, w(&format!("{name} - Oxyde Pixel")).as_ptr()) };
+        unsafe { SetWindowTextW(a.hwnd, w(&format!("{name} - Pixel")).as_ptr()) };
         Some(a.hwnd)
     })
     .flatten();
@@ -302,8 +328,14 @@ fn enabled(a: &App, c: Cmd) -> bool {
         Cmd::ZoomOut | Cmd::ZoomLabel | Cmd::ZoomIn | Cmd::Rotate => a.img.is_some(),
         Cmd::Folder => !a.path.as_os_str().is_empty(),
         Cmd::Delete => a.path.is_file() && !a.preview,
-        Cmd::Fullscreen => true,
+        Cmd::Fullscreen | Cmd::Open => true,
     }
+}
+
+/// Le bouton « Ouvrir une image », tant que la fenêtre est vide.
+fn open_rect(a: &App, r: &RECT) -> Option<RECT> {
+    let (w, x, y) = (sc(a, G150), (r.left + r.right) / 2, (r.top + r.bottom) / 2 + sc(a, G30));
+    a.path.as_os_str().is_empty().then(|| RECT { left: x - w / 2, top: y, right: x + w / 2, bottom: y + sc(a, design::H_CONTROL) })
 }
 
 fn inside(r: &RECT, x: i32, y: i32) -> bool {
@@ -336,6 +368,9 @@ pub(crate) fn press(x: i32, y: i32) {
         let (bar, btns) = bar_layout(a, &r);
         if a.bar_shown && inside(&bar, x, y) {
             return btns.iter().find(|(c, b)| inside(b, x, y) && enabled(a, *c)).map(|(c, _)| Ok(*c));
+        }
+        if open_rect(a, &r).is_some_and(|b| inside(&b, x, y)) {
+            return Some(Ok(Cmd::Open));
         }
         if a.img.is_some() {
             a.drag = Some((x, y, a.pan));
@@ -372,7 +407,7 @@ pub(crate) fn double_click(x: i32, y: i32) {
     })
     .unwrap_or(true);
     if on_bar {
-        return;
+        return press(x, y); // deux clics rapprochés sur un bouton comptent pour deux
     }
     let is_fit = with(|a| a.fit).unwrap_or(true);
     if is_fit { set_100(Some((x, y))) } else { fit() }
@@ -396,7 +431,7 @@ pub(crate) fn moved(h: HWND, x: i32, y: i32) {
         }
         let r = rect(a.hwnd);
         let (_, btns) = bar_layout(a, &r);
-        let hv = btns.iter().position(|(c, b)| inside(b, x, y) && enabled(a, *c)).map_or(-1, |i| i as i32);
+        let hv = btns.iter().position(|(c, b)| inside(b, x, y) && enabled(a, *c)).or_else(|| open_rect(a, &r).filter(|b| inside(b, x, y)).map(|_| btns.len())).map_or(-1, |i| i as i32);
         let hv = if a.confirm { -1 } else { hv };
         let ch = hv != a.hover;
         a.hover = hv;
@@ -435,6 +470,7 @@ fn run(c: Cmd) {
         }
         Cmd::Rotate => rotate(1),
         Cmd::Fullscreen => toggle_fullscreen(),
+        Cmd::Open => open_dialog(),
         Cmd::Folder => {
             if let Some(p) = with(|a| a.path.clone()) {
                 oxyde_common::reveal(&p.to_string_lossy());
@@ -458,7 +494,6 @@ fn step(d: i32) {
     })
     .unwrap_or(false);
     if go {
-        with(|a| a.full_pending = false);
         load(first_side());
     }
 }
@@ -474,7 +509,6 @@ fn jump(last: bool) {
     })
     .unwrap_or(false);
     if go {
-        with(|a| a.full_pending = false);
         load(first_side());
     }
 }
@@ -524,9 +558,11 @@ fn delete() {
     let mut from: Vec<u16> = path.as_os_str().to_string_lossy().encode_utf16().collect();
     from.extend([0, 0]);
     let mut op: SHFILEOPSTRUCTW = unsafe { zeroed() };
+    op.hwnd = hwnd;
     op.wFunc = FO_DELETE;
     op.pFrom = from.as_ptr();
-    op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI) as u16;
+    // WANTNUKEWARNING : sans corbeille (clé USB, réseau), Windows demande avant d'effacer pour de bon
+    op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING) as u16;
     if unsafe { SHFileOperationW(&mut op) } != 0 || op.fAnyOperationsAborted != 0 {
         toast("Suppression impossible");
         return;
@@ -557,7 +593,7 @@ fn toast(s: &str) {
 fn copy() {
     use windows_sys::Win32::System::{DataExchange::*, Memory::*};
     let Some((path, rot, hwnd)) = with(|a| (a.path.clone(), a.rot, a.hwnd)) else { return };
-    let Ok(img) = imgview::decode(&path, FULL_SIDE, false) else { return toast("Copie impossible") };
+    let Ok(img) = decode(&path, FULL_SIDE, false) else { return toast("Copie impossible") };
     // sans rotation, on lit les pixels décodés tels quels : pas de seconde copie de 200 Mo au plus
     let turned;
     let (px, w, h): (&[u8], usize, usize) = if rot.rem_euclid(4) == 0 {
@@ -587,7 +623,7 @@ fn copy() {
             // de bas en haut, et sans la prémultiplication
             let row = &px[(h - 1 - y) * w * 4..(h - y) * w * 4];
             let dst = std::slice::from_raw_parts_mut(p.add(hs + y * w * 4), w * 4);
-            for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(row.chunks_exact(4)) {
+            for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(row.as_chunks::<4>().0) {
                 let a = s[3] as u32;
                 for k in 0..3 {
                     d[k] = if a == 0 || a == 255 { s[k] } else { ((s[k] as u32 * 255 + a / 2) / a).min(255) as u8 };
@@ -597,9 +633,9 @@ fn copy() {
         }
         GlobalUnlock(mem);
         // le presse-papiers est souvent tenu un instant par un autre programme : quelques essais avant d'abandonner
-        let opened = (0..5).any(|i| {
+        let opened = (0..20).any(|i| {
             if i > 0 {
-                std::thread::sleep(std::time::Duration::from_millis(20));
+                std::thread::sleep(std::time::Duration::from_millis(25));
             }
             OpenClipboard(hwnd) != 0
         });
@@ -646,7 +682,7 @@ fn open_dialog() {
 }
 
 /// « Définir comme application par défaut » : Windows 11 interdit à un programme de choisir l'application par défaut (le choix de
-/// l'utilisateur est protégé) ; on ouvre donc la page des applications par défaut, sur la fiche d'Oxyde Pixel.
+/// l'utilisateur est protégé) ; on ouvre donc la page des applications par défaut, sur la fiche de Pixel.
 pub(crate) fn open_default_apps() {
     let uri = w(&format!("ms-settings:defaultapps?registeredAppUser={}", imgview::REGISTERED_NAME));
     unsafe { ShellExecuteW(null_mut(), w("open").as_ptr(), uri.as_ptr(), null(), null(), SW_SHOWNORMAL) };

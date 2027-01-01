@@ -33,16 +33,30 @@ pub fn load(dir: &Path) -> Result<Data, String> {
         d.split_clients();
         d
     }).map_err(|e| {
-        let aside = dir.join("projets-illisible.json");
+        // un fichier déjà mis de côté n'est pas remplacé : il peut contenir les seuls projets récupérables
+        let aside = dir.join(free_name(dir, "projets-illisible.json"));
         match fs::rename(&f, &aside) {
-            Ok(()) => format!("Le fichier des projets est illisible ({e}). Il a été mis de côté : {}", aside.display()),
+            Ok(()) => format!("Le fichier des projets est illisible ({e}). Il a été mis de côté : {}\nSauvegardes quotidiennes : {}", aside.display(), backups_dir(dir).display()),
             Err(r) => format!("Le fichier des projets est illisible ({e}) et n'a pas pu être mis de côté : {r}"),
         }
     })
 }
 
 pub fn save(dir: &Path, data: &Data) -> io::Result<()> {
-    atomic::save(&data_file(dir), serde_json::to_vec(data)?)
+    let bytes = serde_json::to_vec(data)?;
+    // un antivirus ou la sauvegarde du jour peut tenir le fichier un instant
+    for _ in 0..4 {
+        match atomic::save(&data_file(dir), &bytes) {
+            Err(e) if is_held(&e) => std::thread::sleep(std::time::Duration::from_millis(50)),
+            r => return r,
+        }
+    }
+    atomic::save(&data_file(dir), &bytes)
+}
+
+/// Le fichier est tenu par un autre programme, ou refusé (accès refusé, partage, verrou).
+fn is_held(e: &io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(5 | 32 | 33))
 }
 
 pub fn pieces_dir(dir: &Path, project: u64) -> PathBuf {
@@ -94,10 +108,15 @@ pub fn add_piece(dir: &Path, project: u64, source: &Path) -> Result<String, Stri
     let folder = pieces_dir(dir, project);
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let name = free_name(&folder, &shown);
-    fs::copy(source, folder.join(&name)).map_err(|e| format!("{shown} : {e}"))?;
+    let target = folder.join(&name);
+    if let Err(e) = fs::copy(source, &target) {
+        let _ = fs::remove_file(&target); // une copie coupée (disque plein) passerait pour la pièce entière
+        return Err(format!("{shown} : {e}"));
+    }
     Ok(name)
 }
 
+/// Un fichier tenu par un autre programme est passé : il ne doit pas empêcher la sauvegarde de tout le reste.
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for e in fs::read_dir(from)? {
@@ -105,8 +124,11 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
         let target = to.join(e.file_name());
         if e.file_type()?.is_dir() {
             copy_tree(&e.path(), &target)?;
-        } else {
-            fs::copy(e.path(), target)?;
+        } else if let Err(err) = fs::copy(e.path(), target) {
+            if !is_held(&err) {
+                return Err(err);
+            }
+            oxyde_common::guard::crash_log("projets", &format!("sauvegarde sans {} : {err}", e.path().display()));
         }
     }
     Ok(())
@@ -133,14 +155,23 @@ pub fn backup(dir: &Path, today: &str) -> io::Result<bool> {
     if target.exists() || !data_file(dir).is_file() {
         return Ok(false);
     }
-    let tmp = root.join(format!("{today}.partiel"));
-    let _ = fs::remove_dir_all(&tmp);
-    fs::create_dir_all(&tmp)?;
-    fs::copy(data_file(dir), data_file(&tmp))?;
-    if dir.join("pieces").is_dir() {
-        copy_tree(&dir.join("pieces"), &tmp.join("pieces"))?;
+    // les copies interrompues, de ce jour ou d'un autre
+    for e in fs::read_dir(&root).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".partiel")) {
+        let _ = fs::remove_dir_all(e.path());
     }
-    fs::rename(&tmp, &target)?;
+    let tmp = root.join(format!("{today}.partiel"));
+    let copy = || {
+        fs::create_dir_all(&tmp)?;
+        fs::copy(data_file(dir), data_file(&tmp))?;
+        if dir.join("pieces").is_dir() {
+            copy_tree(&dir.join("pieces"), &tmp.join("pieces"))?;
+        }
+        fs::rename(&tmp, &target)
+    };
+    if let Err(e) = copy() {
+        let _ = fs::remove_dir_all(&tmp);
+        return Err(e);
+    }
     let names = backup_names(&root);
     for old in names.iter().take(names.len().saturating_sub(BACKUPS)) {
         let _ = fs::remove_dir_all(root.join(old));

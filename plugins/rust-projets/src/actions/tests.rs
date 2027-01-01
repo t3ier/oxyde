@@ -415,3 +415,23 @@ fn the_add_button_shows_its_field_even_from_the_bottom_of_a_long_page() {
     // SAFETY: fenêtre créée par ce test.
     unsafe { DestroyWindow(h) };
 }
+
+#[test]
+fn a_date_left_without_enter_is_kept() {
+    let h = host();
+    let mut a = app(h);
+    a.data.projects.push(model::Project { id: 1, name: "P".into(), state: State::Planifie, ..Default::default() });
+    a.go(View::Project(1));
+    a.set_field("date", "20/6");
+    a.leave_date();
+    assert_eq!((a.data.projects[0].date.as_str(), a.field_text("date").as_str()), ("2030-06-20", "20/06/2030"));
+    a.set_field("date", "n'importe quoi");
+    a.leave_date();
+    assert_eq!(a.data.projects[0].date, "2030-06-20", "une saisie illisible ne touche à rien");
+    a.set_field("date", "25/6");
+    back(&mut a);
+    assert_eq!(a.data.projects[0].date, "2030-06-25");
+    drop(a);
+    // SAFETY: fenêtre créée par `host`.
+    unsafe { DestroyWindow(h) };
+}

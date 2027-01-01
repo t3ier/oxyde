@@ -218,8 +218,6 @@ export interface Api {
    */
   renderPreview(sessionId: string, payload: RenderPayload, known: string[], wanted?: number[]): Promise<PreviewResult>;
   exportPdf(sessionId: string, payload: RenderPayload, name: string): Promise<string | null>;
-  /** Les schémas réseau du client ouvert (dernière version de chacun), à insérer en image. */
-  clientSchemas?(): Promise<{ cle: string; nom: string; schema: unknown }[]>;
   /** Ferme la session d'un document (son dossier temporaire). */
   closeAudit(sessionId: string): Promise<void>;
   /** Fait choisir un dossier de modèle et le prend à la place de l'actuel ; l'application redémarre. */
@@ -229,7 +227,6 @@ export interface Api {
   onRequestClose(cb: () => void): () => void;
   closeNow(): void;
   /** Une question est posée avant de quitter : suspend la fermeture forcée. */
-  closeHold(): void;
   setWindowMode(mode: 'home' | 'editor'): Promise<void>;
   onOpenFile(cb: (file: string) => void): () => void;
 }

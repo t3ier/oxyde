@@ -1,7 +1,7 @@
 //! La sélection de zone : l'écran est figé sous un voile, on trace un rectangle (le contenu reste net), puis une barre propose les
 //! outils d'édition (edit.rs) et Copier, Enregistrer, Fermer. Échap annule ; Entrée copie ; Ctrl+S enregistre ; Ctrl+Z défait ;
 //! Suppr retire la forme choisie ; un double clic dans la zone la copie.
-use crate::edit::{self, Ctx, Kind, Shape, Tool, TOOLS};
+use crate::edit::{self, Ctx, History, Kind, Shape, Tool, TOOLS};
 use crate::{shot, w};
 use oxyde_common::design as dz;
 use std::{cell::RefCell, ptr::{null, null_mut}};
@@ -61,7 +61,7 @@ struct Ov {
     width: i32,
     fill: bool,
     size: i32,
-    redo: Vec<Shape>,
+    hist: History,
     /// Le dernier point d'un déplacement de forme en cours.
     moving: Option<POINT>,
     text: Option<(POINT, String)>,
@@ -152,7 +152,7 @@ pub unsafe fn start(host: HWND, preset: Option<shot::Target>) {
         width: WIDTHS[2],
         fill: false,
         size: SIZES[2],
-        redo: vec![],
+        hist: History::default(),
         moving: None,
         text: None,
     };
@@ -161,7 +161,7 @@ pub unsafe fn start(host: HWND, preset: Option<shot::Target>) {
     }
     OV.with(|o| *o.borrow_mut() = Some(ov));
 
-    let inst = oxyde_common::win::Class::new("OxydeCaptureOverlay", Some(proc)).cursor(IDC_CROSS).register();
+    let inst = oxyde_common::win::Class::new("OxydeCaptureOverlay", Some(proc)).style(CS_DBLCLKS).cursor(IDC_CROSS).register();
     let class = w("OxydeCaptureOverlay");
     let h = CreateWindowExW(if preview { WS_EX_TOOLWINDOW } else { WS_EX_TOPMOST | WS_EX_TOOLWINDOW }, class.as_ptr(), null(), WS_POPUP, x, y, ww, hh, null_mut(), null_mut(), inst, null());
     if h.is_null() { OV.with(|o| *o.borrow_mut() = None); return; } // sinon `active()` refuserait toute capture suivante
@@ -190,6 +190,7 @@ fn demo(o: &mut Ov) {
         mk(Kind::Step(p(470, 185)), 0, 4, false),
         mk(Kind::Text(p(340, 290), "À vérifier".into()), 1, 4, false),
     ];
+    o.hist.note(&[]);
     o.tool = Some(Tool::Rect);
 }
 
@@ -211,6 +212,32 @@ fn current_tool(o: &Ov) -> Option<Tool> {
     o.chosen.and_then(|i| o.shapes.get(i)).map(Shape::tool).or(o.tool)
 }
 
+/// L'écran (coordonnées de la copie) où finit la zone : les barres y tiennent en entier. Des écrans de tailles différentes laissent
+/// dans la copie des coins qu'aucun n'affiche.
+unsafe fn screen_of(o: &Ov) -> RECT {
+    let all = RECT { left: 0, top: 0, right: o.scr.w, bottom: o.scr.h };
+    let corner = POINT { x: o.sel.right - 1 + o.scr.x, y: o.sel.bottom - 1 + o.scr.y };
+    let mut mi: MONITORINFO = std::mem::zeroed();
+    mi.cbSize = size_of::<MONITORINFO>() as u32;
+    if GetMonitorInfoW(MonitorFromPoint(corner, MONITOR_DEFAULTTONEAREST), &mut mi) == 0 {
+        return all;
+    }
+    let m = mi.rcMonitor;
+    let r = RECT { left: (m.left - o.scr.x).max(0), top: (m.top - o.scr.y).max(0), right: (m.right - o.scr.x).min(all.right), bottom: (m.bottom - o.scr.y).min(all.bottom) };
+    if r.left < r.right && r.top < r.bottom { r } else { all }
+}
+
+/// Le haut de la barre d'outils et celui de ses réglages, de hauteur `th` et séparés de `m` : sous la zone, sinon au-dessus, sinon
+/// dedans ; les réglages du côté opposé à la zone, sauf s'ils sortaient de l'écran.
+fn bar_tops(sel: RECT, scr: RECT, th: i32, m: i32) -> (i32, i32) {
+    let fits = |y: &i32| *y >= scr.top + m && *y + th <= scr.bottom - m;
+    let (below, above) = (sel.bottom + m, sel.top - m - th);
+    let y = [below, above].into_iter().find(fits).unwrap_or((sel.bottom.min(scr.bottom) - th - m).max(scr.top + m));
+    let (under, over) = (y + th + m, y - m - th);
+    let sides = if y == below { [under, over] } else { [over, under] };
+    (y, sides.into_iter().find(fits).unwrap_or(sides[0]))
+}
+
 /// Les boutons des deux barres avec leur rectangle : la barre principale (outils, défaire, Copier, Enregistrer, Fermer ; la touche Suppr efface la forme choisie),
 /// et sous elle les réglages de l'outil (couleur, épaisseur, fond).
 unsafe fn layout(o: &Ov) -> (Option<RECT>, Vec<(Id, RECT)>, Option<RECT>) {
@@ -228,9 +255,9 @@ unsafe fn layout(o: &Ov) -> (Option<RECT>, Vec<(Id, RECT)>, Option<RECT>) {
     let seps = [TOOLS.len() + 1, TOOLS.len() + 3]; // un trait avant « défaire » et avant « Copier »
     let tw = main.iter().map(|m| m.1).sum::<i32>() + gap * (main.len() as i32 - 1) + sep * 2 + pad * 2;
     let th = hh + pad * 2;
-    let x = (o.sel.right - tw).clamp(m, (o.scr.w - tw - m).max(m));
-    let below = o.sel.bottom + m + th <= o.scr.h - m;
-    let y = if below { o.sel.bottom + m } else if o.sel.top - m - th >= m { o.sel.top - m - th } else { (o.sel.bottom - th - m).max(m) };
+    let scr = screen_of(o);
+    let left = |w: i32| (o.sel.right - w).clamp(scr.left + m, (scr.right - w - m).max(scr.left + m));
+    let (x, (y, oy)) = (left(tw), bar_tops(o.sel, scr, th, m));
     let bar = RECT { left: x, top: y, right: x + tw, bottom: y + th };
     let mut items = vec![];
     let mut cx = x + pad;
@@ -255,8 +282,7 @@ unsafe fn layout(o: &Ov) -> (Option<RECT>, Vec<(Id, RECT)>, Option<RECT>) {
     if opts.is_empty() { return (Some(bar), items, None); }
     let label = if t.has_width() || t == Tool::Text { px(s, dz::ESP_8) * 6 } else { 0 }; // « 12 px » entre − et +
     let ow = opts.iter().map(|m| m.1).sum::<i32>() + gap * (opts.len() as i32 - 1) + label + pad * 2 + sep;
-    let ox = (o.sel.right - ow).clamp(m, (o.scr.w - ow - m).max(m));
-    let oy = if below { bar.bottom + m } else { (bar.top - m - th).max(m) };
+    let ox = left(ow);
     let obar = RECT { left: ox, top: oy, right: ox + ow, bottom: oy + th };
     let mut cx = ox + pad;
     for (id, wd) in opts {
@@ -282,7 +308,10 @@ unsafe fn finish(h: HWND, act: Fin) {
     let ov = OV.with(|o| o.borrow_mut().take());
     ReleaseCapture();
     DestroyWindow(h);
-    let Some(o) = ov else { return };
+    let Some(mut o) = ov else { return };
+    if act != Fin::Close {
+        commit_text(&mut o); // Ctrl+S pendant la saisie d'un texte
+    }
     let r = o.sel;
     if act == Fin::Close || r.right - r.left < 1 || r.bottom - r.top < 1 {
         return;
@@ -295,7 +324,7 @@ unsafe fn finish(h: HWND, act: Fin) {
             crate::balloon(o.host, if ok { "Capture copiée dans le presse-papiers." } else { "La copie a échoué." });
         }
         _ => {
-            // l'encodage PNG prend de 0,3 à 1 s en 4K : hors du fil du crochet clavier, qui ralentirait toutes les touches du système
+            // l'encodage PNG prend de 0,3 à 1 s en 4K : hors du fil d'interface
             let (host, b) = (o.host as isize, bmp as isize);
             let spawned = oxyde_common::guard::spawn("rust-capture", "save#1", move || {
                 let text = match shot::save_png(b as HBITMAP) {
@@ -345,9 +374,15 @@ unsafe fn over_bar(p: POINT) -> bool {
 fn commit_text(o: &mut Ov) {
     if let Some((p, t)) = o.text.take()
         && !t.trim().is_empty() {
+            o.hist.note(&o.shapes);
             o.shapes.push(Shape { kind: Kind::Text(p, t), color: o.palette[o.color], width: o.width, fill: false, size: o.size });
-            o.redo.clear();
         }
+}
+
+/// Une autre zone : les annotations de l'ancienne, et leur historique, ne la suivent pas.
+fn clear_shapes(o: &mut Ov) {
+    o.shapes.clear();
+    o.hist = History::default();
 }
 
 /// Choisit une forme (ou aucune) et reprend ses réglages dans la barre : couleur, épaisseur, fond, taille.
@@ -381,15 +416,16 @@ unsafe fn click_button(h: HWND, id: Id) {
                 o.chosen = None;
             }
             Id::Undo => {
-                if let Some(sh) = o.shapes.pop() { o.redo.push(sh); }
+                o.hist.undo(&mut o.shapes);
                 o.chosen = None;
             }
             Id::Redo => {
-                if let Some(sh) = o.redo.pop() { o.shapes.push(sh); }
+                o.hist.redo(&mut o.shapes);
                 o.chosen = None;
             }
             Id::Del => {
                 if let Some(i) = o.chosen.take().filter(|i| *i < o.shapes.len()) {
+                    o.hist.note(&o.shapes);
                     o.shapes.remove(i); // les étapes suivantes se renumérotent d'elles-mêmes
                 }
             }
@@ -446,8 +482,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             SetCursor(LoadCursorW(null_mut(), if arrow { IDC_ARROW } else { IDC_CROSS }));
             1
         }
-        WM_LBUTTONDOWN => {
+        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
             let p = pt(lp);
+            if m == WM_LBUTTONDBLCLK && !over_bar(p) && OV.with(|c| c.borrow().as_ref().is_some_and(|o| o.st == St::Done && o.tool.is_none() && inside(o.sel, p))) {
+                finish(h, Fin::Copy);
+                return 0;
+            }
             if let Some(id) = button_at(p) {
                 click_button(h, id);
                 return 0;
@@ -464,7 +504,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                     let mk = |kind: Kind| Shape { kind, color, width, fill, size };
                     match o.tool {
                         Some(Tool::Text) => o.text = Some((p, String::new())),
-                        Some(Tool::Step) => { o.shapes.push(mk(Kind::Step(p))); o.redo.clear(); }
+                        Some(Tool::Step) => { o.hist.note(&o.shapes); o.shapes.push(mk(Kind::Step(p))); }
                         Some(t) => {
                             o.cur = Some(mk(match t {
                                 Tool::Arrow => Kind::Arrow(p, p),
@@ -488,8 +528,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                         }
                     }
                 } else {
-                    // une nouvelle zone : les annotations de l'ancienne ne la suivent pas
-                    o.shapes.clear();
+                    clear_shapes(o);
                     (o.tool, o.chosen, o.cur) = (None, None, None);
                     o.anchor = p;
                     o.sel = RECT { left: p.x, top: p.y, right: p.x, bottom: p.y };
@@ -507,7 +546,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             let hot = button_at(p);
             let dirty = OV.with(|c| {
                 let mut c = c.borrow_mut();
-                let Some(o) = c.as_mut() else { return None };
+                let o = c.as_mut()?;
                 let ctx = Ctx { s: o.s };
                 if o.st == St::Drag {
                     o.sel = norm(o.anchor, p, o.scr.w, o.scr.h);
@@ -563,7 +602,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                         Kind::Rect(r) | Kind::Ellipse(r) | Kind::Blur(r) | Kind::Highlight(r) => r.right - r.left >= 4 && r.bottom - r.top >= 4,
                         _ => true,
                     };
-                    if ok { o.shapes.push(sh); o.redo.clear(); }
+                    if ok { o.hist.note(&o.shapes); o.shapes.push(sh); }
                     release = true;
                 }
             });
@@ -573,15 +612,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             }
             0
         }
-        WM_LBUTTONDBLCLK => {
-            let (done, none) = OV.with(|c| c.borrow().as_ref().map_or((false, false), |o| (o.st == St::Done, o.tool.is_none())));
-            if done && none { finish(h, Fin::Copy); }
-            0
-        }
         WM_RBUTTONDOWN => {
             let has = OV.with(|c| c.borrow().as_ref().is_some_and(|o| o.st != St::Idle));
             if has {
-                OV.with(|c| { if let Some(o) = c.borrow_mut().as_mut() { (o.st, o.hot, o.tool, o.chosen, o.text) = (St::Idle, None, None, None, None); o.shapes.clear(); } });
+                OV.with(|c| { if let Some(o) = c.borrow_mut().as_mut() { (o.st, o.hot, o.tool, o.chosen, o.text) = (St::Idle, None, None, None, None); clear_shapes(o); } });
                 InvalidateRect(h, null(), 0);
             } else {
                 finish(h, Fin::Close);
@@ -612,7 +646,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                     if typing {
                         OV.with(|c| { if let Some(o) = c.borrow_mut().as_mut() { o.text = None; } });
                     } else if done {
-                        OV.with(|c| { if let Some(o) = c.borrow_mut().as_mut() { (o.st, o.hot, o.tool, o.chosen) = (St::Idle, None, None, None); o.shapes.clear(); } });
+                        OV.with(|c| { if let Some(o) = c.borrow_mut().as_mut() { (o.st, o.hot, o.tool, o.chosen) = (St::Idle, None, None, None); clear_shapes(o); } });
                     } else {
                         finish(h, Fin::Close);
                     }
@@ -633,5 +667,32 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             0
         }
         _ => DefWindowProcW(h, m, wp, lp),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCREEN: RECT = RECT { left: 0, top: 100, right: 1920, bottom: 1180 };
+
+    fn tops(top: i32, bottom: i32) -> (i32, i32) {
+        bar_tops(RECT { left: 10, top, right: 500, bottom }, SCREEN, 40, 8)
+    }
+
+    #[test]
+    fn both_bars_stay_on_the_screen_and_never_overlap() {
+        assert_eq!(tops(300, 600), (608, 656), "sous la zone");
+        assert_eq!(tops(300, 1100), (1108, 1060), "les réglages passent au-dessus faute de place dessous");
+        assert_eq!(tops(300, 1180), (252, 204), "au-dessus de la zone");
+        assert_eq!(tops(160, 1180), (112, 160), "réglages sous la barre collée en haut");
+        assert_eq!(tops(100, 1180), (1132, 1084), "tout l'écran : dedans");
+        for top in (100..1180).step_by(7) {
+            for bottom in (top + 4..=1180).step_by(7) {
+                let (a, b) = tops(top, bottom);
+                assert!((a - b).abs() >= 48, "{top}..{bottom} : {a} et {b}");
+                assert!([a, b].iter().all(|y| *y >= 108 && *y + 40 <= 1172), "{top}..{bottom} : {a} et {b}");
+            }
+        }
     }
 }

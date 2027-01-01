@@ -300,9 +300,12 @@ pub(crate) unsafe fn close_dialog(hwnd: HWND, run: bool) {
         Act2::SetupOlder => setup_job(hwnd, true),
         Act2::Update => update_ui::run(hwnd),
         Act2::EraseData => {
-            let _ = oxyde_common::modcfg::erase_user_data(&crate::pages::paths());
+            let erased = oxyde_common::modcfg::erase_user_data(&crate::pages::paths());
             oxyde_common::style::reload();
-            *MSG.lock_safe() = ("Les anciennes données sont effacées.".to_string(), false);
+            *MSG.lock_safe() = match erased {
+                Ok(_) => ("Les anciennes données sont effacées.".to_string(), true),
+                Err(e) => (format!("Erreur : des données n'ont pas pu être effacées ({e})"), false),
+            };
             changed();
         }
         Act2::DebloatItems => debloat_ui::run_apply(hwnd),

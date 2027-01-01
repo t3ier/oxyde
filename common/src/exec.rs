@@ -13,7 +13,7 @@ use std::{
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Programs that live in `%SystemRoot%\System32` (and `powershell` in its own subfolder).
-const SYSTEM32: &[&str] = &["schtasks", "reg", "sc", "taskkill", "cmd", "ipconfig", "ping", "netsh", "wevtutil", "icacls", "takeown", "dism", "runas", "curl", "certutil"];
+const SYSTEM32: &[&str] = &["schtasks", "reg", "sc", "taskkill", "cmd", "ipconfig", "ping", "netsh", "wevtutil", "icacls", "takeown", "dism", "runas", "curl", "certutil", "where"];
 
 /// The full path of a Windows tool given by its bare name (`schtasks`, `reg.exe`, `powershell`); anything else (already a path, a
 /// program of ours, an unknown name, a tool that is not there) comes back unchanged.

@@ -23,6 +23,14 @@ function extOf(file: File): string {
   return '';
 }
 
+const SIGNATURE_PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** Le contenu est bien celui d'un PNG, quel que soit le nom du fichier. */
+export async function estUnPng(file: Blob): Promise<boolean> {
+  const debut = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  return SIGNATURE_PNG.every((octet, i) => debut[i] === octet);
+}
+
 export async function prepareImage(file: File): Promise<{ ext: string; data: ArrayBuffer }> {
   const ext = extOf(file);
   if (ext === 'svg' || ext === 'gif') return { ext, data: await file.arrayBuffer() };
@@ -30,10 +38,13 @@ export async function prepareImage(file: File): Promise<{ ext: string; data: Arr
   // même taille maximale, voir ua-donnees/src/heic.rs) et ne garde que le JPEG
   if (ext === 'heic' || ext === 'heif') return { ext, data: await file.arrayBuffer() };
   const isPng = ext === 'png';
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
+    throw new Error('image illisible ou abîmée.');
+  });
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   // Une capture PNG de taille raisonnable est conservée telle quelle (pas de perte).
-  if (isPng && scale === 1 && file.size < 2_500_000) {
+  // Un JPEG ou un WebP nommé « .png » passe par le dessin : Typst le refuserait, et tout le document avec.
+  if (isPng && scale === 1 && file.size < 2_500_000 && (await estUnPng(file))) {
     bitmap.close();
     return { ext: 'png', data: await file.arrayBuffer() };
   }

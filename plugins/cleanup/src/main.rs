@@ -148,9 +148,10 @@ fn is_reparse(m: &fs::Metadata) -> bool {
     m.file_attributes() & REPARSE_POINT != 0
 }
 
-/// Whether the file's last change is older than `keep`.
+/// Whether the file was both created and last changed longer than `keep` ago: an installer unpacks files that carry an old date.
 fn old_enough(m: &fs::Metadata, keep: Duration) -> bool {
-    keep.is_zero() || m.modified().ok().and_then(|t| SystemTime::now().duration_since(t).ok()).is_some_and(|age| age >= keep)
+    let old = |t: std::io::Result<SystemTime>| t.ok().and_then(|t| SystemTime::now().duration_since(t).ok()).is_some_and(|age| age >= keep);
+    keep.is_zero() || (old(m.modified()) && old(m.created()))
 }
 
 /// Opens a folder without following a link and without letting anyone rename or replace it while it is open (no
@@ -187,7 +188,9 @@ fn walk_in(d: &Path, prefix: Option<&str>, keep: Duration, file: &mut dyn FnMut(
         if m.is_dir() {
             if prefix.is_none() && depth < MAX_DEPTH {
                 walk_in(&e.path(), prefix, keep, file, dir_after, depth + 1);
-                dir_after(&e.path());
+                if old_enough(&m, keep) {
+                    dir_after(&e.path());
+                }
             }
         } else if prefix.is_none_or(|p| e.file_name().to_string_lossy().starts_with(p)) && old_enough(&m, keep) {
             file(&e.path(), &m);
@@ -398,6 +401,17 @@ mod tests {
         assert!(root.join("a.tmp").exists());
         assert_eq!(clean_dirs(&roots, None, Duration::ZERO), Tally { bytes: 160, files: 3, skipped: 0 });
         assert!(root.is_dir() && !root.join("sub").exists(), "the root stays, emptied subfolders go");
+        fs::remove_dir_all(root.parent().unwrap().parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn what_an_installer_just_unpacked_stays() {
+        let root = temp("f").join("x").join("y");
+        fs::create_dir_all(root.join("vide")).unwrap();
+        fs::write(root.join("setup.dll"), [0u8; 10]).unwrap();
+        fs::File::options().write(true).open(root.join("setup.dll")).unwrap().set_modified(SystemTime::now() - 400 * DAY).unwrap();
+        assert_eq!(clean_dirs(std::slice::from_ref(&root), None, DAY).files, 0, "date ancienne, mais créé à l'instant");
+        assert!(root.join("setup.dll").exists() && root.join("vide").is_dir(), "le dossier vide récent reste aussi");
         fs::remove_dir_all(root.parent().unwrap().parent().unwrap()).unwrap();
     }
 

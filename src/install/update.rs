@@ -106,6 +106,21 @@ pub(crate) fn latest_newer() -> Result<Option<Release>, String> {
     Ok((relation(Some(env!("CARGO_PKG_VERSION")), &rel.tag) == Relation::Newer).then_some(rel))
 }
 
+/// Télécharge `url` dans `path` (environ 65 Mo) : pas de durée fixe, qu'une connexion lente dépasserait, mais l'abandon d'un transfert
+/// arrêté ; une coupure reprend où elle en était.
+fn fetch(url: &str, path: &str) -> Result<(), String> {
+    let get = || out_within("curl", &["-sSfL", "--connect-timeout", "20", "--speed-limit", "1024", "--speed-time", "30", "-C", "-", "-o", path, url], std::time::Duration::from_secs(3600)).map(|_| ());
+    let mut r = get();
+    for _ in 0..4 {
+        if r.is_ok() {
+            break;
+        }
+        thread::sleep(std::time::Duration::from_secs(2));
+        r = get();
+    }
+    r
+}
+
 /// Télécharge `oxyde.exe` et vérifie son empreinte ; le fichier est supprimé s'il ne correspond pas.
 fn download_verified(rel: &Release) -> Result<PathBuf, String> {
     let d = dir();
@@ -113,7 +128,7 @@ fn download_verified(rel: &Release) -> Result<PathBuf, String> {
     fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     let exe = d.join(ASSET);
     let path = exe.to_string_lossy().into_owned();
-    out("curl", &["-sSfL", "--max-time", "170", "-o", &path, &rel.url]).inspect_err(|_| {
+    fetch(&rel.url, &path).inspect_err(|_| {
         let _ = fs::remove_file(&exe);
     })?;
     let got = out("certutil", &["-hashfile", &path, "SHA256"]).ok().and_then(|o| parse_certutil(&o));
@@ -124,13 +139,14 @@ fn download_verified(rel: &Release) -> Result<PathBuf, String> {
     Ok(exe)
 }
 
-/// Télécharge et contrôle `oxyde.exe`, puis le lance en mode `setup` : il remplace la copie installée et la relance.
-pub(crate) fn download_and_run(rel: &Release) -> Result<String, String> {
+/// Télécharge et contrôle `oxyde.exe`, puis le lance en mode `setup` : il remplace la copie installée et la relance. Rend le
+/// processus : s'il échoue, lui n'a pas de fenêtre pour le dire.
+pub(crate) fn download_and_run(rel: &Release) -> Result<(String, std::process::Child), String> {
     let exe = download_verified(rel)?;
     log(&format!("mise à jour d'Oxyde : {} téléchargée et contrôlée", rel.tag));
     let quiet = std::process::Stdio::null;
-    oxyde_common::exec::gui_command(&exe).arg("setup").stdin(quiet()).stdout(quiet()).stderr(quiet()).spawn().map_err(|e| format!("lancement impossible : {e}"))?;
-    Ok(format!("Mise à jour vers {} en cours : Oxyde redémarre.", rel.tag))
+    let setup = oxyde_common::exec::gui_command(&exe).arg("setup").stdin(quiet()).stdout(quiet()).stderr(quiet()).spawn().map_err(|e| format!("lancement impossible : {e}"))?;
+    Ok((format!("Mise à jour vers {} en cours : Oxyde redémarre.", rel.tag), setup))
 }
 
 #[cfg(test)]
@@ -184,6 +200,19 @@ mod tests {
         let spaced: String = SHA.as_bytes().chunks(2).map(|c| std::str::from_utf8(c).unwrap_or("")).collect::<Vec<_>>().join(" ");
         assert_eq!(parse_certutil(&format!("SHA256 hash of x.exe:\n{spaced}\nCertUtil: ok\n")).as_deref(), Some(SHA), "anciens Windows : octets séparés");
         assert_eq!(parse_certutil("CertUtil: -hashfile command FAILED"), None);
+    }
+
+    #[test]
+    fn an_interrupted_download_resumes_where_it_stopped() {
+        let d = env::temp_dir().join(format!("oxyde-fetch-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let (src, dst) = (d.join("src.bin"), d.join("dst.bin"));
+        let data: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        fs::write(&src, &data).unwrap();
+        fs::write(&dst, &data[..70_000]).unwrap();
+        fetch(&format!("file:///{}", src.display().to_string().replace('\\', "/")), &dst.to_string_lossy()).unwrap();
+        assert!(fs::read(&dst).unwrap() == data, "la suite est ajoutée à ce qui était déjà là");
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

@@ -197,6 +197,7 @@ impl App {
     /// Change d'écran : la note en cours est enregistrée, les champs et la saisie disparaissent.
     pub fn go(&mut self, view: View) {
         self.flush_note();
+        crate::actions::save_date(self);
         self.drop_empty_notes();
         self.close_fields();
         self.editor = None;
@@ -289,6 +290,27 @@ impl App {
         let now = unsafe { GetFocus() };
         if self.press.is_none() && !now.is_null() && !self.fields.iter().any(|(k, h)| matches!(*k, "task" | "check") && *h == now) {
             self.drop_empty_field();
+        }
+        if self.press.is_none() && !now.is_null() && self.fields.get("date") != Some(&now) {
+            self.leave_date();
+        }
+    }
+
+    /// La date de l'état, quittée sans Entrée, est enregistrée elle aussi.
+    pub fn leave_date(&mut self) {
+        if crate::actions::save_date(self) == Some(true) {
+            let date = current(self).and_then(|id| Day::parse_iso(&self.data.project(id)?.date));
+            self.set_field("date", &date.map_or_else(String::new, Day::fr));
+            self.relayout();
+        }
+    }
+
+    /// Le programme ou la session se ferme : dernière occasion d'écrire.
+    pub fn finish(&mut self) {
+        self.flush_note();
+        crate::actions::save_date(self);
+        if self.save_failed {
+            self.save();
         }
     }
 
@@ -476,7 +498,10 @@ impl App {
         if self.preview {
             return;
         }
-        // enregistré avant les notifications : un envoi raté relit le fichier
+        // le dernier enregistrement a échoué : on réessaie, sans attendre une autre modification
+        if self.save_failed {
+            self.save();
+        }
         if crate::model::start_due(&mut self.data, today) {
             self.save();
             self.relayout();
@@ -484,21 +509,15 @@ impl App {
         let due = crate::model::take_due(&mut self.data, &format!("{} {time}", today.iso()));
         if !due.is_empty() {
             // une notification par rappel, chacune jusqu'à sa croix ; la bulle de la zone de notification à défaut
-            let mut sent = true;
             for d in &due {
                 if !crate::alert::show(&d.name, &d.text, d.project) {
-                    sent &= system::notify(self.hwnd, &d.name, &d.text);
                     self.notified = d.project;
+                    if !system::notify(self.hwnd, &d.name, &d.text) {
+                        crate::model::announce_again(&mut self.data, d);
+                    }
                 }
             }
-            if sent {
-                self.save();
-            } else {
-                // la notification n'est pas partie : elle sera retentée
-                if let Ok(data) = store::load(&self.dir) {
-                    self.data = data;
-                }
-            }
+            self.save();
             self.relayout();
         }
         if crate::model::finish_reminders(&mut self.data, &format!("{} {time}", today.iso()), system::now_ms()) {
@@ -519,9 +538,12 @@ impl App {
             let (dir, day, hwnd) = (self.dir.clone(), today.iso(), self.hwnd as isize);
             oxyde_common::guard::spawn("projets", "sauvegarde", move || {
                 let done = store::backup(&dir, &day);
-                // un échec sera retenté à la minuterie suivante
                 let ok = done.is_ok();
                 done.log_err("projets", "sauvegarde quotidienne");
+                if !ok {
+                    // retentée plus tard : à chaque minuterie, toutes les pièces jointes seraient recopiées
+                    std::thread::sleep(std::time::Duration::from_secs(600));
+                }
                 ui_post::post_lp(hwnd as HWND, WM_BACKUP, ok.then_some(day));
             })
             .log_err("projets", "fil de sauvegarde");

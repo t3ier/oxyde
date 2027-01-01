@@ -69,9 +69,16 @@ function ChapterPage({ chapterId, library, saveLibrary }: { chapterId: string; l
   const custom = isCustomChapter(chapter);
   /** Ajoute un bloc en fin de page, le fait venir à l'écran et y pose le focus (AJO-5, ANI-7). */
   const addBlock = (b: Block) => {
-    withChapter((c) => void c.blocks.push(b));
+    // des images importées remplissent le bloc d'images encore vide du chapitre, s'il y en a un
+    let rang = -1;
+    withChapter((c) => {
+      rang = b.type === 'images' ? c.blocks.findIndex((x) => x.type === 'images' && !x.items.length) : -1;
+      const vide = c.blocks[rang];
+      if (vide?.type === 'images' && b.type === 'images') vide.items.push(...b.items);
+      else rang = c.blocks.push(b) - 1;
+    });
     setTimeout(() => {
-      const bloc = root.current?.querySelector<HTMLElement>('.block:last-of-type');
+      const bloc = root.current?.querySelectorAll<HTMLElement>(':scope > .block')[rang];
       if (!bloc) return;
       const doux = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       bloc.scrollIntoView({ behavior: doux ? 'smooth' : 'auto', block: 'nearest' });

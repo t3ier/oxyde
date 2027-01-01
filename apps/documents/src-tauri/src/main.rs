@@ -6,7 +6,7 @@ mod commandes;
 mod modele;
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use documents_donnees::{demarrage, embarque, Chemins, Sessions};
@@ -20,6 +20,8 @@ pub struct Etat {
     pub rendu: Arc<Moteur>,
     /// Document à ouvrir au premier `init` (fichier donné à l'exe).
     pub demarrage: Mutex<Option<String>>,
+    /// L'interface a appelé `init` : elle écoute les ouvertures suivantes.
+    pub pret: AtomicBool,
     pub preparation: Result<(), String>,
     /// Demandes de fermeture reçues et celles dont l'interface a accusé réception.
     demandes: AtomicU32,
@@ -54,6 +56,7 @@ fn preparer() -> Etat {
         sessions: Arc::new(Sessions::nouvelle()),
         rendu: Arc::new(rendu),
         demarrage: Mutex::new(fichier),
+        pret: AtomicBool::new(false),
         preparation,
         demandes: AtomicU32::new(0),
         demande_depuis: Mutex::new(None),
@@ -67,7 +70,14 @@ fn main() {
         // un second lancement ramène la fenêtre ouverte
         application = application.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             if let Some(fichier) = args.iter().skip(1).find(|a| !a.starts_with('-')) {
-                let _ = app.emit("ouvrir-fichier", PathBuf::from(cwd).join(fichier).to_string_lossy());
+                let chemin = PathBuf::from(cwd).join(fichier).to_string_lossy().into_owned();
+                match app.try_state::<Etat>() {
+                    // l'interface se charge encore : l'événement se perdrait
+                    Some(etat) if !etat.pret.load(Ordering::SeqCst) => *etat.demarrage.lock().unwrap_or_else(|e| e.into_inner()) = Some(chemin),
+                    _ => {
+                        let _ = app.emit("ouvrir-fichier", chemin);
+                    }
+                }
             }
             if let Some(f) = app.get_webview_window("main") {
                 let _ = f.unminimize();

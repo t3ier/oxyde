@@ -209,13 +209,7 @@ pub(crate) fn task_user() -> String {
 }
 
 /// Logon task (Limited) for the signed-in user: unlike a HKCU Run value it cannot land in an MSIX package's private registry copy.
-pub(crate) fn logon_task(name: &str, exe: &Path) -> bool {
-    logon_task_args(name, exe, "")
-}
-
-/// The same with a command line for the program (`-Argument`).
-pub(crate) fn logon_task_args(name: &str, exe: &Path, args: &str) -> bool {
-    let arg = if args.is_empty() { String::new() } else { format!(" -Argument '{args}'") };
-    let task = format!("{} Register-ScheduledTask -TaskName {name} -Force -Action (New-ScheduledTaskAction -Execute '{}'{arg}) -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $u) -Principal (New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Limited) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)) | Out-Null", task_user(), exe.display());
+pub(crate) fn logon_task(name: &str, exe: &Path, args: &str) -> bool {
+    let task = format!("$ErrorActionPreference='Stop'; {} Register-ScheduledTask -TaskName {name} -Force -Action (New-ScheduledTaskAction -Execute '{}' -Argument '{args}') -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $u) -Principal (New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Limited) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)) | Out-Null", task_user(), exe.display());
     ps(&task).is_ok()
 }

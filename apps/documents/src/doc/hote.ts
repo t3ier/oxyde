@@ -73,7 +73,6 @@ function installer(): void {
       return () => void arret.then((f) => f());
     },
     closeNow: () => void invoke('fenetre_fermer'),
-    closeHold: () => {},
     setWindowMode: async () => {},
     onOpenFile: (cb) => {
       const arret = listen<string>('ouvrir-fichier', (e) => cb(e.payload));
@@ -91,6 +90,14 @@ function installer(): void {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r')) e.preventDefault();
   }, true);
+  // autres raccourcis du moteur : recherche, impression, téléchargements, code source, navigation au
+  // curseur, outils de développement. Annulés en fin de parcours : l'éditeur de texte ignore un
+  // événement déjà annulé, et Ctrl+U y souligne. Alt exclu : AltGr vaut Ctrl+Alt.
+  window.addEventListener('keydown', (e) => {
+    const touche = e.key.toLowerCase();
+    const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
+    if (['f3', 'f7', 'f12'].includes(touche) || (ctrl && !e.shiftKey && ['f', 'g', 'j', 'p', 'u'].includes(touche)) || (ctrl && e.shiftKey && touche === 'i')) e.preventDefault();
+  });
 }
 
 if (sousTauri) installer();

@@ -85,7 +85,7 @@ fn a_home_reminder_is_announced_then_finished_a_day_later() {
     // pas encore annoncé (poste éteint) : il ne se termine pas en silence
     assert!(!finish_reminders(&mut d, "2030-06-30 09:00", 9));
     let due = take_due(&mut d, "2030-06-15 09:00");
-    assert_eq!(due, [Due { project: None, name: "Rappel".into(), text: "Rappel 2".into() }], "un rappel coché ne prévient plus");
+    assert_eq!(due, [Due { project: None, reminder: Some(2), name: "Rappel".into(), text: "Rappel 2".into() }], "un rappel coché ne prévient plus");
     assert!(!finish_reminders(&mut d, "2030-06-16 08:59", 9));
     assert!(finish_reminders(&mut d, "2030-06-16 09:00", 9));
     assert_eq!(d.reminders.iter().map(|r| r.done).collect::<Vec<_>>(), [false, true, true]);
@@ -153,4 +153,18 @@ fn done_tasks_are_listed_last_done_first() {
     assert_eq!((ids(&active), ids(&done)), (vec![1, 5], vec![4, 2, 3, 6]));
     let (active, done) = split_tasks(&tasks, "TACHE 4");
     assert_eq!((active.len(), ids(&done)), (0, vec![4]));
+}
+
+#[test]
+fn only_the_notification_that_failed_is_announced_again() {
+    let r = |id| Reminder { id, text: format!("r{id}"), at: "2030-06-15 08:00".into(), ..Default::default() };
+    let mut d = Data { reminders: vec![r(2), r(3)], ..Default::default() };
+    d.projects.push(Project { id: 1, state: State::EnCours, date: "2030-06-15".into(), reminders: vec![r(4), r(5)], ..Default::default() });
+    let now = "2030-06-15 09:00";
+    let due = take_due(&mut d, now);
+    assert_eq!(due.len(), 5);
+    for x in due.iter().filter(|x| matches!(x.reminder, Some(3 | 5) | None)) {
+        announce_again(&mut d, x);
+    }
+    assert_eq!(take_due(&mut d, now).iter().map(|x| x.reminder).collect::<Vec<_>>(), [Some(3), Some(5), None]);
 }

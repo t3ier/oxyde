@@ -73,7 +73,7 @@ Un programme `capture.exe` copié dans `Program Files\capture`, lancé à l'ouve
 
 ## Diagrammes (application)
 
-Un programme `diagrammes.exe` (Tauri, sources dans `apps/diagrammes`) copié dans `Program Files\diagrammes` : fichiers libres `.oxydiag`, formes et liaisons, pages, export PDF, PNG et SVG, reprise d'un schéma réseau JSON ; brouillon et fichiers récents dans `%LOCALAPPDATA%\Oxyde Diagrammes`, conservés à la désinstallation.
+Un programme `diagrammes.exe` (Tauri, sources dans `apps/diagrammes`) copié dans `Program Files\diagrammes` : fichiers libres `.oxydiag`, équipements réseau, zones, VLAN et formes libres sur une même page, liaisons, plusieurs pages, export PDF, PNG et SVG, reprise d'un schéma réseau JSON ; brouillon et fichiers récents dans `%LOCALAPPDATA%\Oxyde Diagrammes`, conservés à la désinstallation.
 
 ## Documents techniques (application)
 
